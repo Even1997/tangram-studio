@@ -11,6 +11,8 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 97e62b5c95ca4ea21d642f97bcc7f3755f09d45c
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -23,7 +25,7 @@ jobs:
           TUGOU_TEST_APP: release/mac-arm64/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/mac-arm64/Tugou.app/Contents/MacOS/Tugou
         run: |
-          for suite in materials-context; do
+          for suite in materials-context ppt-zoom prompt-hover update-prompt; do
             sudo purge
             node_modules/.bin/electron test/$suite-desktop.cjs || exit_code=1
           done
