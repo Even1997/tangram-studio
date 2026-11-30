@@ -66,11 +66,17 @@ export function usePptZoom(deck,enabled,gesture){
     const visibility=()=>{if(document.hidden)reset();};
     actions.current={fit};
     resize();const observer=new ResizeObserver(resize);observer.observe(node);
+    const extentObserver=new ResizeObserver(()=>{
+      if(!fitted||pan||gesture.current)return;
+      node.scrollLeft=(node.scrollWidth-node.clientWidth)/2;
+      node.scrollTop=(node.scrollHeight-node.clientHeight)/2;
+    });
+    extentObserver.observe(page.current.parentElement);
     node.addEventListener('wheel',wheel,{passive:false});
     const pointerEvents={pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,lostpointercapture:endPan,click,dblclick:click};
     for(const [name,handler] of Object.entries(pointerEvents))node.addEventListener(name,handler,true);
     window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',reset);document.addEventListener('visibilitychange',visibility);
-    return()=>{reset();actions.current=null;observer.disconnect();node.removeEventListener('wheel',wheel);for(const [name,handler] of Object.entries(pointerEvents))node.removeEventListener(name,handler,true);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',reset);document.removeEventListener('visibilitychange',visibility);};
+    return()=>{reset();actions.current=null;observer.disconnect();extentObserver.disconnect();node.removeEventListener('wheel',wheel);for(const [name,handler] of Object.entries(pointerEvents))node.removeEventListener(name,handler,true);window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',reset);document.removeEventListener('visibilitychange',visibility);};
   },[deck?.id,width,height,enabled]);
   useLayoutEffect(()=>{
     const point=anchor.current,node=surface.current;if(!point||!node||!page.current)return;
