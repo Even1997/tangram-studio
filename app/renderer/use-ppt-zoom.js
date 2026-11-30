@@ -16,9 +16,11 @@ export function usePptZoom(deck,enabled,gesture){
     const reset=()=>{spaceDown=false;endPan();stop();};
     const fit=()=>{
       if(gesture.current)return;
-      reset();fitted=true;anchor.current={center:true};
+      reset();fitted=true;
       scaleRef.current=target=Math.max(.1,Math.min(4,(node.clientWidth-48)/width,(node.clientHeight-48)/height));
-      setScale(target);setViewport({width:node.clientWidth,height:node.clientHeight});
+      const size={width:node.clientWidth,height:node.clientHeight};
+      anchor.current={center:true,scale:target,viewport:size};
+      setScale(target);setViewport(size);
     };
     const resize=()=>{if(fitted)fit();else setViewport({width:node.clientWidth,height:node.clientHeight});};
     const apply=next=>{
@@ -72,6 +74,7 @@ export function usePptZoom(deck,enabled,gesture){
   },[deck?.id,width,height,enabled]);
   useLayoutEffect(()=>{
     const point=anchor.current,node=surface.current;if(!point||!node||!page.current)return;
+    if(point.center&&(point.viewport!==viewport||point.scale!==scale))return;
     if(point.center){node.scrollLeft=(node.scrollWidth-node.clientWidth)/2;node.scrollTop=(node.scrollHeight-node.clientHeight)/2;anchor.current=null;return;}
     const rect=page.current.getBoundingClientRect();
     node.scrollLeft+=rect.left+point.x*rect.width-point.clientX;
