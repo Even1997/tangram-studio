@@ -12,6 +12,8 @@ jobs:
       GH_REPO: Even1997/tugou
       BUILD: '46349781711'
       NATIVE_CHECK: '46350882625'
+      COMPARISON: '46352656712'
+      FULL_CHECK: '46353135821'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -21,10 +23,13 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse v0.8.27^{commit})" = 9c52323d26cd1e9294d4275b10cccb700d2e2d8b
-          test "$(git rev-parse HEAD)" = 4ec2ac3ed302a874080b25bc9f3fb09c6715d76d
+          test "$(git rev-parse HEAD)" = 8823e91bb8c3d67d24538158b2f223d1f713cb64
           test "$(gh run view "$BUILD" --json headSha --jq .headSha)" = "1d5b199558baab0cecee4ee5ddfe3ad3a6c169dd"
           git diff --exit-code 1d5b199558baab0cecee4ee5ddfe3ad3a6c169dd HEAD -- app ':!app/test'
-          test "$(gh run view "$BUILD" --json conclusion --jq .conclusion)" = success
+          gh api "repos/$GH_REPO/actions/runs/$BUILD/jobs" | jq -e '[.jobs[] | select(.name|startswith("build (")) | .steps[] | select(.name == "Verify native binaries and bundle signature" or .name == "Record signed candidate package checksums")] | length == 4 and all(.conclusion == "success")'
+          test "$(gh run view "$FULL_CHECK" --json conclusion --jq .conclusion)" = success
+          gh api "repos/$GH_REPO/actions/runs/$FULL_CHECK/jobs" | jq -e '.jobs | length == 6 and all(.conclusion == "success")'
+          test "$(gh run view "$COMPARISON" --json conclusion --jq .conclusion)" = success
           test "$(gh run view "$NATIVE_CHECK" --json conclusion --jq .conclusion)" = success
           test "$(gh release view v0.8.27 --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
           test "$(gh api repos/$GH_REPO/releases/latest --jq .tag_name)" = v0.8.27
