@@ -6,6 +6,7 @@
   "main": "main.cjs",
   "scripts": {
     "build": "node build.cjs",
+    "studio:ppt:pack": "node scripts/build-ppt-studio.cjs",
     "start": "npm run build && electron .",
     "dev": "node scripts/dev-preview.cjs",
     "test": "node --test test/*.test.cjs",
@@ -24,7 +25,6 @@
     "electron-updater": "6.8.11",
     "jszip": "3.10.2",
     "p-limit": "7.2.0",
-    "pptxgenjs": "4.0.1",
     "semver": "7.8.5",
     "sharp": "0.35.5",
     "tar": "7.5.22",
@@ -41,6 +41,7 @@
     "imagetracerjs": "1.2.6",
     "lucide-react": "1.69.0",
     "marked": "18.1.2",
+    "pptxgenjs": "4.0.1",
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "three": "0.185.1"
