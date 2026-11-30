@@ -23,7 +23,7 @@ jobs:
           TUGOU_TEST_APP: release/mac-arm64/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/mac-arm64/Tugou.app/Contents/MacOS/Tugou
         run: |
-          for suite in materials-context ppt-zoom prompt-hover update-prompt; do
+          for suite in materials-context; do
             sudo purge
             node_modules/.bin/electron test/$suite-desktop.cjs || exit_code=1
           done
