@@ -63,6 +63,19 @@ jobs:
           codesign --verify --deep --strict "$BUNDLE"
           hdiutil verify release/*.dmg
           unzip -tq release/*.zip
+      - name: Record signed candidate package checksums
+        run: |
+          cd release
+          shasum -a 256 *.dmg *.zip > SHA256SUMS-mac-${{ matrix.arch }}.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mac-${{ matrix.arch }}
+          path: |
+            app/release/*.dmg
+            app/release/*.zip
+            app/release/SHA256SUMS-mac-*.txt
+          compression-level: 0
+          retention-days: 3
       - name: Test packaged PPT MCP, element effects, PSD and photo editing
         if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
@@ -207,19 +220,6 @@ jobs:
             node -e "const r=require('./test-results/motion/$mode/ppt-zoom/report.json');if(r.reducedMotion!==('$mode'==='reduced'))process.exit(1)" || failed=1
           done
           exit "${failed:-0}"
-      - name: Prepare checksums
-        run: |
-          cd release
-          shasum -a 256 *.dmg *.zip > SHA256SUMS-mac-${{ matrix.arch }}.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: mac-${{ matrix.arch }}
-          path: |
-            app/release/*.dmg
-            app/release/*.zip
-            app/release/SHA256SUMS-mac-*.txt
-          compression-level: 0
-          retention-days: 3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
