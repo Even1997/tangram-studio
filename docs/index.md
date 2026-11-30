@@ -14,6 +14,8 @@
 
 ## 开发文档
 
+- [v0.8.27 发布说明与下载](https://github.com/Even1997/tugou/releases/tag/v0.8.27)
+- [v0.8.27 Mac 修订包验收](engineering/release-v0.8.27-mac.md)
 - [v0.8.23 发布说明](releases/v0.8.23.md)
 - [v0.8.23 发布验收](engineering/release-v0.8.23.md)
 - [v0.8.22 发布说明](releases/v0.8.22.md)
