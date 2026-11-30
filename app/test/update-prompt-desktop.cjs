@@ -33,7 +33,16 @@ app.on('browser-window-created',(_,w)=>{
  w.webContents.once('did-finish-load',async()=>{
   const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(r=>setTimeout(r,ms));
   const wait=async s=>{for(let i=0;i<400;i++){if(await js(s))return;await delay(50);}throw Error('Timeout '+s);};
-  const click=async(selector,text)=>{const point=await js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>${text===undefined?'true':`e.textContent===${JSON.stringify(text)}`});if(!e)throw Error('Missing button');e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);w.webContents.sendInputEvent({type:'mouseDown',...point,button:'left',clickCount:1});w.webContents.sendInputEvent({type:'mouseUp',...point,button:'left',clickCount:1});await delay(100);};
+  const click=async(selector,text)=>{
+   const find=`[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>${text===undefined?'true':`e.textContent===${JSON.stringify(text)}`})`;
+   await wait(`Boolean(${find})`);await js(`(${find}).scrollIntoView({block:'nearest',inline:'nearest'})`);
+   const position=`(()=>{const e=${find};if(!e)return null;const r=e.getBoundingClientRect(),x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2);return e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`;
+   for(let i=0;i<100;i++){
+    const point=await js(position);if(!point){await delay(40);continue;}
+    w.webContents.sendInputEvent({type:'mouseDown',...point,button:'left',clickCount:1});w.webContents.sendInputEvent({type:'mouseUp',...point,button:'left',clickCount:1});await delay(100);return;
+   }
+   throw Error('No pointer target for '+selector+' '+(text||''));
+  };
   const popup=()=>wait(`!!document.querySelector('.update-prompt')`),dismiss=async()=>{await click('.update-prompt button','稍后提醒');await wait(`!document.querySelector('.update-prompt')`);};
   const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
   try{

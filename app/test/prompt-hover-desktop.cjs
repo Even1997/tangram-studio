@@ -19,7 +19,14 @@ app.on('browser-window-created',(_,w)=>{
     const call=async(method,args={})=>{const r=await bridge(path.join(profile,'mcp-session.json'),method,args,{reconnectTimeoutMs:0,signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error(JSON.stringify(r.error));return r.value;};
     const run=async(command,args={})=>{await js('document.activeElement?.blur()');const r=await call('run_command',{command,args,expectedRevision:(await call('get_state')).revision});await delay(60);return r;};
     const popup='.prompt-hover-popover:not(.ant-popover-hidden)';
-    const move=async selector=>{const p=await js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+Math.min(12,r.height/2)}})()`);w.webContents.sendInputEvent({type:'mouseMove',x:Math.round(p.x),y:Math.round(p.y)});};
+    const move=async selector=>{
+      const target=`document.querySelector(${JSON.stringify(selector)})`;
+      await js(`${target}.scrollIntoView({block:'nearest'})`);
+      // Ant mounts a dropdown before aligning it. Wait for the actual pointer hit target.
+      const point=`(()=>{const e=${target};if(!e)return null;const r=e.getBoundingClientRect(),x=Math.round(r.x+r.width/2),y=Math.round(r.y+Math.min(12,r.height/2));return e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`;
+      for(let i=0;i<100;i++){const p=await js(point);if(p){w.webContents.sendInputEvent({type:'mouseMove',...p});return;}await delay(40);}
+      throw Error('No pointer target for '+selector);
+    };
     const hover=async selector=>{await move(selector);await delay(420);await wait(`document.querySelector('${popup} .prompt-hover-text')`);};
     const close=async()=>{await js('document.activeElement?.blur()');w.webContents.sendInputEvent({type:'mouseMove',x:1000,y:90});await delay(400);};
     try{
