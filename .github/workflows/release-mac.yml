@@ -1,4 +1,4 @@
-name: Verify Mac interactions from the signed v0.8.27 candidate archives
+name: Qualify signed v0.8.27 Mac packages for publication
 on: workflow_dispatch
 permissions:
   contents: read
@@ -8,11 +8,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        arch: [arm64, x64]
+        suite: [editors, workspace, desktop]
         include:
-          - { arch: arm64, runner: macos-15 }
-          - { arch: x64, runner: macos-15-intel }
+          - { arch: arm64, runner: macos-15, bundle: mac-arm64 }
+          - { arch: x64, runner: macos-15-intel, bundle: mac }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: app
@@ -35,26 +37,145 @@ jobs:
         run: |
           test "$(gh run view "$CANDIDATE_RUN" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$CANDIDATE_SHA"
           git diff --exit-code "$CANDIDATE_SHA" HEAD -- . ':!test'
-          gh run download "$CANDIDATE_RUN" -R "$GITHUB_REPOSITORY" -n mac-${{ matrix.arch }} -D verified
-          cd verified
+          gh run download "$CANDIDATE_RUN" -R "$GITHUB_REPOSITORY" -n mac-${{ matrix.arch }} -D release
+          cd release
           shasum -a 256 -c SHA256SUMS-mac-${{ matrix.arch }}.txt
-          ditto -x -k ./*.zip .
+          mkdir -p "${{ matrix.bundle }}"
+          ditto -x -k ./*.zip "${{ matrix.bundle }}"
+          cd "${{ matrix.bundle }}"
           codesign --verify --deep --strict Tugou.app
           echo "TUGOU_TEST_APP=$PWD/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs" >> "$GITHUB_ENV"
           echo "TUGOU_MCP_BINARY=$PWD/Tugou.app/Contents/MacOS/Tugou" >> "$GITHUB_ENV"
-      - name: Verify synchronized image navigation from the archive
+          mkdir -p "$GITHUB_WORKSPACE/app/test-results/mac-release"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Tugou.app/Contents/Info.plist | grep -x '0.8.27'
+          lipo -archs Tugou.app/Contents/MacOS/Tugou | grep -x '${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}'
+          hdiutil verify ../*.dmg
+          unzip -tq ../*.zip
+      - name: Test DMG update controller and font integrity
+        run: node --test test/mac-dmg-update.test.cjs test/font-downloads.test.cjs
+      - name: Test packaged PPT MCP, element effects, PSD and photo editing
+        if: matrix.suite == 'editors'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
         run: |
-          for mode in reduced no-reduced; do
-            for suite in comparison-view; do
-              sudo purge
-              node_modules/.bin/electron "--force-prefers-${mode}-motion" "test/$suite-desktop.cjs" || failed=1
-              mkdir -p "test-results/checks/$mode/$suite"
-              cp test-results/"$suite"/*.json "test-results/checks/$mode/$suite/"
-            done
-          done
-          exit "${failed:-0}"
+          node_modules/.bin/electron test/presentation-mcp-desktop.cjs
+          node_modules/.bin/electron test/element-effects-desktop.cjs
+          node_modules/.bin/electron test/psd-desktop.cjs
+          node_modules/.bin/electron test/photo-desktop.cjs
+      - name: Test packaged PPT zoom and canvas panning
+        if: matrix.suite == 'editors'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+        run: node_modules/.bin/electron test/ppt-zoom-desktop.cjs
+      - name: Test packaged pixel corners
+        if: matrix.suite == 'editors'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+        run: node_modules/.bin/electron test/ppt-radius-desktop.cjs
+      - name: Test packaged full MCP creative commands
+        if: matrix.suite == 'workspace'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
+          TUGOU_TEST_OUTPUT: test-results/mcp-regression
+        run: |
+          sudo purge
+          node_modules/.bin/electron test/automation-editing-desktop.cjs
+          sudo purge
+          node_modules/.bin/electron test/automation-desktop.cjs
+      - name: Test packaged canvas tools, local generation regions and material deletion
+        if: matrix.suite == 'workspace'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
+        run: |
+          sudo purge
+          node_modules/.bin/electron test/canvas-all-tools-desktop.cjs
+          sudo purge
+          node_modules/.bin/electron test/canvas-local-edit-desktop.cjs
+          sudo purge
+          node_modules/.bin/electron test/materials-context-desktop.cjs
+      - name: Test packaged renderer, native image module, fonts, editing and MCP
+        if: matrix.suite == 'desktop'
+        env:
+          TUGOU_MAC_QA_BUNDLE: release/${{ matrix.bundle }}/Tugou.app
+        run: node_modules/.bin/electron test/mac-release-desktop.cjs
+      - name: Test packaged cloud fonts, progress, weights and offline export
+        if: matrix.suite == 'desktop'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_FONT_QA_OUT: test-results/font-downloads-native
+        run: node_modules/.bin/electron test/font-downloads-desktop.cjs
+      - name: Test packaged pages and confirmation buttons
+        if: matrix.suite == 'desktop'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_PAGE_QA_OUT: test-results/pages-native
+        run: node_modules/.bin/electron test/pages-desktop.cjs
+      - name: Test packaged image concurrency, settings and process restart
+        if: matrix.suite == 'desktop'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+        run: |
+          node_modules/.bin/electron test/generation-concurrency-desktop.cjs
+          node_modules/.bin/electron test/generation-concurrency-desktop.cjs --reopen
+      - name: Test packaged release notes, safe links and update prompts
+        if: matrix.suite == 'desktop'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+        run: node_modules/.bin/electron test/update-prompt-desktop.cjs
+      - name: Test packaged image times, empty composition, inspector and save locations
+        if: matrix.suite == 'workspace'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+        run: |
+          node_modules/.bin/electron test/asset-time-desktop.cjs
+          node_modules/.bin/electron test/empty-composition-desktop.cjs
+          node_modules/.bin/electron test/generation-inspector-desktop.cjs
+          node_modules/.bin/electron test/image-save-desktop.cjs
+          node_modules/.bin/electron test/image-save-desktop.cjs --reopen
+      - name: Test GIF codec and packaged animation, sliders and canvas panning
+        if: matrix.suite == 'workspace'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+        run: |
+          node --test test/gif.test.cjs
+          node_modules/.bin/electron test/gif-desktop.cjs
+          node_modules/.bin/electron test/canvas-pan-desktop.cjs
+      - name: Launch actual packaged executable with isolated profile
+        if: matrix.suite == 'desktop'
+        run: |
+          # macOS /var is a symlink; the app deliberately rejects linked data paths.
+          export TUGOU_DATA_DIR="$(node -e "const fs=require('fs'),os=require('os'),path=require('path');console.log(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'tugou-release-'))))")"
+          "release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou" --mcp-enable > test-results/mac-release/launch.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          node <<'JS'
+          const {bridge}=require('./core/mcp.cjs');
+          const path=require('node:path');
+          (async()=>{let last;const end=Date.now()+90000;while(Date.now()<end){try{const r=await bridge(path.join(process.env.TUGOU_DATA_DIR,'mcp-session.json'),'get_state',{},{reconnectTimeoutMs:0,signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error(JSON.stringify(r.error));console.log('Packaged executable MCP ready:',r.value.capabilities.commands);return;}catch(e){last=e;await new Promise(r=>setTimeout(r,1000));}}throw last;})().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+      - name: Test packaged comparison modes and synchronized navigation
+        if: matrix.suite == 'editors'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+        run: node_modules/.bin/electron test/comparison-view-desktop.cjs
+      - name: Test packaged canvas image comparison and prompt previews
+        if: matrix.suite == 'editors'
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
+        run: |
+          node_modules/.bin/electron test/canvas-image-compare-desktop.cjs
+          node_modules/.bin/electron test/prompt-hover-desktop.cjs
+      - name: Verify full DMG download and native mount
+        if: matrix.suite == 'desktop'
+        env:
+          TUGOU_MAC_QA_BUNDLE: release/${{ matrix.bundle }}/Tugou.app
+        run: node_modules/.bin/electron test/mac-dmg-native.cjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: verified-comparison-${{ matrix.arch }}
-          path: app/test-results/checks
+          name: reports-${{ matrix.arch }}-${{ matrix.suite }}
+          path: app/test-results/*/*.json
