@@ -75,7 +75,7 @@ app.on('browser-window-created',(_,w)=>{
       await js("document.querySelector('.palette-item').click()");await delay(350);
       check('click still adds one module node',(await call('get_state')).counts.nodes===count+1);
       await close();await hover('.palette-item');
-      check('drag still carries original module payload',await js(`(()=>{const e=document.querySelector('.palette-item'),dataTransfer=new DataTransfer();e.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer}));const p=JSON.parse(dataTransfer.getData('application/x-tugou'));return p.type==='module'&&p.id==='${module}'})()`));await delay(250);
+      check('drag still carries original module payload',await js(`(()=>{const e=document.querySelector('.palette-item'),dataTransfer=new DataTransfer();e.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer}));const p=JSON.parse(dataTransfer.getData('application/x-tugou'));return p.type==='module'&&p.id==='${module}'})()`));await wait(`!document.querySelector('${popup}')`);
       check('drag dismisses preview',!await js(`!!document.querySelector('${popup}')`));
       await close();await js("[...document.querySelectorAll('.palette-tabs button')].find(e=>e.textContent==='配方').click()");await hover('.palette-item');
       check('canvas recipe palette shows compiled content',await js(`document.querySelector('${popup} .prompt-hover-text').textContent.includes('半身构图')`));
