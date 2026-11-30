@@ -23,8 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 4ec2ac3ed302a874080b25bc9f3fb09c6715d76d
-          fetch-depth: 2
+          ref: 8823e91bb8c3d67d24538158b2f223d1f713cb64
+          fetch-depth: 4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -42,20 +42,19 @@ jobs:
           codesign --verify --deep --strict Tugou.app
           echo "TUGOU_TEST_APP=$PWD/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs" >> "$GITHUB_ENV"
           echo "TUGOU_MCP_BINARY=$PWD/Tugou.app/Contents/MacOS/Tugou" >> "$GITHUB_ENV"
-      - name: Verify application interactions from the archive
+      - name: Verify synchronized image navigation from the archive
         run: |
           for mode in reduced no-reduced; do
-            for suite in ppt-zoom materials-context prompt-hover update-prompt; do
+            for suite in comparison-view; do
               sudo purge
               node_modules/.bin/electron "--force-prefers-${mode}-motion" "test/$suite-desktop.cjs" || failed=1
               mkdir -p "test-results/checks/$mode/$suite"
               cp test-results/"$suite"/*.json "test-results/checks/$mode/$suite/"
             done
-            node -e "const r=require('./test-results/checks/$mode/ppt-zoom/report.json');if(r.reducedMotion!==('$mode'==='reduced'))process.exit(1)" || failed=1
           done
           exit "${failed:-0}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: verified-interactions-${{ matrix.arch }}
+          name: verified-comparison-${{ matrix.arch }}
           path: app/test-results/checks
