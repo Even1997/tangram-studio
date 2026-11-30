@@ -1,44 +1,61 @@
-name: Inspect Mac editor interactions
+name: Verify Mac interactions from the signed v0.8.27 candidate archives
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 jobs:
-  inspect:
-    runs-on: macos-15
-    timeout-minutes: 20
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: app
+    env:
+      CANDIDATE_RUN: '46349781711'
+      CANDIDATE_SHA: 1d5b199558baab0cecee4ee5ddfe3ad3a6c169dd
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 862d010a925da74b5b5aa7a7de22aff101d26505
+          ref: 4ec2ac3ed302a874080b25bc9f3fb09c6715d76d
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-      - run: npm run dist:mac -- --dir --arm64 --publish never -c.mac.identity=-
-      - name: Inspect native editor interactions
-        env:
-          TUGOU_TEST_APP: release/mac-arm64/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-          TUGOU_MCP_BINARY: release/mac-arm64/Tugou.app/Contents/MacOS/Tugou
+      - name: Verify signed archives and application source
         run: |
-          for suite in update-prompt; do
-            sudo purge
-            node_modules/.bin/electron test/$suite-desktop.cjs || exit_code=1
+          test "$(gh run view "$CANDIDATE_RUN" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$CANDIDATE_SHA"
+          git diff --exit-code "$CANDIDATE_SHA" HEAD -- . ':!test'
+          gh run download "$CANDIDATE_RUN" -R "$GITHUB_REPOSITORY" -n mac-${{ matrix.arch }} -D verified
+          cd verified
+          shasum -a 256 -c SHA256SUMS-mac-${{ matrix.arch }}.txt
+          ditto -x -k ./*.zip .
+          codesign --verify --deep --strict Tugou.app
+          echo "TUGOU_TEST_APP=$PWD/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs" >> "$GITHUB_ENV"
+          echo "TUGOU_MCP_BINARY=$PWD/Tugou.app/Contents/MacOS/Tugou" >> "$GITHUB_ENV"
+      - name: Verify application interactions from the archive
+        run: |
+          for mode in reduced no-reduced; do
+            for suite in ppt-zoom materials-context prompt-hover update-prompt; do
+              sudo purge
+              node_modules/.bin/electron "--force-prefers-${mode}-motion" "test/$suite-desktop.cjs" || failed=1
+              mkdir -p "test-results/checks/$mode/$suite"
+              cp test-results/"$suite"/*.json "test-results/checks/$mode/$suite/"
+            done
+            node -e "const r=require('./test-results/checks/$mode/ppt-zoom/report.json');if(r.reducedMotion!==('$mode'==='reduced'))process.exit(1)" || failed=1
           done
-          exit "${exit_code:-0}"
+          exit "${failed:-0}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: native-diagnostics
-          path: |
-            app/test-results/ppt-zoom/*.json
-            app/test-results/ppt-zoom/*.png
-            app/test-results/materials-context/*.json
-            app/test-results/materials-context/*.png
-            app/test-results/prompt-hover/*.json
-            app/test-results/update-prompt/*.json
-          retention-days: 1
+          name: verified-interactions-${{ matrix.arch }}
+          path: app/test-results/checks
