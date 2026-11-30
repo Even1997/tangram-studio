@@ -59,7 +59,13 @@ app.on('browser-window-created',(_,w)=>{
   await click('批量处理');check('uploads are available for batch selection',await js(`document.querySelector('.ant-modal-body')?.textContent.includes('second')`));await click('关闭批量处理');
   await click('开始处理');await wait(`!!document.querySelector('img[alt="处理结果"]')`);check('uploaded image can be processed',(await state()).counts.assets===3);
 
-  const select=async value=>{await js(`document.querySelector('[aria-label="预览方式"]').closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);await delay(120);await js(`(()=>{const e=[...document.querySelectorAll('[data-option-value]')].find(e=>e.dataset.optionValue===${JSON.stringify(value)});if(!e)throw Error('no option');e.click()})()`);await delay(100);};
+  const select=async value=>{
+    const control=`document.querySelector('[aria-label="预览方式"]').closest('.studio-select')`;
+    await js(`${control}.querySelector('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
+    const option=`document.querySelector('.studio-select-popup:not(.ant-select-dropdown-hidden) [data-option-value="'+${JSON.stringify(value)}+'"]')`;
+    await wait(`!!(${option})`);await js(`(${option}).click()`);await wait(`${control}.dataset.value===${JSON.stringify(value)}`);
+    await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+  };
   const synced=()=>js(`(()=>{const p=[...document.querySelectorAll('.comparison-pane')];if(p.length!==2)return false;const a=p.map(e=>{const r=e.getBoundingClientRect(),i=e.querySelector('img').getBoundingClientRect();return {x:i.x-r.x,y:i.y-r.y,w:i.width,h:i.height}});return Math.abs(a[0].x-a[1].x)<1.1&&Math.abs(a[0].y-a[1].y)<1.1&&Math.abs(a[0].w-a[1].w)<1.1&&Math.abs(a[0].h-a[1].h)<1.1})()`);
   const transform=()=>js(`document.querySelector('.comparison-world').style.transform`);
   check('result defaults to parallel registered comparison',await synced());await capture('parallel');
@@ -70,8 +76,11 @@ app.on('browser-window-created',(_,w)=>{
   check('pointer drag updates both panes together',await synced()&&beforePan!==await transform());const beforeWheel=await transform();
   w.webContents.sendInputEvent({type:'mouseWheel',...rect,deltaX:0,deltaY:100});await delay(150);
   check('wheel zoom affects both panes',await synced()&&beforeWheel!==await transform());
-  const center=()=>js(`(()=>{const p=document.querySelector('.comparison-pane'),m=new DOMMatrix(getComputedStyle(p.querySelector('.comparison-world')).transform);return {x:(p.clientWidth/2-m.e)/m.a,y:(p.clientHeight/2-m.f)/m.d}})()`),anchor=await center();
-  const sameCenter=async()=>{const c=await center();return Math.abs(c.x-anchor.x)<1&&Math.abs(c.y-anchor.y)<1;};
+  const center=()=>js(`(()=>{const pane=document.querySelector('.comparison-pane'),r=pane.getBoundingClientRect(),world=pane.querySelector('.comparison-world'),box=world.getBoundingClientRect(),scale=box.width/parseFloat(world.style.width);return {x:(r.x+r.width/2-box.x)/scale,y:(r.y+r.height/2-box.y)/scale}})()`),anchor=await center();
+  const sameCenter=async()=>{
+    for(let i=0;i<50;i++){const c=await center();report.center={expected:anchor,actual:c};if(Math.abs(c.x-anchor.x)<1&&Math.abs(c.y-anchor.y)<1)return true;await delay(40);}
+    return false;
+  };
   const percent=await js(`document.querySelector('[aria-label="对比缩放比例"]').textContent`);await select('swipe');
   check('swipe preserves viewed position',await sameCenter());
   check('swipe preserves zoom and shares one transform',await js(`document.querySelector('[aria-label="对比缩放比例"]').textContent===${JSON.stringify(percent)}&&new Set([...document.querySelectorAll('.comparison-world')].map(e=>e.style.transform)).size===1`));
