@@ -95,6 +95,7 @@
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--line-strong) 55%, transparent); border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--subtle); }
+html, body { overflow: clip; }
 body {
   margin: 0;
 }
