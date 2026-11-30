@@ -102,7 +102,7 @@ app.on('browser-window-created',(_,w)=>{
       await add(2);await open();check('detail defaults to two large columns',await columns()===2&&await js("document.querySelector('.image-compare-cell').clientHeight>document.querySelector('.image-compare-grid').clientHeight*.95"));
       await click('全部总览');check('overview shows three images in three columns',await columns()===3);await capture('three-light');await click('关闭多图对比');
       await add(3);await open();await click('全部总览');check('overview shows four images in a 2 by 2 grid',await columns()===2&&await js("document.querySelectorAll('.image-compare-cell').length")===4);await click('关闭多图对比');
-      await click('切换深色主题');await open();check('dark theme uses shared background tokens',await js("getComputedStyle(document.querySelector('.image-compare-stage')).backgroundColor==='rgb(37, 41, 50)'"));await capture('four-dark');
+      await click('切换深色主题');await open();check('dark theme uses shared background tokens',await js("document.documentElement.dataset.theme==='dark'&&getComputedStyle(document.querySelector('.image-compare-stage')).backgroundColor===getComputedStyle(document.querySelector('.image-compare-modes')).backgroundColor"));await capture('four-dark');
       w.setSize(940,640);await delay(200);check('small window retains two columns without clipping',await columns()===2&&await bounded());
       await click('单独调整');await js("document.querySelectorAll('.image-compare-stage')[3].focus()");await click('放大对比图片');
       check('independent controls fit narrow window',await js("(()=>{const e=document.querySelector('.image-compare-toolbar');return e.scrollWidth===e.clientWidth})()"));await capture('four-small');await click('关闭多图对比');

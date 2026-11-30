@@ -13,13 +13,13 @@ const report={checks:[],errors:[]};const check=(s,v)=>{assert.ok(v,s);report.che
 const finish=code=>{if(finished)return;finished=true;report.installerStarts=starts;fs.writeFileSync(path.join(out,'desktop-report.json'),JSON.stringify(report,null,2));transport?.close();app.exit(code);};
 setTimeout(()=>{report.failure='timeout';finish(1);},90000);
 app.on('browser-window-created',(_,w)=>{
- w.setIgnoreMouseEvents(true);w.show=()=>{};w.focus=()=>{};w.webContents.setBackgroundThrottling(false);
+ w.setIgnoreMouseEvents(true);w.showInactive();w.show=()=>{};w.focus=()=>{};w.webContents.setBackgroundThrottling(false);
  w.webContents.on('console-message',e=>{if(e.level==='error')report.errors.push(e.message);});
  w.webContents.once('did-finish-load',async()=>{
  const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(r=>setTimeout(r,ms));
  const wait=async s=>{for(let i=0;i<200;i++){if(await js(s))return;await delay(50);}throw Error('Timeout '+s);};
  const click=async label=>{await js(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)});if(!b||b.disabled)throw Error('button unavailable '+${JSON.stringify(label)});b.scrollIntoView({block:'nearest'});b.click()})()`);await delay(150);};
- const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());w.hide();};
+ const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
  try{
   await wait(`!!document.querySelector('.workspace-rail')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
   transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('core/mcp.cjs'),'--session',path.join(profile,'mcp-session.json')],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
@@ -49,7 +49,7 @@ app.on('browser-window-created',(_,w)=>{
   await click('查看原图');await wait(`!!document.querySelector('.canvas-image-viewer .ant-image-preview-img')`);
   const viewerZoom=await js(`document.querySelector('[aria-label="图片缩放比例"]').textContent`);
   await click('放大图片');await delay(200);check('full image viewer zooms original',await js(`document.querySelector('[aria-label="图片缩放比例"]').textContent!==${JSON.stringify(viewerZoom)}`));
-  await js(`document.querySelectorAll('.viewer-controls button')[3].click()`);await delay(200);
+  await js(`Array.from(document.querySelectorAll('.viewer-controls button')).find(b=>b.textContent.trim()==='100%').click()`);await wait(`document.querySelector('[aria-label="图片缩放比例"]').textContent==='100%'&&Math.abs(document.querySelector('.ant-image-preview-img').getBoundingClientRect().width-512)<1`);
   check('full image viewer supports actual pixel size',await js(`document.querySelector('[aria-label="图片缩放比例"]').textContent==='100%'&&Math.abs(document.querySelector('.ant-image-preview-img').getBoundingClientRect().width-512)<1`));
   await capture('original-viewer');await click('关闭图片查看器');await wait(`!document.querySelector('.canvas-image-viewer')`);
   check('closing viewer preserves project history and settings',(await state()).revision===previewState.revision&&JSON.stringify((await state()).history)===JSON.stringify(previewState.history)&&await js(`document.querySelector('.tool-output-size').textContent.includes('1024 × 1536')`));
