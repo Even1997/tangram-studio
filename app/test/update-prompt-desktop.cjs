@@ -39,6 +39,10 @@ app.on('browser-window-created',(_,w)=>{
    const position=`(()=>{const e=${find};if(!e)return null;const r=e.getBoundingClientRect(),x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2);return e.contains(document.elementFromPoint(x,y))?{x,y}:null})()`;
    for(let i=0;i<100;i++){
     const point=await js(position);if(!point){await delay(40);continue;}
+    w.webContents.sendInputEvent({type:'mouseMove',...point});
+    await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    const settled=await js(position);if(!settled||settled.x!==point.x||settled.y!==point.y)continue;
+    report.lastClick={selector,text,point};
     w.webContents.sendInputEvent({type:'mouseDown',...point,button:'left',clickCount:1});w.webContents.sendInputEvent({type:'mouseUp',...point,button:'left',clickCount:1});await delay(100);return;
    }
    throw Error('No pointer target for '+selector+' '+(text||''));
@@ -101,7 +105,7 @@ app.on('browser-window-created',(_,w)=>{
    check('late manual check response does not reopen a dismissed ready popup',await js(`!document.querySelector('.update-prompt')`));await click('[role="switch"][aria-label="自动下载更新"]');
    await click('[data-settings-tab="general"]');
    for(const language of ['en','zh-TW','ja','ko','zh-CN']){
-    await js(`document.querySelector('.settings-row-control .ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);await wait(`!!document.querySelector('[data-option-value="${language}"]')`);await click(`[data-option-value="${language}"]`);await wait(`document.documentElement.lang==='${language}'`);
+    await click('.settings-row-control .ant-select');await wait(`!!document.querySelector('[data-option-value="${language}"]')`);await click(`[data-option-value="${language}"]`);await wait(`document.documentElement.lang==='${language}'`);
     version='0.8.'+(8+report.checks.length);controller.set({status:'available',version,notes,blocked:null});await popup();w.setSize(940,640);await delay(100);
     check(language+' dialog stays translated and inside narrow viewport',await js(`(()=>{const e=document.querySelector('.update-prompt'),r=e.getBoundingClientRect(),b=e.querySelector('.dialog-footer').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&b.bottom<=innerHeight&&!e.textContent.includes('updateFoundTitle')})()`));await capture('narrow-'+language);await click('.update-prompt .ant-modal-close');await wait(`!document.querySelector('.update-prompt')`);
    }
