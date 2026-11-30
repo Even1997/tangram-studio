@@ -10,7 +10,7 @@ const report={checks:[],errors:[]};let done=false;
 function finish(code){if(done)return;done=true;fs.writeFileSync(path.join(out,'desktop.json'),JSON.stringify(report,null,2));app.exit(code);}
 setTimeout(()=>{report.failure='timeout';finish(1);},60000);
 app.on('browser-window-created',(_,w)=>{
-  w.show=()=>{};w.focus=()=>{};w.setIgnoreMouseEvents(true);w.webContents.setBackgroundThrottling(false);
+  w.webContents.setBackgroundThrottling(false);
   w.webContents.on('console-message',e=>{if(e.level==='error')report.errors.push(e.message);});
   w.webContents.once('did-finish-load',async()=>{
     const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -23,7 +23,7 @@ app.on('browser-window-created',(_,w)=>{
     const hover=async selector=>{await move(selector);await delay(420);await wait(`document.querySelector('${popup} .prompt-hover-text')`);};
     const close=async()=>{await js('document.activeElement?.blur()');w.webContents.sendInputEvent({type:'mouseMove',x:1000,y:90});await delay(400);};
     try{
-      await wait("document.querySelector('.workspace-rail')");w.setSize(1280,800);w.showInactive();w.webContents.debugger.attach('1.3');
+      await wait("document.querySelector('.workspace-rail')");w.setSize(1280,800);w.show();w.focus();w.webContents.debugger.attach('1.3');
       await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
       await js("if(document.documentElement.dataset.theme==='dark')document.querySelector('[aria-label=切换浅色主题]').click()");
       await run('project.create',{name:'悬浮预览验收'});

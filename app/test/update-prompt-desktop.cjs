@@ -35,7 +35,7 @@ app.on('browser-window-created',(_,w)=>{
   const wait=async s=>{for(let i=0;i<400;i++){if(await js(s))return;await delay(50);}throw Error('Timeout '+s);};
   const click=async(selector,text)=>{const point=await js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>${text===undefined?'true':`e.textContent===${JSON.stringify(text)}`});if(!e)throw Error('Missing button');e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);w.webContents.sendInputEvent({type:'mouseDown',...point,button:'left',clickCount:1});w.webContents.sendInputEvent({type:'mouseUp',...point,button:'left',clickCount:1});await delay(100);};
   const popup=()=>wait(`!!document.querySelector('.update-prompt')`),dismiss=async()=>{await click('.update-prompt button','稍后提醒');await wait(`!document.querySelector('.update-prompt')`);};
-  const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
+  const capture=async name=>{w.show();w.focus();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
   try{
    await wait(`!!document.querySelector('.workspace-rail')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
    transport=new StdioClientTransport({command:process.execPath,args:[path.join(source,'core/mcp.cjs'),'--session',path.join(profile,'mcp-session.json')],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});

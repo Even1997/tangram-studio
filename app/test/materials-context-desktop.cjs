@@ -12,7 +12,7 @@ const check=(label,ok)=>{assert.ok(ok,label);report.checks.push(label);console.l
 const finish=code=>{if(finished)return;finished=true;fs.writeFileSync(path.join(out,'desktop-report.json'),JSON.stringify(report,null,2));transport?.close();app.exit(code);};
 setTimeout(()=>{report.failure='timeout';finish(1);},90000);
 app.on('browser-window-created',(_,w)=>{
- w.show=()=>{};w.focus=()=>{};w.webContents.setBackgroundThrottling(false);
+ w.webContents.setBackgroundThrottling(false);
  w.webContents.on('console-message',e=>{if(e.level==='error')report.errors.push(e.message);});
  w.webContents.once('did-finish-load',async()=>{
   const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -44,7 +44,7 @@ app.on('browser-window-created',(_,w)=>{
    await run('canvas.create',{type:'asset',sourceId:'fixture-1',position:{x:0,y:0},properties:{localEdit:{assetId:'fixture-1',maskId:'fixture-2'}}});
    const board=(await run('artboard.create',{name:'引用检查',width:200,height:200})).id;
    await run('layer.create',{artboardId:board,kind:'image',properties:{assetId:'fixture-3',width:80,height:60}});
-   await run('ui.navigate',{workspace:'assets'});w.setSize(1380,900);w.showInactive();await delay(200);
+   await run('ui.navigate',{workspace:'assets'});w.setSize(1380,900);w.show();w.focus();await delay(200);
 
    await js(`(${card('保留图片')}).querySelector('input').click()`);
    await context('待删除图片');
@@ -65,7 +65,7 @@ app.on('browser-window-created',(_,w)=>{
    await js(`(${card('待删除图片')}).querySelector('input').click();document.querySelector('.library-toolbar [aria-label="移除 (2)"]').click()`);await answerRemoval('移除');
    check('toolbar batch deletion retains referenced materials',!await has('保留图片')&&!await has('待删除图片')&&await has('画布引用'));
    await run('history.undo');check('batch deletion remains one undo step',await has('保留图片')&&await has('待删除图片'));
-   await js(`document.querySelector('button[aria-label="切换浅色主题"]')?.click()`);w.showInactive();w.setSize(960,720);await delay(500);await context('保留图片');await capture('menu-narrow-light');
+   await js(`document.querySelector('button[aria-label="切换浅色主题"]')?.click()`);w.show();w.focus();w.setSize(960,720);await delay(500);await context('保留图片');await capture('menu-narrow-light');
    report.menu=await js(`({cards:[...document.querySelectorAll('.asset-card')].map(e=>[e.querySelector('strong').textContent,e.getBoundingClientRect().toJSON()]),menus:[...document.querySelectorAll('.image-save-menu')].map(e=>[e.className,e.getBoundingClientRect().toJSON(),e.getAttribute('style'),getComputedStyle(e).opacity]),viewport:[innerWidth,innerHeight,scrollX,scrollY]})`);
    report.layoutProbe=await js(`(async()=>{const el=document.querySelector('.image-save-menu'),body=document.body,html=document.documentElement,style=el.getAttribute('style');const read=()=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el);return {bounds:[r.x,r.y,r.width,r.height],left:[el.style.left,c.left],transform:c.transform,transition:c.transition,animations:el.getAnimations().map(a=>a.effect.getKeyframes()),position:c.position,offsetLeft:el.offsetLeft,scroll:[scrollX,scrollY],outer:[innerWidth,innerHeight],doc:[html.clientWidth,html.scrollWidth,body.clientWidth,body.scrollWidth],parent:el.parentNode.outerHTML.slice(0,180),offsetParent:el.offsetParent?.tagName}};const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const rows=[read()];el.style.inset='80px auto auto 40px';rows.push(read());await frames();rows.push(read());el.style.position='fixed';rows.push(read());await frames();rows.push(read());el.setAttribute('style',style);return rows})()`);
    check('narrow window menu stays within viewport',await js(`(()=>{const r=document.querySelector('.image-save-menu').getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));

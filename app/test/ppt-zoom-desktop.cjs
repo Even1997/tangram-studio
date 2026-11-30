@@ -8,7 +8,7 @@ fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...requir
 const {bridge}=require('../core/mcp.cjs'),report={checks:[],errors:[]};let done=false;
 const finish=code=>{if(done)return;done=true;fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));app.exit(code);};
 setTimeout(()=>{report.failure='timeout';finish(1);},90000);
-app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webContents.setBackgroundThrottling(false);
+app.on('browser-window-created',(_,w)=>{w.webContents.setBackgroundThrottling(false);
   w.webContents.on('console-message',e=>{if(e.level==='error')report.errors.push(e.message);});
   w.webContents.once('did-finish-load',async()=>{try{
     const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -17,14 +17,14 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     const call=async(method,args={})=>{const r=await bridge(path.join(profile,'mcp-session.json'),method,args);if(!r.ok)throw Error(JSON.stringify(r.error));return r.value;};
     const run=async(command,args={})=>call('run_command',{command,args,expectedRevision:(await call('get_state')).revision});
     const click=async selector=>{await js(`document.querySelector(${JSON.stringify(selector)}).click()`);await delay(120);};
-    const shot=async name=>{w.showInactive();await delay(180);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
+    const shot=async name=>{w.show();w.focus();await delay(180);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
     const bounds=selector=>js(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()`);
     const scale=()=>js(`parseFloat(document.querySelector('.ppt-edit-page').style.width)/parseFloat(document.querySelector('.ppt-edit-page .ppt-page').style.width)`);
     const fit=async()=>{await click('.ppt-zoom-control');await delay(150);};
     const point=async()=>{const r=await bounds('.ppt-edit-surface');return {x:Math.round(r.x+r.width*.55),y:Math.round(r.y+r.height*.55)};};
     const wheel=async(deltaY,ctrl=true,p)=>{w.webContents.sendInputEvent({type:'mouseWheel',...p||await point(),deltaX:0,deltaY,modifiers:ctrl?['control']:[]});await delay(100);if(ctrl){for(let i=0;i<60;i++){const before=await scale();await delay(80);if(await scale()===before)return;}throw Error('zoom animation did not settle');}};
     const drag=async(p,dx,dy)=>{p={x:Math.round(p.x),y:Math.round(p.y)};w.webContents.sendInputEvent({type:'mouseMove',...p});w.webContents.sendInputEvent({type:'mouseDown',...p,button:'left',clickCount:1});await delay(50);for(let i=1;i<=5;i++){w.webContents.sendInputEvent({type:'mouseMove',x:p.x+Math.round(dx*i/5),y:p.y+Math.round(dy*i/5),modifiers:['leftButtonDown']});await delay(30);}w.webContents.sendInputEvent({type:'mouseUp',x:p.x+dx,y:p.y+dy,button:'left',clickCount:1});await delay(150);};
-    await wait(`!!document.querySelector('.studio-header')`);w.setSize(1380,900);w.showInactive();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+    await wait(`!!document.querySelector('.studio-header')`);w.setSize(1380,900);w.show();w.focus();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
     await run('project.create',{name:'PPT 缩放验收'});const created=await run('ppt.create',{name:'缩放验证',layout:'blank'});report.created=created;
     const ids={presentationId:created.presentationId,slideId:created.slideId};
     const shape=await run('ppt.element.create',{...ids,kind:'rect',properties:{x:450,y:240,w:200,h:160,fill:'#1765d1'}});
