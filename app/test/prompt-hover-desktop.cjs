@@ -19,6 +19,7 @@ app.on('browser-window-created',(_,w)=>{
     const call=async(method,args={})=>{const r=await bridge(path.join(profile,'mcp-session.json'),method,args,{reconnectTimeoutMs:0,signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error(JSON.stringify(r.error));return r.value;};
     const run=async(command,args={})=>{await js('document.activeElement?.blur()');const r=await call('run_command',{command,args,expectedRevision:(await call('get_state')).revision});await delay(60);return r;};
     const popup='.prompt-hover-popover:not(.ant-popover-hidden)';
+    const waitClosed=()=>wait(`!document.querySelector('${popup}')`);
     const move=async selector=>{
       const target=`document.querySelector(${JSON.stringify(selector)})`;
       await js(`${target}.scrollIntoView({block:'nearest'})`);
@@ -55,10 +56,10 @@ app.on('browser-window-created',(_,w)=>{
       const after=await call('get_state');check('hover does not mutate project or history',before.revision===after.revision&&JSON.stringify(before.history)===JSON.stringify(after.history));
       await close();await js("document.querySelector('.module-items .module').focus()");await wait(`document.querySelector('${popup}')`);
       check('keyboard focus opens preview',await js(`!!document.querySelector('${popup}')`));
-      await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");await delay(300);
+      await js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");await waitClosed();
       check('Escape closes preview',!await js(`!!document.querySelector('${popup}')`));
       await close();await hover('.module-items .module:last-child');check('empty module has a clear empty state',await js(`document.querySelector('${popup} .prompt-hover-text').textContent`)==='暂无内容');
-      await js("document.querySelector('.module-items .module:last-child').click()");await delay(300);
+      await js("document.querySelector('.module-items .module:last-child').click()");await waitClosed();
       check('click still selects module and dismisses preview',await js("document.querySelector('[aria-label=模块名称]').value")==='空模块'&&!await js(`!!document.querySelector('${popup}')`));
       await close();await hover('.recipe-preview-trigger');
       check('recipe preview shows combined prompt and output',await js(`document.querySelector('${popup} .prompt-hover-text').textContent.includes('保留人物身份')&&document.querySelector('${popup} .prompt-hover-text').textContent.includes('半身构图')`));
@@ -75,7 +76,7 @@ app.on('browser-window-created',(_,w)=>{
       await js("document.querySelector('.palette-item').click()");await delay(350);
       check('click still adds one module node',(await call('get_state')).counts.nodes===count+1);
       await close();await hover('.palette-item');
-      check('drag still carries original module payload',await js(`(()=>{const e=document.querySelector('.palette-item'),dataTransfer=new DataTransfer();e.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer}));const p=JSON.parse(dataTransfer.getData('application/x-tugou'));return p.type==='module'&&p.id==='${module}'})()`));await wait(`!document.querySelector('${popup}')`);
+      check('drag still carries original module payload',await js(`(()=>{const e=document.querySelector('.palette-item'),dataTransfer=new DataTransfer();e.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer}));const p=JSON.parse(dataTransfer.getData('application/x-tugou'));return p.type==='module'&&p.id==='${module}'})()`));await waitClosed();
       check('drag dismisses preview',!await js(`!!document.querySelector('${popup}')`));
       await close();await js("[...document.querySelectorAll('.palette-tabs button')].find(e=>e.textContent==='配方').click()");await hover('.palette-item');
       check('canvas recipe palette shows compiled content',await js(`document.querySelector('${popup} .prompt-hover-text').textContent.includes('半身构图')`));
