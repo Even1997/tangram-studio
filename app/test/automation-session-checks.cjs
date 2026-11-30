@@ -17,6 +17,10 @@ async function prepare({profile,js,check,sleep}){
   const timer=setTimeout(()=>{child.kill();reject(Error('second instance failed to attach'));},10000);
   child.once('error',e=>{clearTimeout(timer);reject(e);});child.once('exit',code=>{clearTimeout(timer);code===0?resolve():reject(Error('second instance exit '+code));});
  });
+ await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+ const menuClosed=()=>js("!Array.from(document.querySelectorAll('.ant-popover')).some(e=>e.offsetWidth&&e.offsetHeight&&getComputedStyle(e).visibility!=='hidden')");
+ for(let i=0;i<100&&!await menuClosed();i++)await sleep(50);
+ assert.ok(await menuClosed(),'project menu closed before MCP session');
  await enable();for(let i=0;i<100&&!fs.existsSync(descriptor);i++)await sleep(50);assert.ok(fs.existsSync(descriptor));
  const state=(await bridge(descriptor,'get_state',{})).value;
  check('second process enables MCP without discarding edits or undo history',state.name==='启用前编辑的工程'&&state.history.undo>0);

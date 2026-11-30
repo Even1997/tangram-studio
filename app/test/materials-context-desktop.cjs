@@ -22,6 +22,11 @@ app.on('browser-window-created',(_,w)=>{
   const has=name=>js(`!!(${card(name)})`);
   const context=async name=>{await js(`(${card(name)}).scrollIntoView({block:'nearest'})`);await delay(200);await js(`(()=>{const e=${card(name)};const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:r.x+40,clientY:r.y+40}))})()`);await wait(`!!document.querySelector('.image-save-menu [role=menuitem]')`);};
   const item=async label=>{await js(`[...document.querySelectorAll('.image-save-menu [role=menuitem]')].find(e=>e.textContent.trim()===${JSON.stringify(label)}).click()`);await delay(150);};
+  const answerRemoval=async label=>{
+   await wait(`!!document.querySelector('[role="dialog"] .dialog-footer')`);
+   await js(`[...document.querySelectorAll('[role="dialog"] .dialog-footer button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}).click()`);
+   await wait(`!document.querySelector('[role="dialog"]')`);
+  };
   try{
    await wait(`!!document.querySelector('.workspace-rail')`);if(process.env.TUGOU_TEST_APP)check('renderer loaded from packaged ASAR',w.webContents.getURL().includes('app.asar'));
    for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
@@ -40,24 +45,24 @@ app.on('browser-window-created',(_,w)=>{
    const board=(await run('artboard.create',{name:'引用检查',width:200,height:200})).id;
    await run('layer.create',{artboardId:board,kind:'image',properties:{assetId:'fixture-3',width:80,height:60}});
    await run('ui.navigate',{workspace:'assets'});w.setSize(1380,900);w.showInactive();await delay(200);
-   await js(`window.confirmCalls=[];window.confirmResult=false;window.confirm=message=>{window.confirmCalls.push(message);return window.confirmResult;};void 0;`);
+
    await js(`(${card('保留图片')}).querySelector('input').click()`);
    await context('待删除图片');
    check('image menu contains save, add-to-layer and danger delete',await js(`[...document.querySelectorAll('.image-save-menu [role=menuitem]')].some(e=>e.textContent==='保存图片…')&&[...document.querySelectorAll('.image-save-menu [role=menuitem]')].some(e=>e.textContent==='添加到图层')&&document.querySelector('.image-save-menu .ant-dropdown-menu-item-danger')?.textContent==='删除'`));
-   await capture('image-menu');await item('删除');
-   check('cancel keeps clicked image and selection',await has('待删除图片')&&await js(`(${card('保留图片')}).querySelector('input').checked&&window.confirmCalls[0].includes('原文件不会删除')`));
-   await js('window.confirmResult=true');await context('待删除图片');await item('删除');
+   await capture('image-menu');await item('删除');await wait(`document.querySelector('[role="dialog"]')?.textContent.includes('原文件不会被删除')`);await answerRemoval('取消');
+   check('cancel keeps clicked image and selection',await has('待删除图片')&&await js(`(${card('保留图片')}).querySelector('input').checked`));
+   await context('待删除图片');await item('删除');await answerRemoval('移除');
    check('delete targets clicked image, retaining other selected material',!await has('待删除图片')&&await js(`(${card('保留图片')}).querySelector('input').checked`));
    check('resource file is preserved',fs.readFileSync(path.join(profile,'workspace','resources',image.resource)).equals(png));
    await run('history.undo');check('undo restores deleted material',await has('待删除图片'));
    for(const name of ['画布引用','局部蒙版','图层引用','配方引用']){
-    const revision=(await state()).revision,confirms=await js('window.confirmCalls.length');await context(name);await item('删除');
-    check(name+' prevents deletion without changing document',await has(name)&&(await state()).revision===revision&&await js(`window.confirmCalls.length===${confirms}&&document.querySelector('[role=alert]').textContent.includes('仍被')`));
+    const revision=(await state()).revision;await context(name);await item('删除');
+    check(name+' prevents deletion without changing document',await has(name)&&(await state()).revision===revision&&await js(`!document.querySelector('[role="dialog"]')&&document.querySelector('[role=alert]').textContent.includes('仍被')`));
    }
    await context('文本素材');check('text material offers text-specific actions and danger delete',await js(`(()=>{const labels=[...document.querySelectorAll('.image-save-menu [role=menuitem]')].map(e=>e.textContent);return labels.includes('复制文字')&&labels.includes('导出原文件…')&&labels.includes('删除')&&!labels.includes('保存图片…')&&!labels.includes('添加到图层')})()`));
-   await item('删除');check('text deletion succeeds and clears old error',!await has('文本素材')&&await js(`!document.querySelector('.asset-library [role=alert]')`));
+   await item('删除');await answerRemoval('移除');check('text deletion succeeds and clears old error',!await has('文本素材')&&await js(`!document.querySelector('.asset-library [role=alert]')`));
    await context('保留图片');await item('保存图片…');check('save action still opens export dialog',saves===1&&await has('保留图片'));
-   await js(`(${card('待删除图片')}).querySelector('input').click();document.querySelector('.library-toolbar [aria-label="移除 (2)"]').click()`);await delay(150);
+   await js(`(${card('待删除图片')}).querySelector('input').click();document.querySelector('.library-toolbar [aria-label="移除 (2)"]').click()`);await answerRemoval('移除');
    check('toolbar batch deletion retains referenced materials',!await has('保留图片')&&!await has('待删除图片')&&await has('画布引用'));
    await run('history.undo');check('batch deletion remains one undo step',await has('保留图片')&&await has('待删除图片'));
    await js(`document.querySelector('button[aria-label="切换浅色主题"]')?.click()`);w.showInactive();w.setSize(960,720);await delay(500);await context('保留图片');await capture('menu-narrow-light');
