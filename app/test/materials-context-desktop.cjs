@@ -20,11 +20,12 @@ app.on('browser-window-created',(_,w)=>{
   const capture=async name=>{await delay(200);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
   const card=name=>`[...document.querySelectorAll('.asset-card')].find(e=>e.querySelector('strong')?.textContent===${JSON.stringify(name)})`;
   const has=name=>js(`!!(${card(name)})`);
-  const context=async name=>{await js(`(${card(name)}).scrollIntoView({block:'nearest'})`);await delay(200);await js(`(()=>{const e=${card(name)};const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:r.x+40,clientY:r.y+40}))})()`);await wait(`!!document.querySelector('.image-save-menu [role=menuitem]')`);};
-  const item=async label=>{await js(`[...document.querySelectorAll('.image-save-menu [role=menuitem]')].find(e=>e.textContent.trim()===${JSON.stringify(label)}).click()`);await delay(150);};
+  const context=async name=>{await wait(`!document.querySelector('.image-save-menu')`);await js(`(${card(name)}).scrollIntoView({block:'nearest'})`);await delay(200);await js(`(()=>{const e=${card(name)};const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:r.x+40,clientY:r.y+40}))})()`);await wait(`!!document.querySelector('.image-save-menu [role=menuitem]')`);};
+  const item=async label=>{await js(`[...document.querySelectorAll('.image-save-menu [role=menuitem]')].find(e=>e.textContent.trim()===${JSON.stringify(label)}).click()`);await wait(`!document.querySelector('.image-save-menu')`);};
   const answerRemoval=async label=>{
    await wait(`!!document.querySelector('[role="dialog"] .dialog-footer')`);
-   await js(`[...document.querySelectorAll('[role="dialog"] .dialog-footer button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}).click()`);
+   const action=`[...document.querySelectorAll('[role="dialog"] .dialog-footer button')].find(b=>b.textContent.replace(/\\s/g,'')===${JSON.stringify(label)})`;
+   await wait(`!!(${action})`);await js(`(${action}).click()`);
    await wait(`!document.querySelector('[role="dialog"]')`);
   };
   try{

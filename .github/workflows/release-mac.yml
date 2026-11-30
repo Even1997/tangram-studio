@@ -191,6 +191,22 @@ jobs:
       - name: Require both PPT interaction checks to pass before publishing
         if: steps.ppt_zoom.outcome != 'success' || steps.ppt_radius.outcome != 'success'
         run: exit 1
+      - name: Verify slide fitting and overlays in both motion modes
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
+        run: |
+          for mode in reduced no-reduced; do
+            for suite in ppt-zoom materials-context prompt-hover update-prompt; do
+              sudo purge
+              node_modules/.bin/electron "--force-prefers-${mode}-motion" "test/${suite}-desktop.cjs" || failed=1
+              mkdir -p "test-results/motion/${mode}/${suite}"
+              cp test-results/"${suite}"/*.json "test-results/motion/${mode}/${suite}/"
+            done
+            node -e "const r=require('./test-results/motion/$mode/ppt-zoom/report.json');if(r.reducedMotion!==('$mode'==='reduced'))process.exit(1)" || failed=1
+          done
+          exit "${failed:-0}"
       - name: Prepare checksums
         run: |
           cd release
@@ -211,6 +227,7 @@ jobs:
           path: |
             app/test-results/presentation-mcp/*.json
             app/test-results/presentation-mcp/*.png
+            app/test-results/motion/**/*.json
             app/test-results/ppt-zoom/*.json
             app/test-results/ppt-zoom/*.png
             app/test-results/ppt-radius/*.json
