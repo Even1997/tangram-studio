@@ -28,9 +28,12 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     await run('project.create',{name:'PPT 缩放验收'});const created=await run('ppt.create',{name:'缩放验证',layout:'blank'});report.created=created;
     const ids={presentationId:created.presentationId,slideId:created.slideId};
     const shape=await run('ppt.element.create',{...ids,kind:'rect',properties:{x:450,y:240,w:200,h:160,fill:'#1765d1'}});
-    await run('ppt.open',{...ids});await wait(`!!document.querySelector('.ppt-zoom-control')`);await delay(200);
+    await run('ppt.open',{...ids});await wait(`!!document.querySelector('.ppt-zoom-control')`);await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     const initial=await scale(),state=await call('get_state'),thumb=await bounds('.ppt-slide-list .ppt-stage');
-    check('initial slide fits viewport',await js(`(()=>{const p=document.querySelector('.ppt-edit-page').getBoundingClientRect(),s=document.querySelector('.ppt-edit-surface').getBoundingClientRect();return p.left>=s.left&&p.top>=s.top&&p.right<=s.right&&p.bottom<=s.bottom})()`));
+    report.initialGeometry={page:await bounds('.ppt-edit-page'),surface:await bounds('.ppt-edit-surface'),zoom:initial};
+    const initialFits=`(()=>{const p=document.querySelector('.ppt-edit-page').getBoundingClientRect(),s=document.querySelector('.ppt-edit-surface').getBoundingClientRect();return p.left>=s.left&&p.top>=s.top&&p.right<=s.right&&p.bottom<=s.bottom})()`;
+    await wait(initialFits);
+    check('initial slide fits viewport',await js(initialFits));
     const fittedPage=await bounds('.ppt-edit-page'),shapeBox=await bounds('.ppt-edit-page [data-element-id="'+shape.id+'"]');
     await js(`document.querySelector('.ppt-edit-surface').focus()`);w.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});await delay(80);
     check('Space activates hand cursor',await js(`document.querySelector('.ppt-edit-surface').dataset.pan==='ready'`));

@@ -51,6 +51,7 @@ app.on('browser-window-created',(_,w)=>{
    for(const operation of Object.keys(names)){
     const id=operation==='mirror'?created.id:(await run('canvas.create',{type:'imageTool',sourceId:operation,position:{x:400,y:index++*280},properties:{parameters:options[operation]||{}}})).id;
     await run('canvas.connect',{source,target:id});if(['mattePair','texture','gif'].includes(operation))await run('canvas.connect',{source:secondary,target:id});
+    await js("document.activeElement?.blur()");
     await run('ui.navigate',{workspace:'canvas',nodeId:id});await delay(100);
     check(operation+' exposes parameters without horizontal overflow',await js(`(()=>{const e=document.querySelector('.canvas-tool-inspector');return !!e&&e.scrollWidth<=e.clientWidth+1})()`));
     if(operation==='lut'){

@@ -52,6 +52,7 @@ jobs:
       - name: Build native DMG and ZIP (ad-hoc signature, no notarization)
         run: npm run dist:mac -- dmg zip --${{ matrix.arch }} --publish never -c.mac.identity=-
       - name: Verify native binaries and bundle signature
+        id: native_bundle
         run: |
           BUNDLE="release/${{ matrix.bundle }}/Tugou.app"
           grep -q '@img/sharp-libvips-darwin-' dist/THIRD_PARTY_NOTICES.txt
@@ -63,6 +64,7 @@ jobs:
           hdiutil verify release/*.dmg
           unzip -tq release/*.zip
       - name: Test packaged PPT MCP, element effects, PSD and photo editing
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -72,18 +74,21 @@ jobs:
           node_modules/.bin/electron test/psd-desktop.cjs
           node_modules/.bin/electron test/photo-desktop.cjs
       - name: Test packaged PPT zoom and canvas panning
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         id: ppt_zoom
         continue-on-error: true
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: node_modules/.bin/electron test/ppt-zoom-desktop.cjs
       - name: Test packaged pixel corners
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         id: ppt_radius
         continue-on-error: true
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: node_modules/.bin/electron test/ppt-radius-desktop.cjs
       - name: Test packaged full MCP creative commands
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -94,6 +99,7 @@ jobs:
           sudo purge
           node_modules/.bin/electron test/automation-desktop.cjs
       - name: Test packaged canvas tools, local generation regions and material deletion
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -105,30 +111,36 @@ jobs:
           sudo purge
           node_modules/.bin/electron test/materials-context-desktop.cjs
       - name: Test packaged renderer, native image module, fonts, editing and MCP
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_MAC_QA_BUNDLE: release/${{ matrix.bundle }}/Tugou.app
         run: node_modules/.bin/electron test/mac-release-desktop.cjs
       - name: Test packaged cloud fonts, progress, weights and offline export
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_FONT_QA_OUT: test-results/font-downloads-native
         run: node_modules/.bin/electron test/font-downloads-desktop.cjs
       - name: Test packaged pages and confirmation buttons
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_PAGE_QA_OUT: test-results/pages-native
         run: node_modules/.bin/electron test/pages-desktop.cjs
       - name: Test packaged image concurrency, settings and process restart
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: |
           node_modules/.bin/electron test/generation-concurrency-desktop.cjs
           node_modules/.bin/electron test/generation-concurrency-desktop.cjs --reopen
       - name: Test packaged release notes, safe links and update prompts
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: node_modules/.bin/electron test/update-prompt-desktop.cjs
       - name: Test packaged image times, empty composition, inspector and save locations
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: |
@@ -138,6 +150,7 @@ jobs:
           node_modules/.bin/electron test/image-save-desktop.cjs
           node_modules/.bin/electron test/image-save-desktop.cjs --reopen
       - name: Test GIF codec and packaged animation, sliders and canvas panning
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: |
@@ -145,6 +158,7 @@ jobs:
           node_modules/.bin/electron test/gif-desktop.cjs
           node_modules/.bin/electron test/canvas-pan-desktop.cjs
       - name: Launch actual packaged executable with isolated profile
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         run: |
           # macOS /var is a symlink; the app deliberately rejects linked data paths.
           export TUGOU_DATA_DIR="$(node -e "const fs=require('fs'),os=require('os'),path=require('path');console.log(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'tugou-release-'))))")"
@@ -157,10 +171,12 @@ jobs:
           (async()=>{let last;const end=Date.now()+90000;while(Date.now()<end){try{const r=await bridge(path.join(process.env.TUGOU_DATA_DIR,'mcp-session.json'),'get_state',{},{reconnectTimeoutMs:0,signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error(JSON.stringify(r.error));console.log('Packaged executable MCP ready:',r.value.capabilities.commands);return;}catch(e){last=e;await new Promise(r=>setTimeout(r,1000));}}throw last;})().catch(e=>{console.error(e);process.exitCode=1;});
           JS
       - name: Test packaged comparison modes and synchronized navigation
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: node_modules/.bin/electron test/comparison-view-desktop.cjs
       - name: Test packaged canvas image comparison and prompt previews
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -168,6 +184,7 @@ jobs:
           node_modules/.bin/electron test/canvas-image-compare-desktop.cjs
           node_modules/.bin/electron test/prompt-hover-desktop.cjs
       - name: Verify full DMG download and native mount
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_MAC_QA_BUNDLE: release/${{ matrix.bundle }}/Tugou.app
         run: node_modules/.bin/electron test/mac-dmg-native.cjs
