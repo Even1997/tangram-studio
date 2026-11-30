@@ -47,8 +47,12 @@ app.on('browser-window-created',(_,w)=>{
   w.webContents.sendInputEvent({type:'mouseWheel',...originalPoint,deltaX:0,deltaY:100});await delay(150);
   check('unprocessed original wheel zoom works',originalTransform!==await js(`document.querySelector('.comparison-world').style.transform`));
   await click('查看原图');await wait(`!!document.querySelector('.canvas-image-viewer .ant-image-preview-img')`);
-  const viewerZoom=await js(`document.querySelector('[aria-label="图片缩放比例"]').textContent`);
-  await click('放大图片');await delay(200);check('full image viewer zooms original',await js(`document.querySelector('[aria-label="图片缩放比例"]').textContent!==${JSON.stringify(viewerZoom)}`));
+  await js(`document.querySelector('.canvas-image-viewer .ant-image-preview-img').decode()`);
+  await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+  const viewerZoom=await js(`parseFloat(document.querySelector('[aria-label="图片缩放比例"]').textContent)`);
+  await click('放大图片');
+  const enlarged=`parseFloat(document.querySelector('[aria-label="图片缩放比例"]').textContent)>${viewerZoom}`;
+  await wait(enlarged);check('full image viewer zooms original',await js(enlarged));
   await js(`Array.from(document.querySelectorAll('.viewer-controls button')).find(b=>b.textContent.trim()==='100%').click()`);await wait(`document.querySelector('[aria-label="图片缩放比例"]').textContent==='100%'&&Math.abs(document.querySelector('.ant-image-preview-img').getBoundingClientRect().width-512)<1`);
   check('full image viewer supports actual pixel size',await js(`document.querySelector('[aria-label="图片缩放比例"]').textContent==='100%'&&Math.abs(document.querySelector('.ant-image-preview-img').getBoundingClientRect().width-512)<1`));
   await capture('original-viewer');await click('关闭图片查看器');await wait(`!document.querySelector('.canvas-image-viewer')`);

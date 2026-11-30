@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag; leave empty to build and verify without publishing
+        description: Source tag (vX.Y.Z or vX.Y.Z-mac.N); leave empty to verify without publishing
         required: false
         default: ''
 permissions:
@@ -41,8 +41,8 @@ jobs:
       - name: Verify version and tagged application source
         if: inputs.tag != ''
         run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$RELEASE_TAG" = "v$(node -p "require('./package.json').version")"
+          [[ "$RELEASE_TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+)(-mac\.[1-9][0-9]*)?$ ]]
+          test "${BASH_REMATCH[1]}" = "v$(node -p "require('./package.json').version")"
           git fetch --depth=1 origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
           # Only documentation, Mac licensing collection and release QA may differ from the app tag.
           git diff --exit-code "$RELEASE_TAG" -- . ':!README.md' ':!test' ':!scripts/third-party-notices.cjs'
@@ -294,6 +294,7 @@ jobs:
           path: packages
       - name: Add verified packages to existing stable release
         run: |
+          RELEASE_TAG="${RELEASE_TAG%%-mac.*}"
           gh release view "$RELEASE_TAG" --json isPrerelease --jq '.isPrerelease' | grep -x false
           cd packages
           shasum -a 256 -c SHA256SUMS-mac-arm64.txt
