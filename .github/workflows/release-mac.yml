@@ -23,7 +23,8 @@ jobs:
           TUGOU_TEST_APP: release/mac-arm64/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/mac-arm64/Tugou.app/Contents/MacOS/Tugou
         run: |
-          for suite in ppt-zoom materials-context canvas-all-tools; do
+          for suite in ppt-zoom materials-context prompt-hover update-prompt; do
+            sudo purge
             node_modules/.bin/electron test/$suite-desktop.cjs || exit_code=1
           done
           exit "${exit_code:-0}"
@@ -36,5 +37,6 @@ jobs:
             app/test-results/ppt-zoom/*.png
             app/test-results/materials-context/*.json
             app/test-results/materials-context/*.png
-            app/test-results/canvas-all-tools/*.json
+            app/test-results/prompt-hover/*.json
+            app/test-results/update-prompt/*.json
           retention-days: 1
