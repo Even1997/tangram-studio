@@ -9,7 +9,7 @@ const descriptor = require('../studios/ppt/component.json');
 const hostModules = new Set(['react','react-dom','./components.jsx','./context-menu.jsx','./removal-dialog.jsx','./select.jsx','./shape-tools.jsx','./number-field.jsx','./canvas-text-input.jsx','./text-format-tools.jsx','./font-face.js','./element-effects.jsx','./ui-view.js','./use-image-import.js','./image-clipboard.js']);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-async function buildPptStudio({output, privateKey, version = descriptor.version}) {
+async function buildPptStudio({output, privateKey, version = descriptor.version, mcpEntry = path.join(appRoot,'studios/ppt/mcp.cjs')}) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('组件版本无效');
   const base = {absWorkingDir:appRoot, bundle:true, write:false, minify:true, metafile:true, legalComments:'inline'};
   const editor = await esbuild.build({...base, entryPoints:['renderer/presentations.jsx'], outfile:'editor.js',
@@ -27,10 +27,13 @@ async function buildPptStudio({output, privateKey, version = descriptor.version}
       build.onResolve({filter:/^(sharp|\.\/storage\.cjs)$/},args=>({path:args.path,namespace:'host'}));
       build.onLoad({filter:/.*/,namespace:'host'},args=>({contents:'module.exports=services.'+(args.path==='sharp'?'sharp':'storage')+';'}));
     }}]});
-  const files = new Map([...editor.outputFiles,...exporter.outputFiles].map(f=>[path.basename(f.path),Buffer.from(f.contents)]));
+  const mcpBuild = await esbuild.build({...base, entryPoints:[mcpEntry], outfile:'mcp.cjs',platform:'node',format:'cjs',target:'node22'});
+  const mcp = [];
+  require(mcpEntry).register({...require('../core/automation-commands.cjs'), define:(name,description,_properties,_required,effect)=>mcp.push({name,description,effect})});
+  const files = new Map([...editor.outputFiles,...exporter.outputFiles,...mcpBuild.outputFiles].map(f=>[path.basename(f.path),Buffer.from(f.contents)]));
   const notices = [await fs.readFile(path.join(appRoot,'LICENSE'),'utf8'),await fs.readFile(path.join(appRoot,'NOTICE'),'utf8')];
   const packages = new Set();
-  for (const input of [...Object.keys(editor.metafile.inputs),...Object.keys(exporter.metafile.inputs)]) {
+  for (const input of [...Object.keys(editor.metafile.inputs),...Object.keys(exporter.metafile.inputs),...Object.keys(mcpBuild.metafile.inputs)]) {
     const match = input.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//);
     if(match)packages.add(match[1].slice(match[1].indexOf('node_modules/')));
   }
@@ -45,16 +48,19 @@ async function buildPptStudio({output, privateKey, version = descriptor.version}
     for (const name of license) notices.push(pkg+'\n'+await fs.readFile(path.join(dir,name),'utf8'));
   }
   files.set('NOTICE.txt',Buffer.from(notices.join('\n\n').replace(/\r\n/g,'\n')));
-  const manifest=Buffer.from(JSON.stringify({...descriptor,version,files:Object.fromEntries([...files].map(([n,b])=>[n,sha256(b)]))}));
+  const manifest=Buffer.from(JSON.stringify({...descriptor,version,mcp,files:Object.fromEntries([...files].map(([n,b])=>[n,sha256(b)]))}));
   files.set('manifest.json',manifest);
   files.set('manifest.sig',sign(null,manifest,privateKey));
   const zip=new JSZip();
   for(const [name,bytes] of files) zip.file(name,bytes,{date:new Date('2000-01-01T00:00:00Z')});
   const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',compressionOptions:{level:8}});
-  const name='tugou-ppt-api1-'+version+'.zip';
+  const name='tugou-ppt-api2-'+version+'.zip';
   await fs.mkdir(output,{recursive:true});
   await fs.writeFile(path.join(output,name),bytes);
-  return {name,version,sha256:sha256(bytes),bytes:bytes.length};
+  const offer = {name,version,sha256:sha256(bytes),bytes:bytes.length,mcp};
+  const catalog = Buffer.from(JSON.stringify(offer));
+  await fs.writeFile(path.join(output,name.replace('.zip','.catalog.json')),JSON.stringify({payload:catalog.toString('base64'),signature:sign(null,catalog,privateKey).toString('base64')}));
+  return offer;
 }
 module.exports={buildPptStudio};
 if(require.main===module)(async()=>{
