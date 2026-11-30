@@ -26,7 +26,19 @@ app.on('browser-window-created',(_,w)=>{
     check('macOS isolated renderer bridge',await js(`window.tugou.platform==='darwin'&&typeof require==='undefined'`));
     check('native application menu installed',Menu.getApplicationMenu().items.length>0);
     check('no Windows window controls',await js(`!document.querySelector('.window-controls')`));
-    check('brand clears Mac traffic lights',await js(`document.querySelector('.brand').getBoundingClientRect().left>=88`));
+    // Measure the native button group in AppKit points on this runner.
+    const buttonSpan=Number(require('node:child_process').execFileSync('swift',['-e',`
+      import AppKit
+      let app = NSApplication.shared
+      let window = NSWindow(contentRect: NSMakeRect(0, 0, 600, 400), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+      let close = window.standardWindowButton(.closeButton)!
+      let zoom = window.standardWindowButton(.zoomButton)!
+      print(zoom.convert(zoom.bounds, to: nil).maxX - close.convert(close.bounds, to: nil).minX)
+    `],{encoding:'utf8'}).trim());
+    const buttonOrigin=w.getWindowButtonPosition();
+    const brandLeft=await js(`document.querySelector('.brand').getBoundingClientRect().left`);
+    report.windowControls={buttonOrigin,buttonSpan,brandLeft};
+    check('brand clears Mac traffic lights',buttonOrigin&&buttonSpan>0&&brandLeft>=buttonOrigin.x+buttonSpan+4);
     const sharp=require(path.join(source,'node_modules/sharp'));
     const png=await sharp({create:{width:16,height:16,channels:4,background:'#5566cc'}}).png().toBuffer();
     check('packaged native sharp processes image',(await sharp(png).metadata()).width===16);
