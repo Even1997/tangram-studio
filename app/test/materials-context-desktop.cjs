@@ -66,6 +66,7 @@ app.on('browser-window-created',(_,w)=>{
    check('toolbar batch deletion retains referenced materials',!await has('保留图片')&&!await has('待删除图片')&&await has('画布引用'));
    await run('history.undo');check('batch deletion remains one undo step',await has('保留图片')&&await has('待删除图片'));
    await js(`document.querySelector('button[aria-label="切换浅色主题"]')?.click()`);w.showInactive();w.setSize(960,720);await delay(500);await context('保留图片');await capture('menu-narrow-light');
+   report.menu=await js(`({cards:[...document.querySelectorAll('.asset-card')].map(e=>[e.querySelector('strong').textContent,e.getBoundingClientRect().toJSON()]),menus:[...document.querySelectorAll('.image-save-menu')].map(e=>[e.className,e.getBoundingClientRect().toJSON(),e.getAttribute('style'),getComputedStyle(e).opacity]),viewport:[innerWidth,innerHeight,scrollX,scrollY]})`);
    check('narrow window menu stays within viewport',await js(`(()=>{const r=document.querySelector('.image-save-menu').getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));
    check('no renderer errors',report.errors.length===0);finish(0);
   }catch(e){report.failure=e.stack;console.error(e);try{await capture('failure');}catch{}finish(1);}

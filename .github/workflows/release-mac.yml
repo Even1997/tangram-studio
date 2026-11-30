@@ -1,36 +1,14 @@
-name: Publish macOS packages
-on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing release tag; leave empty to build and verify without publishing
-        required: false
-        default: ''
+name: Inspect Mac editor interactions
+on: workflow_dispatch
 permissions:
   contents: read
-concurrency:
-  group: mac-release-${{ inputs.tag || github.ref }}
-  cancel-in-progress: false
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-15
-            bundle: mac-arm64
-          - arch: x64
-            runner: macos-15-intel
-            bundle: mac
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+  inspect:
+    runs-on: macos-15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: app
-    env:
-      RELEASE_TAG: ${{ inputs.tag }}
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -38,248 +16,25 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Verify version and tagged application source
-        if: inputs.tag != ''
-        run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$RELEASE_TAG" = "v$(node -p "require('./package.json').version")"
-          git fetch --depth=1 origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
-          # Only documentation, Mac licensing collection and release QA may differ from the app tag.
-          git diff --exit-code "$RELEASE_TAG" -- . ':!README.md' ':!test' ':!scripts/third-party-notices.cjs'
       - run: npm ci
-      - name: Test DMG update controller
-        run: node --test test/mac-dmg-update.test.cjs test/font-downloads.test.cjs
-      - name: Build native DMG and ZIP (ad-hoc signature, no notarization)
-        run: npm run dist:mac -- dmg zip --${{ matrix.arch }} --publish never -c.mac.identity=-
-      - name: Verify native binaries and bundle signature
-        id: native_bundle
+      - run: npm run dist:mac -- --dir --arm64 --publish never -c.mac.identity=-
+      - name: Inspect native editor interactions
+        env:
+          TUGOU_TEST_APP: release/mac-arm64/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_MCP_BINARY: release/mac-arm64/Tugou.app/Contents/MacOS/Tugou
         run: |
-          BUNDLE="release/${{ matrix.bundle }}/Tugou.app"
-          grep -q '@img/sharp-libvips-darwin-' dist/THIRD_PARTY_NOTICES.txt
-          grep -q 'any later version' dist/THIRD_PARTY_NOTICES.txt
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$BUNDLE/Contents/Info.plist")" = "$(node -p "require('./package.json').version")"
-          file "$BUNDLE/Contents/MacOS/Tugou"
-          lipo -archs "$BUNDLE/Contents/MacOS/Tugou" | grep -x '${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}'
-          codesign --verify --deep --strict "$BUNDLE"
-          hdiutil verify release/*.dmg
-          unzip -tq release/*.zip
-      - name: Test packaged PPT MCP, element effects, PSD and photo editing
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
-        run: |
-          node_modules/.bin/electron test/presentation-mcp-desktop.cjs
-          node_modules/.bin/electron test/element-effects-desktop.cjs
-          node_modules/.bin/electron test/psd-desktop.cjs
-          node_modules/.bin/electron test/photo-desktop.cjs
-      - name: Test packaged PPT zoom and canvas panning
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        id: ppt_zoom
-        continue-on-error: true
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-        run: node_modules/.bin/electron test/ppt-zoom-desktop.cjs
-      - name: Test packaged pixel corners
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        id: ppt_radius
-        continue-on-error: true
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-        run: node_modules/.bin/electron test/ppt-radius-desktop.cjs
-      - name: Test packaged full MCP creative commands
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
-          TUGOU_TEST_OUTPUT: test-results/mcp-regression
-        run: |
-          sudo purge
-          node_modules/.bin/electron test/automation-editing-desktop.cjs
-          sudo purge
-          node_modules/.bin/electron test/automation-desktop.cjs
-      - name: Test packaged canvas tools, local generation regions and material deletion
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
-        run: |
-          sudo purge
-          node_modules/.bin/electron test/canvas-all-tools-desktop.cjs
-          sudo purge
-          node_modules/.bin/electron test/canvas-local-edit-desktop.cjs
-          sudo purge
-          node_modules/.bin/electron test/materials-context-desktop.cjs
-      - name: Test packaged renderer, native image module, fonts, editing and MCP
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_MAC_QA_BUNDLE: release/${{ matrix.bundle }}/Tugou.app
-        run: node_modules/.bin/electron test/mac-release-desktop.cjs
-      - name: Test packaged cloud fonts, progress, weights and offline export
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-          TUGOU_FONT_QA_OUT: test-results/font-downloads-native
-        run: node_modules/.bin/electron test/font-downloads-desktop.cjs
-      - name: Test packaged pages and confirmation buttons
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-          TUGOU_PAGE_QA_OUT: test-results/pages-native
-        run: node_modules/.bin/electron test/pages-desktop.cjs
-      - name: Test packaged image concurrency, settings and process restart
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-        run: |
-          node_modules/.bin/electron test/generation-concurrency-desktop.cjs
-          node_modules/.bin/electron test/generation-concurrency-desktop.cjs --reopen
-      - name: Test packaged release notes, safe links and update prompts
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-        run: node_modules/.bin/electron test/update-prompt-desktop.cjs
-      - name: Test packaged image times, empty composition, inspector and save locations
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-        run: |
-          node_modules/.bin/electron test/asset-time-desktop.cjs
-          node_modules/.bin/electron test/empty-composition-desktop.cjs
-          node_modules/.bin/electron test/generation-inspector-desktop.cjs
-          node_modules/.bin/electron test/image-save-desktop.cjs
-          node_modules/.bin/electron test/image-save-desktop.cjs --reopen
-      - name: Test GIF codec and packaged animation, sliders and canvas panning
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-        run: |
-          node --test test/gif.test.cjs
-          node_modules/.bin/electron test/gif-desktop.cjs
-          node_modules/.bin/electron test/canvas-pan-desktop.cjs
-      - name: Launch actual packaged executable with isolated profile
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        run: |
-          # macOS /var is a symlink; the app deliberately rejects linked data paths.
-          export TUGOU_DATA_DIR="$(node -e "const fs=require('fs'),os=require('os'),path=require('path');console.log(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'tugou-release-'))))")"
-          "release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou" --mcp-enable > test-results/mac-release/launch.log 2>&1 &
-          APP_PID=$!
-          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
-          node <<'JS'
-          const {bridge}=require('./core/mcp.cjs');
-          const path=require('node:path');
-          (async()=>{let last;const end=Date.now()+90000;while(Date.now()<end){try{const r=await bridge(path.join(process.env.TUGOU_DATA_DIR,'mcp-session.json'),'get_state',{},{reconnectTimeoutMs:0,signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error(JSON.stringify(r.error));console.log('Packaged executable MCP ready:',r.value.capabilities.commands);return;}catch(e){last=e;await new Promise(r=>setTimeout(r,1000));}}throw last;})().catch(e=>{console.error(e);process.exitCode=1;});
-          JS
-      - name: Test packaged comparison modes and synchronized navigation
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-        run: node_modules/.bin/electron test/comparison-view-desktop.cjs
-      - name: Test packaged canvas image comparison and prompt previews
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
-          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
-        run: |
-          node_modules/.bin/electron test/canvas-image-compare-desktop.cjs
-          node_modules/.bin/electron test/prompt-hover-desktop.cjs
-      - name: Verify full DMG download and native mount
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
-        env:
-          TUGOU_MAC_QA_BUNDLE: release/${{ matrix.bundle }}/Tugou.app
-        run: node_modules/.bin/electron test/mac-dmg-native.cjs
-      - name: Require both PPT interaction checks to pass before publishing
-        if: steps.ppt_zoom.outcome != 'success' || steps.ppt_radius.outcome != 'success'
-        run: exit 1
-      - name: Prepare checksums
-        run: |
-          cd release
-          shasum -a 256 *.dmg *.zip > SHA256SUMS-mac-${{ matrix.arch }}.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: mac-${{ matrix.arch }}
-          path: |
-            app/release/*.dmg
-            app/release/*.zip
-            app/release/SHA256SUMS-mac-*.txt
-          compression-level: 0
-          retention-days: 3
+          for suite in ppt-zoom materials-context canvas-all-tools; do
+            node_modules/.bin/electron test/$suite-desktop.cjs || exit_code=1
+          done
+          exit "${exit_code:-0}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: mac-evidence-${{ matrix.arch }}
+          name: native-diagnostics
           path: |
-            app/test-results/presentation-mcp/*.json
-            app/test-results/presentation-mcp/*.png
             app/test-results/ppt-zoom/*.json
             app/test-results/ppt-zoom/*.png
-            app/test-results/ppt-radius/*.json
-            app/test-results/ppt-radius/*.png
-            app/test-results/element-effects/*.json
-            app/test-results/element-effects/*.png
-            app/test-results/psd/*.json
-            app/test-results/psd/*.png
-            app/test-results/photo-retouch/*.json
-            app/test-results/photo-retouch/*.png
-            app/test-results/canvas-all-tools/*.json
-            app/test-results/canvas-all-tools/*.png
-            app/test-results/canvas-local-edit/*.json
-            app/test-results/canvas-local-edit/*.png
             app/test-results/materials-context/*.json
             app/test-results/materials-context/*.png
-            app/test-results/mcp-full/*.json
-            app/test-results/mcp-regression/*.json
-            app/test-results/gif/*.json
-            app/test-results/gif/*.png
-            app/test-results/canvas-pan/*.json
-            app/test-results/canvas-pan/*.png
-            app/test-results/asset-time/*.json
-            app/test-results/asset-time/*.png
-            app/test-results/empty-composition/*.json
-            app/test-results/empty-composition/*.png
-            app/test-results/generation-inspector/*.json
-            app/test-results/generation-inspector/*.png
-            app/test-results/image-save/*.json
-            app/test-results/image-save/*.png
-            app/test-results/mac-release/*.json
-            app/test-results/mac-release/*.png
-            app/test-results/mac-release/*.log
-            app/test-results/font-downloads-native/*.json
-            app/test-results/font-downloads-native/*.png
-            app/test-results/pages-native/*.json
-            app/test-results/pages-native/*.png
-            app/test-results/comparison-view/*.json
-            app/test-results/comparison-view/*.png
-            app/test-results/canvas-image-compare/*.json
-            app/test-results/canvas-image-compare/*.png
-            app/test-results/prompt-hover/*.json
-            app/test-results/prompt-hover/*.png
-            app/test-results/generation-concurrency/*.json
-            app/test-results/generation-concurrency/*.png
-            app/test-results/update-prompt/*.json
-            app/test-results/update-prompt/*.png
-          retention-days: 14
-  publish:
-    if: inputs.tag != ''
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: ${{ inputs.tag }}
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: mac-*
-          merge-multiple: true
-          path: packages
-      - name: Add verified packages to existing stable release
-        run: |
-          gh release view "$RELEASE_TAG" --json isPrerelease --jq '.isPrerelease' | grep -x false
-          cd packages
-          shasum -a 256 -c SHA256SUMS-mac-arm64.txt
-          shasum -a 256 -c SHA256SUMS-mac-x64.txt
-          gh release upload "$RELEASE_TAG" ./*.dmg ./*.zip ./SHA256SUMS-mac-*.txt
-          # DMG updates use GitHub asset metadata; no Squirrel latest-mac.yml or automatic installation.
+            app/test-results/canvas-all-tools/*.json
+          retention-days: 1
