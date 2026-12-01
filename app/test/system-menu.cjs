@@ -15,7 +15,6 @@ module.exports=async function systemMenu(js,label){
     if(theme){
       while(document.documentElement.dataset.theme!==theme&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,30));
       if(document.documentElement.dataset.theme!==theme)throw Error('切换主题失败');
-      window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
       const isOpen=()=>document.querySelector('[aria-label="系统菜单"]').getAttribute('aria-expanded')==='true';
       const hiding=()=>isOpen()||[...document.querySelectorAll('.studio-system-menu')].some(visible);
       while(hiding()&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,30));

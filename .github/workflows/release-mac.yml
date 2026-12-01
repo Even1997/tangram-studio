@@ -6,7 +6,12 @@ on:
         description: Source tag (vX.Y.Z or vX.Y.Z-mac.N); leave empty to verify without publishing
         required: false
         default: ''
+      candidate_run:
+        description: Re-test the identical DMG and ZIP from an earlier run of this workflow
+        required: false
+        default: ''
 permissions:
+  actions: read
   contents: read
 concurrency:
   group: mac-release-${{ inputs.tag || github.ref }}
@@ -49,14 +54,39 @@ jobs:
       - run: npm ci
       - name: Test DMG update controller
         run: node --test test/mac-dmg-update.test.cjs test/font-downloads.test.cjs
+      - name: Match previously built candidate to current product source
+        if: inputs.candidate_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+        run: |
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN")"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.path == ".github/workflows/release-mac.yml" and .head_repository.full_name == $repo and .head_branch == "main" and .event == "workflow_dispatch"' <<<"$run"
+          source="$(jq -r '.head_sha' <<<"$run")"
+          git fetch --depth=1 origin "$source"
+          git -C .. diff --exit-code "$source" HEAD -- . ':!app/test' ':!.github/workflows/release-mac.yml'
+      - name: Download previously built native package
+        if: inputs.candidate_run != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: mac-${{ matrix.arch }}
+          run-id: ${{ inputs.candidate_run }}
+          github-token: ${{ github.token }}
+          path: app/release
+      - name: Verify checksums and extract the signed application
+        if: inputs.candidate_run != ''
+        run: |
+          (cd release && shasum -a 256 -c SHA256SUMS-mac-${{ matrix.arch }}.txt)
+          ditto -x -k release/*.zip release/${{ matrix.bundle }}
       - name: Build native DMG and ZIP (ad-hoc signature, no notarization)
+        if: inputs.candidate_run == ''
         run: npm run dist:mac -- dmg zip --${{ matrix.arch }} --publish never -c.mac.identity=-
       - name: Verify native binaries and bundle signature
         id: native_bundle
         run: |
           BUNDLE="release/${{ matrix.bundle }}/Tugou.app"
-          grep -q '@img/sharp-libvips-darwin-' dist/THIRD_PARTY_NOTICES.txt
-          grep -q 'any later version' dist/THIRD_PARTY_NOTICES.txt
+          node -e "const text=require('@electron/asar').extractFile(process.argv[1], 'dist/THIRD_PARTY_NOTICES.txt').toString();if(!text.includes('@img/sharp-libvips-darwin-')||!text.includes('any later version'))process.exit(1)" "$BUNDLE/Contents/Resources/app.asar"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$BUNDLE/Contents/Info.plist")" = "$(node -p "require('./package.json').version")"
           file "$BUNDLE/Contents/MacOS/Tugou"
           lipo -archs "$BUNDLE/Contents/MacOS/Tugou" | grep -x '${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}'
