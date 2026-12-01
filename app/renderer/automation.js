@@ -45,6 +45,7 @@ export function useAutomation(context) {
     const commit=doc=>{guard();if(pageKinds.some(kind=>pageGroup(doc,kind).activeId!==pageGroup(current().present.current.document,kind).activeId))navigationGuard(current());if(!current().change(suspendPages(doc)))failure('BUSY','界面正在处理操作');return state();};
     try {
       let value;const {action,args={}}=request;
+      if(current().folder?.waitForRefresh())await current().folder.waitForRefresh();
       if(action==='snapshot')value=state();
       else if(action==='office.open'){
         guard();const c=current();navigationGuard(c);leaveGuard(c,args.kind);
@@ -102,7 +103,7 @@ export function useAutomation(context) {
       else if(action==='job.status')value=automationJobStatus(args.taskId);
       else if(action==='job.run'){
         guard();const source=current().present.current?.document;if(!source)failure('NO_PROJECT','请先打开工程');
-        value=await runEditingJob(args,source,commit,guard);
+        value=await current().folder.withStableFolder(()=>runEditingJob(args,source,commit,guard));
       }
       else if(action==='ui.inspect')value=inspectUi(state(),args);
       else if(action==='ui.prepareCapture')value=await prepareCapture(state(),args);

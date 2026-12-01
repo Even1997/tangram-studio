@@ -40,7 +40,7 @@ app.on('browser-window-created',(_,w)=>{
    await click('.inspector-disclosure .ant-collapse-header','更多参数');check('advanced options remain accessible',await js(`!!document.querySelector('.inspector-advanced input[aria-label="负面提示词"]')`));
    await type('负面提示词','不需要水印');check('advanced parameter updates node',(await node(id)).data.negativePrompt==='不需要水印');await click('.inspector-disclosure .ant-collapse-header','更多参数');
    for(const [theme,width,height] of [['light',1380,900],['dark',1380,900],['light',940,640]]){
-    w.setSize(width,height);await js(`if(document.documentElement.dataset.theme!==${JSON.stringify(theme)})document.querySelector('[aria-label="切换${theme==='dark'?'深':'浅'}色主题"]').click()`);await wait(`document.documentElement.dataset.theme===${JSON.stringify(theme)}`);await delay(150);
+    w.setSize(width,height);await require('./system-menu.cjs')(js,theme==='dark'?'切换深色主题':'切换浅色主题');await wait(`document.documentElement.dataset.theme===${JSON.stringify(theme)}`);await delay(150);
     check(theme+' '+width+' inspector has no horizontal overflow',await js(`(()=>{const e=document.querySelector('.canvas-inspector'),r=e.getBoundingClientRect();return r.right<=innerWidth&&e.scrollWidth<=e.clientWidth+1&&[...e.querySelectorAll('.ratio-choices button')].every(b=>b.clientWidth>=45)})()`));
     await capture(theme+'-'+width);
    }

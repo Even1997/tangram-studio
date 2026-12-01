@@ -58,11 +58,11 @@ app.on('browser-window-created',(_,w)=>{
    await run('project.create',{name:'更新弹窗隔离验收'});await run('canvas.create',{type:'text',position:{x:30,y:40},properties:{text:'保留未保存内容'}});
    await run('page.activate',{kind:'canvas',id:'canvas-main'});
    const before=await state();check('fixture contains unsaved edits and history',before.dirty&&before.history.undo>0);
-   await click('[aria-label="新建画布"]');await wait(`!!document.querySelector('[aria-label="画布名称"]')`);
-   await js(`(()=>{const e=document.querySelector('[aria-label="画布名称"]');e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'尚未确认的名称');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+   await click('[aria-label="切换项目"]');await click('.project-actions-menu button','重命名工程');await wait(`!!document.querySelector('[aria-label="新工程名称"]')`);
+   await js(`(()=>{const e=document.querySelector('[aria-label="新工程名称"]');e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'尚未确认的名称');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
    await wait(`window.tugou.update('status').then(s=>s.status==='available')`);await delay(1800);
    check('startup automatic check runs without opening Settings',checks===1);
-   check('update waits for existing modal and preserves draft',await js(`!document.querySelector('.update-prompt')&&document.querySelector('[aria-label="画布名称"]').value==='尚未确认的名称'`));
+   check('update waits for existing modal and preserves draft',await js(`!document.querySelector('.update-prompt')&&document.querySelector('[aria-label="新工程名称"]').value==='尚未确认的名称'`));
    await click('[role="dialog"] button','取消');await popup();
    check('global popup includes version and release notes',await js(`document.querySelector('.update-prompt').textContent.includes('0.8.8')&&document.querySelector('.update-prompt .release-notes').textContent.includes('新增多画布')`));
    check('HTML release notes render headings lists and tables',await js(`document.querySelector('.update-prompt .release-notes h1')?.textContent==='土狗更新'&&document.querySelector('.update-prompt .release-notes th')?.textContent==='平台'&&!!document.querySelector('.update-prompt .release-notes li')`));

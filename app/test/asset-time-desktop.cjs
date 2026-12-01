@@ -42,7 +42,7 @@ app.on('browser-window-created',(_,w)=>{
    await click('.palette-tabs button','素材');
    check('palette image names have timestamps below them',await js(`document.querySelectorAll('.palette-item time').length===2&&[...document.querySelectorAll('.palette-item time')].every(e=>e.getBoundingClientRect().top>=e.previousElementSibling.getBoundingClientRect().bottom)`));
    for(const [theme,width,height,expected] of [['light',1380,900,240],['dark',1380,900,240],['light',940,640,216]]){
-    w.setSize(width,height);await js(`if(document.documentElement.dataset.theme!==${JSON.stringify(theme)})document.querySelector('[aria-label="切换${theme==='dark'?'深':'浅'}色主题"]').click()`);await delay(200);
+    w.setSize(width,height);await require('./system-menu.cjs')(js,theme==='dark'?'切换深色主题':'切换浅色主题');await delay(200);
     check(theme+' '+width+' sidebar fits the workspace without horizontal overflow',await js(`(()=>{const e=document.querySelector('.canvas-palette');return e.offsetWidth===${expected}&&e.scrollWidth<=e.clientWidth+1&&[...e.querySelectorAll('.asset-time')].every(t=>t.getBoundingClientRect().right<=e.getBoundingClientRect().right)&&document.documentElement.scrollWidth<=innerWidth})()`));
     await capture(theme+'-'+width);
    }

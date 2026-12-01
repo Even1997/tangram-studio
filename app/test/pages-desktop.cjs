@@ -28,24 +28,39 @@ app.on('browser-window-created',(_,w)=>{
       const clickConfirm=async(text='确定')=>{const p=await js(`(()=>{const b=Array.from(document.querySelectorAll('[role="dialog"] button')).find(e=>e.textContent.trim()===${JSON.stringify(text)}),r=b.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);w.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...p});w.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...p});};
       const input=async(label,value)=>{await js(`(()=>{const e=document.querySelector('[aria-label="${label}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(80);};
       for(const [kind,label,id] of [['canvas','画布','canvas-main'],['layers','图层页','composition-main']]){
-        await run('page.activate',{kind,id});await js(`document.querySelector('[aria-label="新建${label}"]').click()`);await wait(`!!document.querySelector('[aria-label="${label}名称"]')`);
-        await clickConfirm();await wait(`!document.querySelector('[role="dialog"]')`);
-        const created=(await state()).pages[kind].find(p=>p.active);check(label+' creation submits by mouse click',created.id!==id&&created.name===label+' 2');
+        await run('page.activate',{kind,id});
+        const create=async(keyboard)=>{
+          await js(`document.querySelector('[aria-label="新建或打开标签"]').click()`);
+          const target=`[...document.querySelectorAll('.studio-new-tab-menu button')].find(e=>e.getClientRects().length&&e.textContent.trim()===${JSON.stringify('新建'+label)})`;
+          await wait(`Boolean(${target})`);
+          if(keyboard){
+            w.focus();await js(target+'.focus()');
+            const key={key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13};
+            await w.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{...key,type:'keyDown',text:'\r'});
+            await w.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{...key,type:'keyUp'});
+          }else await js(target+'.click()');
+          await wait(`!!document.querySelector('.studio-tab-trigger[aria-selected="true"][title="${label} 2"]')`);
+          await wait(`![...document.querySelectorAll('.ant-popover')].some(e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true}))`);
+          return (await state()).pages[kind].find(p=>p.active);
+        };
+        const created=await create(false);check(label+' creation submits by mouse click',created.id!==id&&created.name===label+' 2');
         await run('project.save');await run('project.open',{id:project});check(label+' created by click survives save/reopen',(await state()).pages[kind].some(p=>p.id===created.id));
         await run('page.delete',{kind,id:created.id});
-        await js(`document.querySelector('[aria-label="新建${label}"]').click()`);await wait(`!!document.querySelector('[aria-label="${label}名称"]')`);
-        await js(`document.querySelector('[aria-label="${label}名称"]').focus()`);w.webContents.sendInputEvent({type:'keyDown',keyCode:'Return'});w.webContents.sendInputEvent({type:'char',keyCode:'\r'});w.webContents.sendInputEvent({type:'keyUp',keyCode:'Return'});await wait(`!document.querySelector('[role="dialog"]')`);
-        const entered=(await state()).pages[kind].find(p=>p.active);check(label+' creation submits by Enter',entered.id!==id);await run('page.delete',{kind,id:entered.id});
-        await js(`document.querySelector('[aria-label="新建${label}"]').click()`);await wait(`!!document.querySelector('[aria-label="${label}名称"]')`);await input(label+'名称','   ');
-        check(label+' blank name cannot submit',await js(`document.querySelector('[role="dialog"] button[type="submit"]').disabled`));await clickConfirm('取消');await wait(`!document.querySelector('[role="dialog"]')`);check(label+' cancel does not add page',(await state()).pages[kind].length===1);
+        const entered=await create(true);check(label+' creation submits by Enter',entered.id!==id);await run('page.delete',{kind,id:entered.id});
       }
-      await js(`document.querySelector('[aria-label="工程操作"]').click()`);await wait(`Array.from(document.querySelectorAll('button')).some(e=>e.textContent.trim()==='重命名工程')`);await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent.trim()==='重命名工程').click()`);await wait(`!!document.querySelector('[aria-label="新工程名称"]')`);
+      const renameProject=async()=>{
+        await js(`document.querySelector('[aria-label="切换项目"]').click()`);
+        const button=`[...document.querySelectorAll('.project-actions-menu button')].find(e=>e.getClientRects().length&&e.textContent.trim()==='重命名工程')`;
+        await wait(`Boolean(${button})`);await js(button+'.click()');await wait(`!!document.querySelector('[aria-label="新工程名称"]')`);
+      };
+      await renameProject();await input('新工程名称','   ');check('blank project name cannot submit',await js(`document.querySelector('[role="dialog"] button[type="submit"]').disabled`));
+      await clickConfirm('取消');await wait(`!document.querySelector('[role="dialog"]')`);await renameProject();
       await input('新工程名称','按钮点击验收');await clickConfirm('保存名称');await wait(`!document.querySelector('[role="dialog"]')`);check('project rename saves by mouse click',(await state()).name==='按钮点击验收');
       await wait(`!Array.from(document.querySelectorAll('.ant-popover')).some(e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true}))`);await run('ui.navigate',{workspace:'fonts'});await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent.trim()==='新建字体').click()`);await wait(`!!document.querySelector('[aria-label="字体名称"]')`);
       check('empty font name disables submit',await js(`document.querySelector('.font-create button[type="submit"]').disabled`));await clickConfirm('取消');await wait(`!document.querySelector('[role="dialog"]')`);check('cancel font creation leaves library empty',(await js(`window.tugou.fontCommand('font.project.list',{})`)).projects.length===0);
       await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent.trim()==='新建字体').click()`);await wait(`!!document.querySelector('[aria-label="字体名称"]')`);await input('字体名称','按钮测试字体');await clickConfirm('创建字体');await wait(`!document.querySelector('[role="dialog"]')`);
       check('font creation submits by mouse click',(await js(`window.tugou.fontCommand('font.project.list',{})`)).projects.some(p=>p.name==='按钮测试字体'));
-      await require('./open-workspace.cjs')(js,'无限画布');await wait(`!!document.querySelector('.page-tabs')`);await js('document.activeElement.blur()');
+      await require('./open-workspace.cjs')(js,'无限画布');await wait(`!!document.querySelector('.studio-tab-trigger')`);await js('document.activeElement.blur()');
       await run('page.activate',{kind:'canvas',id:'canvas-main'});
       const a=(await run('canvas.create',{type:'text',position:{x:120,y:150},properties:{name:'A 页内容',text:'这是欢迎海报'}})).id;
       const b=(await run('page.create',{kind:'canvas',name:'邀请函流程'})).id;
@@ -62,10 +77,12 @@ app.on('browser-window-created',(_,w)=>{
       const copy=(await run('page.duplicate',{kind:'canvas',id:b})).id;check('duplicate has distinct node IDs',(await query('canvasNode'))[0].id!==bn);
       await run('page.delete',{kind:'canvas',id:copy});await run('history.undo');check('deleted page restores through undo',(await run('page.list',{kind:'canvas'})).pages.some(p=>p.id===copy));await run('history.redo');
       await run('page.activate',{kind:'canvas',id:b});await capture('canvas-dark');
-      await js(`document.querySelector('[aria-label="画布页面操作"]').click()`);await wait(`Array.from(document.querySelectorAll('button')).some(e=>e.textContent==='重命名')`);await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent==='重命名').click()`);await wait(`!!document.querySelector('[aria-label="画布名称"]')`);
-      await js(`(()=>{const e=document.querySelector('[aria-label="画布名称"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'邀请函 · 已命名');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);await delay(80);await clickConfirm();await wait(`!document.querySelector('[role="dialog"]')`);
-      check('rename dialog updates visible tab',(await run('page.list',{kind:'canvas'})).pages.find(p=>p.id===b).name==='邀请函 · 已命名');
-      await js(`document.querySelector('.page-tabs [aria-selected="true"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))`);await delay(150);check('keyboard navigation changes active page',(await state()).pages.canvas.find(p=>p.active).id==='canvas-main');
+      await run('page.rename',{kind:'canvas',id:b,name:'邀请函 · 已命名'});
+      await wait(`!!document.querySelector('.studio-tab-trigger[title="邀请函 · 已命名"]')`);
+      check('renamed page updates the document tab',(await run('page.list',{kind:'canvas'})).pages.find(p=>p.id===b).name==='邀请函 · 已命名');
+      await run('page.activate',{kind:'canvas',id:'canvas-main'});await run('page.activate',{kind:'canvas',id:b});
+      const adjacent=await js(`(()=>{const tabs=[...document.querySelectorAll('.studio-tab-trigger')],index=tabs.findIndex(t=>t.getAttribute('aria-selected')==='true');return tabs[(index+tabs.length-1)%tabs.length].title;})()`);
+      await js(`document.querySelector('.studio-tab-trigger[aria-selected="true"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))`);await wait(`document.querySelector('.studio-tab-trigger[aria-selected="true"]')?.title===${JSON.stringify(adjacent)}`);check('keyboard navigation activates the adjacent document tab',adjacent!=='邀请函 · 已命名');
       await run('page.activate',{kind:'layers',id:'composition-main'});const board=(await run('artboard.create',{name:'主画板',width:900,height:1200})).id;
       // Page navigation uses system fonts; downloads have their own packaged acceptance test.
       const layer=(await run('layer.create',{artboardId:board,kind:'text',properties:{text:'欢迎来信',fontFamily:'sans-serif',x:100,y:100,fontSize:80}})).id;
@@ -85,12 +102,12 @@ app.on('browser-window-created',(_,w)=>{
       await run('page.activate',{kind:'layers',id:'composition-main'});await run('page.activate',{kind:'layers',id:composition});
       await wait(`${pose}===${JSON.stringify(pannedPose)}&&(${settled})`);
       check('composition pan restores exact rendered pixels',viewBefore===await js(`${canvas}.toDataURL()`));
-      await require('./system-menu.cjs')(js,'切换浅色主题');await wait(`document.documentElement.dataset.theme==='light'`);await capture('composition-light');w.setSize(940,640);await delay(200);await capture('composition-narrow');check('page strip remains inside narrow viewport',await js(`(()=>{const r=document.querySelector('.page-strip').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=36})()`));
+      await require('./system-menu.cjs')(js,'切换浅色主题');await wait(`document.documentElement.dataset.theme==='light'`);await capture('composition-light');w.setSize(940,640);await delay(200);await capture('composition-narrow');check('page strip remains inside narrow viewport',await js(`(()=>{const r=document.querySelector('.studio-tab-strip').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=24})()`));
       const count=(await state()).pages.canvas.length;await run('project.save');await run('project.create',{name:'切换工程检查'});await run('project.open',{id:project});
       check('save/reopen preserves page lists and active pages',(await state()).pages.canvas.length===count&&(await state()).pages.layers.find(p=>p.active).id===composition);
       await run('page.activate',{kind:'canvas',id:'canvas-main'});check('save/reopen preserves original content',(await query('canvasNode')).some(n=>n.id===a));
       const nav=await run('ui.navigate',{overview:true});await run('page.activate',{kind:'canvas',id:b});const restored=await run('ui.restore',{restoreToken:nav.restoreToken});check('UI checkpoint restores original page',restored.complete&&(await state()).pages.canvas.find(p=>p.active).id==='canvas-main');
-      const extra=[];for(let i=0;i<12;i++)extra.push((await run('page.create',{kind:'canvas',name:'长页面名称 '+i})).id);check('many tabs scroll without hiding the active tab',await js(`(()=>{const h=document.querySelector('.page-tabs'),a=h.querySelector('[aria-selected=true]').getBoundingClientRect(),r=h.getBoundingClientRect();return h.scrollWidth>h.clientWidth&&a.left>=r.left-1&&a.right<=r.right+1})()`));await capture('many-tabs');
+      const extra=[];for(let i=0;i<12;i++)extra.push((await run('page.create',{kind:'canvas',name:'长页面名称 '+i})).id);check('many tabs scroll without hiding the active tab',await js(`(()=>{const h=document.querySelector('.studio-tab-strip'),a=h.querySelector('[aria-selected=true]').getBoundingClientRect(),r=h.getBoundingClientRect();return h.scrollWidth>h.clientWidth&&a.left>=r.left-1&&a.right<=r.right+1})()`));await capture('many-tabs');
       await call('batch',{expectedRevision:(await state()).revision,steps:extra.map((id,i)=>({name:'p'+i,command:'page.delete',args:{kind:'canvas',id}}))});
       await run('page.delete',{kind:'canvas',id:b});await assert.rejects(run('page.delete',{kind:'canvas',id:'canvas-main'}));check('last page cannot be deleted',true);
       check('no renderer errors',report.errors.length===0);finish(0);

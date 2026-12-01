@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 export function useProjectFolder({record,present,dirtyRef,busy,busyRef,queue,setBusy,accept,visible,report}){
   const [view,setView]=useState({id:null,entries:[]});
   const current=useRef(null),listRequest=useRef(0),refreshNeeded=useRef(false),activeRefresh=useRef(null);
-  const id=record?.id, root=record?.diskFolder;
+  const readers=useRef(0),id=record?.id, root=record?.diskFolder;
   current.current={id,root,visible,accept,report};
   async function list(projectId){
     const request=++listRequest.current;
@@ -19,7 +19,7 @@ export function useProjectFolder({record,present,dirtyRef,busy,busyRef,queue,set
       await activeRefresh.current;
       if(current.current.id!==projectId || current.current.root!==requestedRoot)return;
     }
-    if(busyRef.current||background&&(dirtyRef.current||queue.saving)){if(background){refreshNeeded.current=true;return;}throw Error('请等待当前编辑保存后重试');}
+    if(busyRef.current||background&&(dirtyRef.current||queue.saving||readers.current)){if(background){refreshNeeded.current=true;return;}throw Error('请等待当前编辑保存后重试');}
     busyRef.current=true;setBusy(true);
     let finishRefresh;
     if(action==='refresh')activeRefresh.current=new Promise(done=>{finishRefresh=done;});
@@ -67,6 +67,16 @@ export function useProjectFolder({record,present,dirtyRef,busy,busyRef,queue,set
     refreshNeeded.current=false;
     perform('refresh',{},true).catch(e=>current.current.report(e.message));
   },[id,root,busy,record]);
-  return {root,entries:view.id===id&&view.root===root?view.entries:[],perform,list:()=>list(id),
+  async function withStableFolder(operation){
+    readers.current++;
+    try{if(activeRefresh.current)await activeRefresh.current;return await operation();}
+    finally{
+      readers.current--;
+      if(!readers.current&&refreshNeeded.current&&!busyRef.current&&!dirtyRef.current&&!queue.saving){
+        refreshNeeded.current=false;void perform('refresh',{},true).catch(e=>current.current.report(e.message));
+      }
+    }
+  }
+  return {root,entries:view.id===id&&view.root===root?view.entries:[],perform,list:()=>list(id),withStableFolder,waitForRefresh:()=>activeRefresh.current,
     reveal:(entryId='root')=>window.tugou.projectFolder('reveal',id,{id:entryId}).catch(e=>current.current.report(e.message))};
 }

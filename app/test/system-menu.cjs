@@ -14,8 +14,10 @@ module.exports=async function systemMenu(js,label){
     if(theme){
       while(document.documentElement.dataset.theme!==theme&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,30));
       if(document.documentElement.dataset.theme!==theme)throw Error('切换主题失败');
-      if(trigger.getAttribute('aria-expanded')==='true')window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
-      while(document.querySelector('.studio-system-menu')?.getClientRects().length&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,30));
+      window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      const visible=()=>[...document.querySelectorAll('.studio-system-menu')].some(e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true}));
+      while(visible()&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,30));
+      if(visible())throw Error('系统菜单未关闭');
     }
   })()`);
 };

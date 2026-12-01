@@ -250,6 +250,13 @@ export function StudioHeader({
                     className="studio-tab-trigger"
                     aria-selected={isActive}
                     title={tab.label}
+                    onKeyDown={event=>{
+                      if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+                      const tabs=[...event.currentTarget.closest('.studio-tabs-region').querySelectorAll('.studio-tab-trigger')];
+                      const index=tabs.indexOf(event.currentTarget),step=event.key==='ArrowLeft'?-1:1;
+                      const adjacent=tabs[(index+step+tabs.length)%tabs.length];
+                      event.preventDefault();adjacent.focus();adjacent.click();
+                    }}
                     onClick={() => onActivateTab?.(tab)}
                   >
                     <Icon name={tab.icon || tab.kind} />
