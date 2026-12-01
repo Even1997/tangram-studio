@@ -1,12 +1,13 @@
+import {videoChoices,videoSettingsError} from '../core/video-settings.cjs';
 import {AssetTime} from './asset-time.jsx';
-import React,{createContext,useContext,useMemo,useRef,useState,memo} from 'react';
-import {Handle,Position,NodeResizer} from '@xyflow/react';
-import {Button,Icon,IconButton,Input,TextArea,ToolPopover} from './components.jsx';
-import {types,retiredMode,labels,nodeName,modeOf,compileWorkflow,nodeWidth,inputsOf} from '../core/workflow-nodes.cjs';
+import React,{createContext,useContext,useLayoutEffect,useMemo,useRef,useState,memo} from 'react';
+import {Handle,Position,NodeResizer,useUpdateNodeInternals} from '@xyflow/react';
+import {Button,Icon,IconButton,Input,TextArea,ToolPopover,FormDialog} from './components.jsx';
+import {types,retiredMode,videoModes,resolveVideoMode,connectedImages,labels,nodeName,modeOf,compileWorkflow,nodeWidth,inputsOf,connectedFrames} from '../core/workflow-nodes.cjs';
 import {nodeStatus} from '../core/prompts.cjs';
 import {analysisKinds} from '../core/analysis-draft.cjs';
 import {CanvasMediaPreview} from './media-preview.jsx';
-import {GenerationChoice,ModelChoice,sizeDescription} from './generation-choice.jsx';
+import {GenerationChoice,ModelChoice,sizeDescription,VideoOutputChoices} from './generation-choice.jsx';
 import {GenerationProgress,GenerationOutput} from './generation-progress.jsx';
 import {imageSettingsError,imageResultWarning} from '../core/image-settings.cjs';
 import './canvas-nodes.css';
@@ -15,7 +16,7 @@ import {assetUrl} from './canvas.jsx';
 export const CanvasContext=createContext(null);
 const modes=[['image','生图','assets'],['text','文本','text']];
 const taskLabels={queued:'排队中',running:'生成中',completed:'已完成',failed:'生成失败',cancelled:'已取消',interrupted:'已中断'};
-const numericLimits={count:{min:1,max:15,step:1}};
+const numericLimits={seconds:{min:1,max:120,step:1},count:{min:1,max:15,step:1}};
 
 export function GroupNode({id,data}){
   const {patch,disabled}=useContext(CanvasContext),[editing,setEditing]=useState(false);
@@ -41,9 +42,44 @@ function NodeResults({node,disabled}){
   </section>;
 }
 
-function NodeInputs({node,disabled}){
+function VideoFrames({node,disabled,pair}){
+  const {document,patch,selectVideoFrame,removeInput}=useContext(CanvasContext);
+  const [choosing,setChoosing]=useState(null),[query,setQuery]=useState('');
+  const [limit,setLimit]=useState(32);
+  const section=useRef(null);
+  const updateHandles=useUpdateNodeInternals();
+  useLayoutEffect(()=>{
+    const desk=section.current.parentElement,refresh=()=>updateHandles(node.id);
+    refresh();desk.addEventListener('scroll',refresh,{passive:true});
+    return ()=>{desk.removeEventListener('scroll',refresh);refresh();};
+  },[node.id,updateHandles,pair.first?.nodeId,pair.last?.nodeId]);
+  const images=choosing?document.assets.filter(a=>(!a.kind||a.kind==='image')&&(a.name||'').includes(query.trim())):[];
+  const pick=assetId=>{const slot=choosing;setChoosing(null);selectVideoFrame(node.id,slot,assetId);};
+  return <section ref={section} className="video-frames nodrag" aria-label="首尾帧画面">
+    {['first','last'].map(slot=>{
+      const name=slot==='first'?'首帧':'尾帧',frame=pair[slot];
+      return <div key={slot} className="video-frame-slot" data-frame={slot}>
+        <Handle type="target" id={slot} position={Position.Left} isConnectable={!disabled} aria-label={name+'连线入口'} title={'将图片连到'+name}/>
+        <div className="video-frame-label"><strong>{name}</strong><span>{slot==='first'?'开始画面':'结束画面'}</span></div>
+        <button className="video-frame-picture" type="button" disabled={disabled} aria-label={`${frame?'更换':'选择'}${name}图片`} title={frame?.asset.name||'选择图片或连接图片节点'} onClick={()=>{setQuery('');setLimit(32);setChoosing(slot);}}>
+          {frame?<img src={assetUrl(frame.asset)} alt={frame.asset.name}/>:<><Icon name="add"/><span>选择图片</span></>}
+        </button>
+        {frame&&<><span className="video-frame-name" title={frame.asset.name}>{frame.asset.name}</span><button type="button" className="video-frame-clear" aria-label={`移除${name}`} title={`移除${name}`} disabled={disabled} onClick={()=>removeInput(node.id,frame.nodeId)}><Icon name="close"/></button></>}
+      </div>;
+    })}
+    <button type="button" className="video-frame-swap" title="交换首尾帧" aria-label="交换首尾帧" disabled={disabled||(!pair.first&&!pair.last)} onClick={()=>patch(node.id,{firstFrameId:pair.last?.nodeId||'',lastFrameId:pair.first?.nodeId||''})}><Icon name="replace"/></button>
+    {choosing&&<FormDialog title={choosing==='first'?'选择首帧图片':'选择尾帧图片'} width={480} close={()=>setChoosing(null)}>
+      <div className="video-frame-picker"><div className="video-frame-picker-tools"><Input aria-label="搜索项目图片" placeholder="搜索项目图片" value={query} onChange={e=>{setQuery(e.target.value);setLimit(32);}}/><Button icon="import" onClick={()=>pick()}>从电脑选择</Button></div>
+        {images.length?<div className="video-frame-library">{images.slice(0,limit).map(asset=><button key={asset.id} type="button" title={asset.name} onClick={()=>pick(asset.id)}><img loading="lazy" src={assetUrl(asset)} alt=""/><span>{asset.name}</span></button>)}{images.length>limit&&<Button onClick={()=>setLimit(limit+32)}>显示更多</Button>}</div>:<p className="muted">{query?'没有匹配的图片':'项目中还没有图片，可从电脑选择。'}</p>}
+      </div>
+    </FormDialog>}
+  </section>;
+}
+
+function NodeInputs({node,disabled,frames,videoImages=[]}){
   const {document,locateNode,moveInput,removeInput}=useContext(CanvasContext),drag=useRef(null),[dropId,setDropId]=useState(null);
-  const inputs=inputsOf(document.tugouCanvas,node).map(edge=>({edge,source:document.tugouCanvas.nodes.find(n=>n.id===edge.source)})).filter(input=>input.source);
+  const allInputs=inputsOf(document.tugouCanvas,node);
+  const inputs=allInputs.filter(edge=>!frames||edge.source!==frames.first?.nodeId&&edge.source!==frames.last?.nodeId).map(edge=>({edge,source:document.tugouCanvas.nodes.find(n=>n.id===edge.source)})).filter(input=>input.source);
   const targetAt=event=>event.currentTarget.ownerDocument.elementFromPoint(event.clientX,event.clientY)?.closest('[data-input-node]');
   const reset=()=>{drag.current=null;setDropId(null);};
   if(!inputs.length)return null;
@@ -51,15 +87,18 @@ function NodeInputs({node,disabled}){
     const d=source.data,asset=document.assets.find(a=>a.id===(source.type==='asset'?d.assetId:d.outputAssetId));
     const text=source.type==='text'?d.text:source.type==='module'?(d.binding.overrideText??d.binding.snapshot.text):source.type==='recipe'?d.snapshot.output:asset?.kind==='text'?(d.resultText??asset.text):d.resultText||d.prompt;
     const media=asset&&asset.kind!=='text',name=d.binding?.snapshot.name||d.snapshot?.name||nodeName(source)||asset?.name||labels[source.type]||'文本';
+    const imageIndex=videoImages.findIndex(image=>image.nodeId===source.id);
+    const frameLabel=imageIndex<0?'':frames?'额外图片':videoImages.length===1?'首帧':`参考图 ${imageIndex+1}`;
     const role=node.data.inputRoles?.[source.id]||edge.role||d.role||'参考素材';
     return <div key={edge.id} data-input-node={source.id} className={`node-input-item ${media?'has-media':'has-text'} ${dropId===source.id?'drop-target':''}`}>
       <button className="node-input-content" aria-label={`定位引入 ${name}`} title={`${media?`${name} · ${role}`:text||'暂无内容'}\n点击定位原节点`} onClick={()=>locateNode(source.id)}>{media?['video','audio'].includes(asset.kind)?<span className="node-input-media-kind"><Icon name={asset.kind}/><small>{asset.kind==='video'?'视频':'音频'}</small></span>:<CanvasMediaPreview asset={asset} thumbnail/>:<span className="node-input-text">文本</span>}</button>
+      {frameLabel&&<small className="node-frame-label">{frameLabel}</small>}
       <div className="node-input-actions"><IconButton label={`移动引入 ${name}`} icon="action" disabled={disabled} title="拖动排序，或用方向键移动" className="node-input-grip"
         onPointerDown={event=>{if(disabled||event.button!==0)return;event.preventDefault();event.stopPropagation();drag.current={id:source.id,x:event.clientX,y:event.clientY,moved:false};event.currentTarget.setPointerCapture(event.pointerId);}}
         onPointerMove={event=>{if(!drag.current||disabled)return;if(Math.hypot(event.clientX-drag.current.x,event.clientY-drag.current.y)<4)return;drag.current.moved=true;const target=targetAt(event);setDropId(target?.closest('.node-inputs')===event.currentTarget.closest('.node-inputs')?target.dataset.inputNode:null);}}
         onPointerUp={event=>{if(drag.current?.moved&&!disabled){const target=targetAt(event),to=inputs.findIndex(input=>input.source.id===target?.dataset.inputNode);if(target?.closest('.node-inputs')===event.currentTarget.closest('.node-inputs')&&to>=0)moveInput(node.id,source.id,to);}reset();}}
         onPointerCancel={reset} onLostPointerCapture={reset}
-        onKeyDown={event=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();event.stopPropagation();moveInput(node.id,source.id,index+(['ArrowUp','ArrowLeft'].includes(event.key)?-1:1));}}}/>
+        onKeyDown={event=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();event.stopPropagation();moveInput(node.id,source.id,allInputs.indexOf(edge)+(['ArrowUp','ArrowLeft'].includes(event.key)?-1:1));}}}/>
         <IconButton label={`移除引入 ${name}`} icon="close" disabled={disabled} onClick={()=>removeInput(node.id,source.id)}/>
       </div>
     </div>;
@@ -72,40 +111,51 @@ function GenerationDesk({node}){
   const submitting=submittingIds.has(id),active=['queued','running'].includes(task?.status),busy=submitting||active;
   const compiled=useMemo(()=>{try{return {result:compileWorkflow(document,id)};}catch(e){return {error:e.message};}},[document,id]);
   const inherited=compiled.result?.parameterSourceId,settings=inherited?compiled.result:d;
+  const frames=mode==='video'&&d.videoMode==='frames'?connectedFrames(document.tugouCanvas,document.assets,node):null;
+  const videoImages=mode==='video'?(compiled.result?.references||connectedImages(document.tugouCanvas,document.assets,node)):[];
+  const videoMode=resolveVideoMode(d.videoMode,videoImages.length);
   const shared=connection?.[`${mode}Model`]||(mode==='image'?connection?.model:mode==='text'?connection?.analysisModel:'');
   const locked=disabled||busy,hasModel=!!(settings.model||shared),sizeLabel=(panorama?'2048x1024':settings.size||'auto').replace('auto','自动').replace('x',' × ');
-  const parameterLabel=mode==='image'?`${sizeLabel} · ${settings.count??1} 张`:'更多参数';
   const field=(label,key,type='text')=><label>{label}<Input aria-label={`生成台${label}`} type={type} {...numericLimits[key]} disabled={locked||!!inherited||(panorama&&key==='size')} value={panorama&&key==='size'?'2048x1024':settings[key]??''} placeholder={key==='size'?'auto 或 1024x1536':undefined} onChange={e=>patch(id,{[key]:type==='number'?Number(e.target.value):e.target.value})}/></label>;
   const choice=(label,key)=><div className="generation-field"><span>{label}</span><GenerationChoice kind={key} model={settings.model||shared} mode={mode} aria-label={`生成台${label}`} disabled={locked||!!inherited} value={settings[key]} onChange={value=>patch(id,{[key]:value})}/></div>;
   const error=nodeErrors[id]||(task?.status==='failed'?task.message:'');
-  const parameterError=mode==='image'?imageSettingsError(settings.model||shared,settings):'';
+  const parameterError=mode==='image'?imageSettingsError(settings.model||shared,settings):mode==='video'?videoSettingsError(settings.model||shared,connection?.videoProtocol,{...settings,videoMode}):'';
   const readiness=compiled.error||parameterError||(connection&&!hasModel?'选择模型后即可生成':'');
   const output=document.assets.find(a=>a.id===d.outputAssetId);
   const outputWarning=output&&imageResultWarning(output.generation?.requestedSize,output.width,output.height);
   const resultNode=document.tugouCanvas.nodes.find(n=>n.data.generationTaskId===task?.id&&n.data.sourceNodeId===id)||document.tugouCanvas.nodes.find(n=>n.type==='asset'&&n.data.assetId===d.outputAssetId);
   const prompt=<TextArea className="desk-prompt nodrag" aria-label={assembling?'生成台补充要求':'节点内提示词'} rows={panorama?2:1} value={d.prompt||''} disabled={locked} placeholder={panorama?'描述环绕场景、光线与地平线…':assembling?'补充本次要求，上游内容会自动拼入…':'描述你想生成的内容，或连接提示词节点…（Ctrl+Enter 生成）'} onChange={e=>patch(id,{prompt:e.target.value})} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key==='Enter'&&!e.nativeEvent.isComposing&&!locked&&!compiled.error&&!parameterError){e.preventDefault();e.stopPropagation();runNode(id);}}}/>;
   const generate=<Button primary={!busy&&!panorama} className="desk-run nodrag" icon={submitting?'loading':active?'stop':error?'sync':'generate'} disabled={disabled||submitting||(!active&&!!(compiled.error||parameterError))} onClick={()=>active?cancelNode(id):runNode(id)}>{submitting?'提交中':active?(task.status==='queued'?'取消排队':'取消生成'):error?'重新生成':panorama?(output?'重新生成':'生成全景'):'开始生成'}</Button>;
-  if(retiredMode(node))return <div className="generation-desk"><header className="desk-heading"><strong>{nodeName(node)||labels[node.type]}</strong></header><p className="desk-hint">视频和音频生成已移除，已有结果仍可查看。</p>{(d.outputAssetId||d.outputAssetIds?.length)?<NodeResults node={node} disabled={disabled}/>:null}</div>;
+  if(retiredMode(node))return <div className="generation-desk"><header className="desk-heading"><strong>{nodeName(node)||labels[node.type]}</strong></header><p className="desk-hint">音频生成已移除，已有结果仍可查看。</p>{(d.outputAssetId||d.outputAssetIds?.length)?<NodeResults node={node} disabled={disabled}/>:null}</div>;
   return <div className={`generation-desk ${panorama?'panorama-desk':''}`} data-mode={mode}>
-    <header className="desk-heading"><Icon name={panorama?'camera':'generate'}/><strong title={nodeName(node)}>{nodeName(node)||labels[node.type]}</strong><div className={`node-status ${error?'node-warning':''}`} role="status"><span className={`node-status-dot ${busy?'is-active':task?.status==='completed'||(!task&&output)?'is-complete':''}`}/>{submitting?'正在提交':error?'生成失败':taskLabels[task?.status]||(output?'已有结果':readiness?'待完善':'就绪')}{active&&Number.isFinite(task.progress)?` · ${task.progress}%`:''}</div>{resultNode&&!panorama&&<button type="button" className="desk-locate-btn nodrag" onClick={()=>locateNode(resultNode.id)}>定位结果</button>}<div className="nodrag"><ToolPopover label={panorama?'全景设置':'节点选项'} className="desk-popover">
+    <header className="desk-heading"><Icon name={panorama?'camera':mode==='video'?'video':'generate'}/><strong title={nodeName(node)}>{nodeName(node)||labels[node.type]}</strong><div className={`node-status ${error?'node-warning':''}`} role="status"><span className={`node-status-dot ${busy?'is-active':task?.status==='completed'||(!task&&output)?'is-complete':''}`}/>{submitting?'正在提交':error?'生成失败':taskLabels[task?.status]||(output?'已有结果':readiness?'待完善':'就绪')}{active&&Number.isFinite(task.progress)?` · ${task.progress}%`:''}</div>{resultNode&&!panorama&&<button type="button" className="desk-locate-btn nodrag" onClick={()=>locateNode(resultNode.id)}>定位结果</button>}<div className="nodrag"><ToolPopover label={panorama?'全景设置':'节点选项'} className="desk-popover">
       {assembling&&<><h3>生成类型</h3><div role="tablist" aria-label="生成模式" className="desk-modes nodrag">{modes.map(([key,label,icon])=><Button iconOnly icon={icon} key={key} role="tab" aria-selected={mode===key} disabled={locked} onClick={()=>patch(id,{mode:key,model:''})}>{label}</Button>)}</div></>}
       {panorama&&<>{field('模型','model')}<small className="muted">共享模型：{shared||'尚未配置'}</small><div className="desk-parameter-grid">{field('尺寸','size')}{field('数量','count','number')}</div>{choice('质量','quality')}{field('镜头要求','camera')}{field('负面提示词','negativePrompt')}<Button onClick={openConnection}>模型连接</Button></>}
       <Button icon="settings" onClick={()=>locateNode(id)}>查看节点设置</Button>
     </ToolPopover></div></header>
     {panorama?<NodeResults node={node} disabled={locked}/>:!assembling&&prompt}
-    {!panorama&&<NodeInputs node={node} disabled={locked}/>}
+    {mode==='video'&&<div className="video-input-mode nodrag">
+      <span role="status">{frames?'首尾帧':`自动 · ${videoModes[videoMode]}`}</span>
+      <label title={connection?.videoProtocol==='sora'?'Sora 协议只支持文字或单张首帧':undefined}>指定首尾帧
+        <button type="button" className="settings-switch" role="switch" aria-label="指定首尾帧" aria-checked={!!frames}
+          disabled={locked||(!frames&&connection?.videoProtocol==='sora')} onClick={()=>patch(id,{videoMode:frames?'auto':'frames'})}><span/></button>
+      </label>
+    </div>}
+    {frames&&<VideoFrames node={node} pair={frames} disabled={locked}/>}
+    {mode==='video'&&videoMode==='references'&&<small className="desk-hint">按输入顺序提交参考图片，可拖动调整。</small>}
+    {!panorama&&<NodeInputs node={node} disabled={locked} frames={frames} videoImages={videoImages}/>}
     {mode==='image'&&compiled.result?.references.some(r=>r.maskId)&&<small className="desk-hint"><Icon name="brush"/> 局部生图 · 修改已涂画区域</small>}
     {panorama?prompt:active&&<GenerationProgress task={task} compact/>}
     {panorama?<div className="panorama-view"><small>{output?`${output.width} × ${output.height}`:'2:1 · 2048 × 1024 请求尺寸'}</small><div>{output&&<Button iconOnly icon="camera" onClick={()=>openNodeScene(id)}>环视全景</Button>}{generate}</div></div>:<div className="desk-controls nodrag" onFocus={refreshConnection}>
       <ModelChoice value={settings.model} shared={shared} disabled={locked||!!inherited} onChange={model=>patch(id,{model})} openConnection={openConnection}/>
       <div className="desk-output-row">
-        <ToolPopover downward label={(mode==='image')?sizeDescription(settings.size):parameterLabel} description={(mode==='image')?sizeLabel:'输出设置'} icon="selection" showLabel triggerClassName="generation-size" className="desk-popover">
+        {mode==='video'?<VideoOutputChoices settings={settings} model={settings.model||shared} protocol={connection?.videoProtocol} disabled={locked||!!inherited} onChange={values=>patch(id,values)}/>:<ToolPopover downward label={mode==='image'?sizeDescription(settings.size):'更多参数'} description={mode==='image'?sizeLabel:'输出设置'} icon="selection" showLabel triggerClassName="generation-size" className="desk-popover">
           <h3>输出规格</h3>
           {(mode==='image')&&<>{choice('尺寸','size')}{choice('质量','quality')}</>}
           {mode==='text'&&field('负面提示词','negativePrompt')}
-        </ToolPopover>
+        </ToolPopover>}
         {mode==='image'&&<Input className="generation-count nowheel" aria-label="生成台数量" title="生成数量（1–15 张）" type="number" {...numericLimits.count} suffix="张" disabled={locked||!!inherited} value={settings.count??1} onChange={e=>patch(id,{count:Number(e.target.value)})}/>}
-        <ToolPopover label="更多生成参数" icon="settings" className="desk-popover">{field('负面提示词','negativePrompt')}</ToolPopover>
+        <ToolPopover label="更多生成参数" icon="settings" className="desk-popover">{mode==='video'&&!videoChoices(settings.model||shared,connection?.videoProtocol).known&&<>{field('自定义时长（秒）','seconds','number')}{field('自定义尺寸','size')}</>}{field('负面提示词','negativePrompt')}</ToolPopover>
       </div>
       {generate}
     </div>}
@@ -122,6 +172,8 @@ export const ContentNode=memo(function ContentNode({id,type,data,selected}){
   const startEditing=()=>{setEditorHeight(contentRef.current?.querySelector('.node-text,.node-media-preview')?.offsetHeight);setEditing(true);};
   const asset=document.assets.find(a=>a.id===(type==='asset'?data.assetId:data.outputAssetId));
   const regionMask=data.localEdit&&data.localEdit.assetId===asset?.id?document.assets.find(a=>a.id===data.localEdit?.maskId&&a.width===asset.width&&a.height===asset.height):null;
+  const isVideoNode=data.mediaKind==='video'||asset?.kind==='video';
+  const inputKind=isVideoNode?'视频':'图片';
   const title=data.displayName||(type==='module'?data.binding.snapshot.name:type==='recipe'?data.snapshot.name:type==='asset'?(asset?.name||data.name||'图片'):nodeName(node));
   const label={text:'文本',module:'模块',recipe:'配方',asset:asset?.kind==='video'?'视频':asset?.kind==='audio'?'音频':asset?.kind==='text'?'文本':'图片'}[type]||labels[type];
   const category=type==='module'?data.binding.snapshot.kind:type==='text'?data.kind:undefined;
@@ -137,8 +189,8 @@ export const ContentNode=memo(function ContentNode({id,type,data,selected}){
     <NodeResizer isVisible={selected&&!disabled} minWidth={generative?320:220} minHeight={generative?260:isImage&&asset.generation?.requestedSize?200:140} maxWidth={10000} maxHeight={10000} keepAspectRatio={!!isImage&&!generative&&!data.freeResize} onResize={(_,rect)=>previewResize(id,rect)} onResizeEnd={(_,rect)=>resize(id,rect,{deferSave:true})}/>
     <Handle type="target" position={Position.Left} title="输入：连接上游节点" aria-label="节点输入"/>
     {generative?<GenerationDesk node={node}/>:<>
-      {pendingOutput?<GenerationOutput task={task} disabled={disabled} sourceExists={document.tugouCanvas.nodes.some(n=>n.id===data.sourceNodeId)} busy={submittingIds.has(data.sourceNodeId)||tasks.some(t=>t.context?.nodeId===data.sourceNodeId&&['queued','running'].includes(t.status))} retry={()=>runNode(data.sourceNodeId)} cancel={()=>cancelNode(data.sourceNodeId)} locate={()=>locateNode(data.sourceNodeId)}/>:editing&&editable?<TextArea autoFocus className="node-text-editor nodrag nowheel" aria-label="节点内文本" style={{height:editorHeight}} value={text||''} onChange={e=>updateText(e.target.value)} onBlur={()=>setEditing(false)} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey)))){e.preventDefault();e.stopPropagation();setEditing(false);}}}/>:asset?<div className="node-media-preview" onDoubleClick={()=>showDetails(asset.id,id)}><CanvasMediaPreview asset={asset.kind==='text'?{...asset,text}:asset} style={isImage&&asset.width&&asset.height?{aspectRatio:`${asset.width} / ${asset.height}`}:undefined}/>{isImage&&regionMask&&<span className="node-region-overlay" role="img" aria-label="局部生图区域" style={{maskImage:`url(${JSON.stringify(assetUrl(regionMask))})`}}/>}</div>:type==='asset'?<button aria-label="添加图片" className="node-empty" disabled={disabled} onClick={()=>importNodeImage(id)} onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.stopPropagation();}}} onDrop={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.stopPropagation();importNodeImage(id,Array.from(e.dataTransfer.files));}}}><Icon name="assets"/><strong>{data.assetId?'重新选择图片':'添加图片'}</strong><small>{data.assetId?'原素材不可用':'拖入图片，或点击导入'}</small></button>:type==='director'?<button className="node-empty" disabled={disabled} onClick={()=>openNodeScene(id)}><Icon name="layers"/><strong>打开导演台</strong><small>布置场景与机位</small></button>:<div className={`node-text ${text?'':'muted'}`} onDoubleClick={e=>{if(editable&&!disabled){e.stopPropagation();startEditing();}}}>{text||'双击编辑文字'}</div>}
-      {!pendingOutput&&<footer className="node-meta"><span>{type==='asset'&&(!asset||isImage)&&<strong className="node-image-role">{data.role||'参考图片'}</strong>}{asset?(isImage?`${asset.width} × ${asset.height}`:label):type==='asset'?'添加图片后可连接生成台':type==='director'?'场景与机位':`${(text||'').length} 字`}</span><div className={`node-actions nodrag ${type==='asset'&&(!asset||isImage)?'image-node-tools':''}`}>
+      {pendingOutput?<GenerationOutput task={task} disabled={disabled} sourceExists={document.tugouCanvas.nodes.some(n=>n.id===data.sourceNodeId)} busy={submittingIds.has(data.sourceNodeId)||tasks.some(t=>t.context?.nodeId===data.sourceNodeId&&['queued','running'].includes(t.status))} retry={()=>runNode(data.sourceNodeId)} cancel={()=>cancelNode(data.sourceNodeId)} locate={()=>locateNode(data.sourceNodeId)}/>:editing&&editable?<TextArea autoFocus className="node-text-editor nodrag nowheel" aria-label="节点内文本" style={{height:editorHeight}} value={text||''} onChange={e=>updateText(e.target.value)} onBlur={()=>setEditing(false)} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey)))){e.preventDefault();e.stopPropagation();setEditing(false);}}}/>:asset?<div className="node-media-preview" onDoubleClick={()=>showDetails(asset.id,id)}><CanvasMediaPreview asset={asset.kind==='text'?{...asset,text}:asset} style={isImage&&asset.width&&asset.height?{aspectRatio:`${asset.width} / ${asset.height}`}:undefined}/>{isImage&&regionMask&&<span className="node-region-overlay" role="img" aria-label="局部生图区域" style={{maskImage:`url(${JSON.stringify(assetUrl(regionMask))})`}}/>}</div>:type==='asset'?<button aria-label={`添加${inputKind}`} className="node-empty" disabled={disabled} onClick={()=>importNodeImage(id)} onDragOver={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.stopPropagation();}}} onDrop={e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();e.stopPropagation();importNodeImage(id,Array.from(e.dataTransfer.files));}}}><Icon name={isVideoNode?'video':'assets'}/><strong>{(data.assetId?'重新选择':'添加')+inputKind}</strong><small>{data.assetId?'原素材不可用':isVideoNode?'拖入 MP4、WebM 或点击导入':'拖入图片，或点击导入'}</small></button>:type==='director'?<button className="node-empty" disabled={disabled} onClick={()=>openNodeScene(id)}><Icon name="layers"/><strong>打开导演台</strong><small>布置场景与机位</small></button>:<div className={`node-text ${text?'':'muted'}`} onDoubleClick={e=>{if(editable&&!disabled){e.stopPropagation();startEditing();}}}>{text||'双击编辑文字'}</div>}
+      {!pendingOutput&&<footer className="node-meta"><span>{type==='asset'&&!isVideoNode&&(!asset||isImage)&&<strong className="node-image-role">{data.role||'参考图片'}</strong>}{asset?(isImage?`${asset.width} × ${asset.height}`:label):type==='asset'?(isVideoNode?'MP4 / WebM':'添加图片后可连接生成台'):type==='director'?'场景与机位':`${(text||'').length} 字`}</span><div className={`node-actions nodrag ${type==='asset'&&(!asset||isImage)?'image-node-tools':''}`}>
         {editable&&<IconButton label={editing?'完成编辑':'编辑文字'} icon={editing?'check':'edit'} disabled={disabled} onMouseDown={e=>e.preventDefault()} onClick={()=>editing?setEditing(false):startEditing()}/>}
         {!!text&&type!=='director'&&<IconButton label={copiedText?'已复制':'复制文字'} icon={copiedText?'check':'copy'} onClick={()=>run(async()=>{await window.tugou.copyText(text);setCopiedText(true);setTimeout(()=>setCopiedText(false),1600);})}/>}
         {asset&&<IconButton label="预览素材" icon="maximize" onClick={()=>showDetails(asset.id,id)}/>}

@@ -52,7 +52,7 @@ import {
 } from "../core/prompts.cjs";
 import { CanvasNodeMenu } from './canvas-node-menu.jsx';
 import {ContextMenu,useContextMenu,menuAction as item,menuDivider as divider} from './context-menu.jsx';
-import {types as workflowTypes,nodeName,nodeWidth,compileWorkflow,workflowNode,inputsOf} from '../core/workflow-nodes.cjs';
+import {types as workflowTypes,nodeName,nodeWidth,compileWorkflow,workflowNode,inputsOf,connectedFrames,pinnedFrameNodes,connectFrame} from '../core/workflow-nodes.cjs';
 import {CanvasContext,ContentNode,GroupNode} from './canvas-nodes.jsx';
 import {WorkflowSettings} from './workflow-settings.jsx';
 import {MediaPreview} from './media-preview.jsx';
@@ -162,13 +162,14 @@ function CanvasWorkspace({
   const [edges, setEdges] = useState(graph.edges);
   const [hoveredEdge, setHoveredEdge] = useState(null);
   const selectedIds=useMemo(()=>new Set(nodes.filter(n=>n.selected).map(n=>n.id)),[nodes]);
-  const nodeTypesById=useMemo(()=>new Map(nodes.map(n=>[n.id,n.type])),[nodes]);
+  const nodesById=useMemo(()=>new Map(nodes.map(n=>[n.id,n])),[nodes]);
   const displayedEdges=useMemo(()=>edges.map(edge=>{
-    const isInput=consoleTypes.has(nodeTypesById.get(edge.target));
+    const target=nodesById.get(edge.target),isInput=consoleTypes.has(target?.type);
+    const slot=(target?.type==='video'||target?.type==='config'&&target.data.mode==='video')&&target.data.videoMode==='frames'&&['first','last'].find(key=>target.data[key+'FrameId']===edge.source);
     const isConnected=isInput?selectedIds.has(edge.source)||selectedIds.has(edge.target):selectedIds.has(edge.target);
     const className=[isInput&&'is-input-wire',isConnected&&'is-connected',edge.id===hoveredEdge&&'is-hovered'].filter(Boolean).join(' ')||undefined;
-    return {...edge,type:'default',interactionWidth:24,className,data:{...edge.data,hovered:edge.id===hoveredEdge}};
-  }),[edges,selectedIds,nodeTypesById,hoveredEdge]);
+    return {...edge,targetHandle:slot||null,type:'default',interactionWidth:24,className,data:{...edge.data,hovered:edge.id===hoveredEdge}};
+  }),[edges,selectedIds,nodesById,hoveredEdge]);
   const [palette, setPalette] = useState("node"),
     [query, setQuery] = useState(""),
     [minimapOverride, setMinimap] = useState(null),
@@ -285,7 +286,7 @@ function CanvasWorkspace({
   useEffect(() => {
     const addedId=selectAfterAdd.current;
     setNodes((previous) =>
-      fitGroups(graph.nodes.map((node) => ({
+      fitGroups(pinnedFrameNodes(graph,document.assets).map((node) => ({
         ...node,
         measured: node.width && node.height ? {width:node.width,height:node.height} : previous.find(entry=>entry.id===node.id)?.measured,
         selected:
@@ -374,7 +375,7 @@ function CanvasWorkspace({
         ...source,
         tugouCanvas: {
           ...(source.tugouCanvas || emptyCanvas()),
-          nodes: clean,
+          nodes: pinnedFrameNodes({nodes:clean,edges:nextEdges},source.assets),
           edges: nextEdges.map(({ selected, ...edge }) => edge),
           viewport: flow.getViewport(),
         },
@@ -407,6 +408,15 @@ function CanvasWorkspace({
       if(screen.x+width*zoom>bounds.right||screen.y+height*zoom>bounds.bottom)requestAnimationFrame(()=>flow.setCenter(position.x+width/2,position.y+height/2,{zoom:Math.min(zoom,1),duration:200}));
     }
     const node = createNode(source, type, id, position);
+    if(pendingLink.current?.slot){
+      const {id:target,slot}=pendingLink.current;
+      const next=connectFrame({nodes:[...current.current.nodes,node],edges:current.current.edges},source.assets,node.id,target,slot);
+      pendingLink.current=null;
+      if(!next||inputLocked(target)){setMessage('请选择可用的图片素材');return;}
+      selectAfterAdd.current=node.id;
+      commit(next.nodes,[...next.edges,{id:crypto.randomUUID(),source:node.id,target}],{source});
+      setInsertPoint(null);setMessage('');return;
+    }
     let nextEdges=current.current.edges;
     if(pendingLink.current){const link=pendingLink.current,edge={id:crypto.randomUUID(),source:link.type==='source'?link.id:node.id,target:link.type==='source'?node.id:link.id};pendingLink.current=null;if(!canConnect({nodes:[...current.current.nodes,node],edges:nextEdges},edge.source,edge.target)){setMessage('此节点类型不能连接，请重新选择');return;}nextEdges=[...nextEdges,edge];}
     selectAfterAdd.current=node.id;
@@ -420,6 +430,7 @@ function CanvasWorkspace({
     if(workflowTypes.includes(type))return add(type,undefined,point);
     if(Object.hasOwn(toolNames,type))return add('imageTool',type,point);
     if(type==='text')return add('text',undefined,point);
+    if(type==='emptyVideo')return add(type,undefined,point);
     if(type==='emptyImage')return add('asset',undefined,point);
     const bounds=holder.current.getBoundingClientRect();
     setInsertPoint(point||flow.screenToFlowPosition({x:bounds.x+bounds.width/2-100,y:bounds.y+110}));
@@ -465,6 +476,26 @@ function CanvasWorkspace({
     commit(current.current.nodes.map(n=>n.id===id?{...n,data:{...n.data,...data}}:n),current.current.edges,{source:next});
   };
   const patchNode=data=>node&&patchById(node.id,data);
+  const selectVideoFrame=async(id,slot,assetId)=>run(async()=>{
+    if(inputLocked(id))return;
+    const imported=assetId?[]:await window.tugou.importImage(true);
+    if(!mounted.current||inputLocked(id))return;
+    const graph=current.current,target=graph.nodes.find(n=>n.id===id);
+    if(!target||target.data.videoMode!=='frames')return;
+    const doc=graph.document,asset=assetId?doc.assets.find(a=>a.id===assetId):imported[0];
+    if(!asset||(asset.kind&&asset.kind!=='image'))return;
+    const source={...doc,assets:imported.length?[...doc.assets,asset]:doc.assets};
+    const pair=connectedFrames(graph,doc.assets,target),other=slot==='first'?'last':'first';
+    if(pair[slot]?.asset.id===asset.id)return;
+    const old=pair[slot]?.nodeId,remaining=graph.edges.filter(e=>e.target!==id||e.source!==old);
+    // A distinct source lets the same picture serve as both the first and last frame.
+    const existing=graph.nodes.find(n=>n.type==='asset'&&n.data.assetId===asset.id&&n.id!==pair[other]?.nodeId&&canConnect({...graph,edges:remaining},n.id,id));
+    const parent=graph.nodes.find(n=>n.id===target.parentId);
+    const input=existing||createNode(source,'asset',asset.id,{x:target.position.x+(parent?.position.x||0)-360,y:target.position.y+(parent?.position.y||0)+(slot==='last'?250:0)});
+    const next=graph.nodes.map(n=>n.id===id?{...n,data:{...n.data,[slot+'FrameId']:input.id,[other+'FrameId']:pair[other]?.nodeId||''}}:n);
+    if(!existing)next.push(input);
+    commit(next,[...remaining,{id:crypto.randomUUID(),source:input.id,target:id}],{source});
+  });
   const inputLocked=id=>disabled||pendingSubmissions.current.has(id)||tasks.some(t=>t.context?.nodeId===id&&['queued','running'].includes(t.status));
   const moveInput=(id,sourceId,to)=>{
     if(inputLocked(id))return;
@@ -490,7 +521,7 @@ function CanvasWorkspace({
       : palette === "recipe"
         ? document.recipes
         : palette === "asset"
-          ? document.assets
+          ? (pendingLink.current?.slot?document.assets.filter(a=>!a.kind||a.kind==='image'):document.assets)
           : nodes.map((n) => ({
               id: n.id,
               asset: document.assets.find(a=>a.id===(n.type==="asset"?n.data.assetId:n.data.outputAssetId)),
@@ -613,7 +644,10 @@ function CanvasWorkspace({
     if(disabled||importingNodes.current.has(id))return;
     importingNodes.current.add(id);
     try{await run(async()=>{
-      const assets=await (files?window.tugou.importDroppedImages(files):window.tugou.importImage());
+      const video=current.current.nodes.find(node=>node.id===id)?.data.mediaKind==='video';
+      if(video&&files?.some(file=>!/[.](mp4|webm)$/i.test(file.name)))throw Error('请选择 MP4 或 WebM 视频');
+      const assets=video?await (files?window.tugou.importDroppedMedia(files):window.tugou.importMedia('video')):await (files?window.tugou.importDroppedImages(files):window.tugou.importImage());
+      if(video&&assets.some(asset=>asset.kind!=='video'))throw Error('文件内容不是支持的视频');
       if(!mounted.current||!assets.length)return;
       const source=current.current.document,target=current.current.nodes.find(n=>n.id===id);if(!target)return;
       const next={...source,assets:[...source.assets,...assets]};
@@ -665,7 +699,7 @@ function CanvasWorkspace({
     commitRef.current(g.nodes,g.edges.filter(e=>e.id!==edgeId));
   },[disabled,tasks]);
   const canDisconnectEdge=useCallback(targetId=>!disabled&&!pendingSubmissions.current.has(targetId)&&!tasks.some(t=>t.context?.nodeId===targetId&&['queued','running'].includes(t.status)),[disabled,tasks]);
-  const nodeContext=useMemo(()=>({document:document.tugouCanvas?document:{...document,tugouCanvas:graph},saveImage,paintImage:(nodeId,assetId)=>{if(disabled)return;const source=document.assets.find(a=>a.id===assetId),node=graph.nodes.find(n=>n.id===nodeId);if(source&&node)setPaintSession({nodeId,source,document,mask:node.data.localEdit?.assetId===assetId?document.assets.find(a=>a.id===node.data.localEdit.maskId):null});},resize,previewResize,disabled,tasks,patch:patchById,runNode,cancelNode,submittingIds,connection,refreshConnection,run,importNodeImage,openNodeScene:setSceneNode,showDetails,openConnection,openRecipe,nodeErrors,locateNode,moveInput,removeInput,disconnectEdge,canDisconnectEdge,setHoveredEdge,replaceImage:(nodeId,assetId)=>setReplacement({nodeId,assetId}),updateReference:id=>commit(current.current.nodes.map(n=>n.id===id?refreshNode(current.current.document,n):n),current.current.edges),sizedIds:new Set(sizedKey?sizedKey.split('|'):[])}),[document,disabled,tasks,submittingIds,connection,nodeErrors,sizedKey,resize,previewResize,showDetails,openConnection,openRecipe,projectId,locateNode,saveImage,disconnectEdge,canDisconnectEdge]);
+  const nodeContext=useMemo(()=>({document:document.tugouCanvas?document:{...document,tugouCanvas:graph},saveImage,paintImage:(nodeId,assetId)=>{if(disabled)return;const source=document.assets.find(a=>a.id===assetId),node=graph.nodes.find(n=>n.id===nodeId);if(source&&node)setPaintSession({nodeId,source,document,mask:node.data.localEdit?.assetId===assetId?document.assets.find(a=>a.id===node.data.localEdit.maskId):null});},resize,previewResize,disabled,tasks,patch:patchById,runNode,cancelNode,submittingIds,connection,refreshConnection,run,importNodeImage,selectVideoFrame,openNodeScene:setSceneNode,showDetails,openConnection,openRecipe,nodeErrors,locateNode,moveInput,removeInput,disconnectEdge,canDisconnectEdge,setHoveredEdge,replaceImage:(nodeId,assetId)=>setReplacement({nodeId,assetId}),updateReference:id=>commit(current.current.nodes.map(n=>n.id===id?refreshNode(current.current.document,n):n),current.current.edges),sizedIds:new Set(sizedKey?sizedKey.split('|'):[])}),[document,disabled,tasks,submittingIds,connection,nodeErrors,sizedKey,resize,previewResize,showDetails,openConnection,openRecipe,projectId,locateNode,saveImage,disconnectEdge,canDisconnectEdge]);
   useEffect(() => {
     const onPaste = (event) => {
       if (disabled || event.target?.closest?.('input,textarea,select,[contenteditable]') || window.document.querySelector('[role="dialog"]')) return;
@@ -799,7 +833,7 @@ function CanvasWorkspace({
                   disabled={disabled||submittingIds.has(node.id)||Boolean(activeTask)||Boolean(compiled?.error)}
                   onClick={()=>runNode(node.id)}
                 >
-                  {activeTask?(activeTask.status==="queued"?"等待中":node.type==='imageTool'?'处理中':"生成中"):submittingIds.has(node.id)?"提交中":node.type==='imageTool'?'开始处理':node.type==='config'?'开始生成':node.type==='textgen'?'生成文本':"生成图片"}
+                  {activeTask?(activeTask.status==="queued"?"等待中":node.type==='imageTool'?'处理中':"生成中"):submittingIds.has(node.id)?"提交中":node.type==='imageTool'?'开始处理':node.type==='config'?'开始生成':node.type==='textgen'?'生成文本':node.type==='video'?'生成视频':"生成图片"}
                 </Button>}
                 {activeTask&&<Button iconOnly icon="stop" onClick={()=>run(async()=>{await window.tugou.cancelTask(activeTask.id);await refreshTasks();})}>{node?.type==='imageTool'?'取消处理':'取消生成'}</Button>}
                 {node&&['image','config'].includes(node.type)&&<Button iconOnly icon="matrix" disabled={disabled||Boolean(activeTask)} onClick={()=>setMatrixNodeId(node.id)}>矩阵跑图</Button>}
@@ -910,7 +944,7 @@ function CanvasWorkspace({
                 <Button
                   key={value}
                   aria-pressed={palette === value}
-                  onClick={() => {setPalette(value);setInsertPoint(null);}}
+                  onClick={() => {pendingLink.current=null;setPalette(value);setInsertPoint(null);}}
                 >
                   {label}
                 </Button>
@@ -1030,7 +1064,9 @@ function CanvasWorkspace({
               onConnectEnd={(event,state)=>{
                 if(disabled||state.isValid||!state.fromNode||!event.target.closest('.react-flow__pane'))return;
                 const p=event.changedTouches?.[0]||event;
-                pendingLink.current={id:state.fromNode.id,type:state.fromHandle?.type||'source'};
+                const slot=state.fromHandle?.type==='target'&&state.fromHandle.id;
+                pendingLink.current={id:state.fromNode.id,type:state.fromHandle?.type||'source',slot};
+                if(slot){setInsertPoint(flow.screenToFlowPosition({x:p.clientX,y:p.clientY}));setQuery('');setPalette('asset');return;}
                 setCreateMenu({x:p.clientX,y:p.clientY,point:flow.screenToFlowPosition({x:p.clientX,y:p.clientY})});
               }}
               nodes={nodes}
@@ -1148,29 +1184,14 @@ function CanvasWorkspace({
                 if(canvas&&['x','y','zoom'].some(key=>canvas.viewport[key]!==viewport[key]))
                   change({...source,tugouCanvas:{...canvas,viewport}},{viewOnly:true});
               }}
-              isValidConnection={(connection) =>
-                canConnect(
-                  { nodes, edges },
-                  connection.source,
-                  connection.target,
-                )
-              }
-              onConnect={(connection) => {
-                if (
-                  canConnect(
-                    { nodes, edges },
-                    connection.source,
-                    connection.target,
-                  )
-                )
-                  commit(nodes, [
-                    ...edges,
-                    {
-                      id: crypto.randomUUID(),
-                      source: connection.source,
-                      target: connection.target,
-                    },
-                  ]);
+              isValidConnection={({source,target,targetHandle})=>!inputLocked(target)&&(targetHandle
+                ?!!connectFrame(current.current,document.assets,source,target,targetHandle)
+                :canConnect(current.current,source,target))}
+              onConnect={({source,target,targetHandle})=>{
+                if(inputLocked(target))return;
+                const graph=current.current,next=targetHandle?connectFrame(graph,graph.document.assets,source,target,targetHandle)
+                  :canConnect(graph,source,target)?graph:null;
+                if(next)commit(next.nodes,[...next.edges,{id:crypto.randomUUID(),source,target}]);
               }}
             >
               {background !== "none" && (
@@ -1266,7 +1287,7 @@ function CanvasWorkspace({
                 )}
                 {node.type==='group'&&<label>分组名称<Input aria-label="分组名称" disabled={disabled} value={node.data.name} onChange={e=>patchNode({name:e.target.value})}/></label>}
                 {node.type==='imageTool'&&<CanvasToolSettings projectId={projectId} change={next=>change({...next,tugouCanvas:{...next.tugouCanvas,viewport:flow.getViewport()}})} key={`tool-${node.id}`} node={node} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)}/>}
-                {workflowTypes.includes(node.type)&&<WorkflowSettings node={node} compiled={compiled?.result} sharedModel={connection?.model} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)} run={run} openScene={()=>setSceneNode(node.id)} openPanorama={()=>setSceneNode(node.id)}/>}
+                {workflowTypes.includes(node.type)&&<WorkflowSettings node={node} compiled={compiled?.result} videoProtocol={connection?.videoProtocol} sharedModel={node.type==='video'||node.type==='config'&&node.data.mode==='video'?connection?.videoModel:connection?.model} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)} run={run} openScene={()=>setSceneNode(node.id)} openPanorama={()=>setSceneNode(node.id)}/>}
                 {workflowTypes.includes(node.type)&&node.type!=='director'&&(compiled.error?<p role="alert">{compiled.error}</p>:<details><summary>合成提示词</summary><PromptPreview document={document} result={compiled.result}/></details>)}
                 {node.type === "asset" && (
                   <label>

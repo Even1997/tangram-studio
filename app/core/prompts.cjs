@@ -100,6 +100,7 @@ function compileRecipe(document, recipe) {
 
 const emptyCanvas = () => ({ version: 1, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } });
 function createNode(document, type, sourceId, position) {
+  if(type==='emptyVideo')return {id:uid(),type:'asset',position,data:{assetId:'',mediaKind:'video',name:'视频节点',role:'视频素材'}};
   if(type==='imageTool')return require('./canvas-tools.cjs').createTool(sourceId,position);
   if(require('./workflow-nodes.cjs').types.includes(type))return require('./workflow-nodes.cjs').workflowNode(type,position);
   let data;

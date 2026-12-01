@@ -202,6 +202,7 @@ class ProjectFolders {
       if(old&&old.name===item.name&&old.fingerprint===item.fingerprint)continue;
       // Rendered images live in the resource store. Only file imports and
       // existing source files participate in automatic directory writes.
+      if(item.type==='video'&&item.data.generation)continue;
       if(item.type==='image'&&(materialSource(item.data)!=='imported'||
         (!item.data.importedImage&&(!old||old.absent))))continue;
       const place=initial?await initial(key,item):null;

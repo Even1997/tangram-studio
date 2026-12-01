@@ -37,9 +37,9 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     const initial={version:1,nodes,edges:[{id:'keep-edge',source:'a',target:'outside',userNote:'保留连线'}],viewport:{x:30,y:30,zoom:.6}};
     report.id=await js(`(async()=>{const r=await tugou.create('搜索与整理验收');await tugou.save(r.id,{...r.document,tugouCanvas:${JSON.stringify(initial)}},r.revision);return r.id})()`);await reload();
     await click('添加节点');await wait('document.activeElement.getAttribute("aria-label")==="搜索节点类型"');
-    check('common node types lead the searchable menu',JSON.stringify((await labels()).slice(0,3))===JSON.stringify(['图片节点','文字提示词','生成台']));
+    check('common node types lead the searchable menu',JSON.stringify((await labels()).slice(0,3))===JSON.stringify(['图片节点','文字提示词','图片生成台']));
     check('removed panorama stays absent',!(await labels()).some(s=>s.includes('全景')));
-    await search('生图');check('Chinese keyword filters node types',JSON.stringify(await labels())===JSON.stringify(['生成台']));
+    await search('生图');check('Chinese keyword filters node types',JSON.stringify(await labels())===JSON.stringify(['图片生成台']));
     await search('TEXT');check('English search is case insensitive',JSON.stringify(await labels())===JSON.stringify(['文字提示词']));
     await search('xyz-no-result');await key('Enter');check('empty results are explained and Enter creates nothing',await js('Boolean(document.querySelector(".node-search-empty"))')&&(await graph()).nodes.length===4);
     await key('Escape');await wait('!document.querySelector(".canvas-node-picker")&&document.activeElement.getAttribute("aria-label")==="添加节点"');check('Escape closes menu and restores focus',true);

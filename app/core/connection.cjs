@@ -63,7 +63,7 @@ class ConnectionStore {
     } catch (error) { if (error.code === 'ENOENT') return {revision:0,activeId:null,routes:{},connections:[]}; throw error; }
   }
   async readPrivate(purpose) {
-    if(['video','audio'].includes(purpose))throw Error('视频和音频生成已移除');
+    if(purpose==='audio')throw Error('音频生成已移除');
     return selectedConnection(await this.readDatabase(),purpose);
   }
   async list() {
@@ -77,6 +77,7 @@ class ConnectionStore {
     for(const [purpose,field] of Object.entries(purposes)){
       const selected=selectedConnection(db,purpose);settings[field]=selected[field]||(purpose==='text'?selected.analysisModel:'')||'';
     }
+    settings.videoProtocol=selectedConnection(db,'video').videoProtocol||'json';
     return settings;
   }
   async probe(input, includeModels = false, timeoutMs = 15000) {

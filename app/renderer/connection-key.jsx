@@ -45,7 +45,7 @@ export function KeyRow({entry,routes,status,busy,update,probe,editModels,setDefa
 export function KeyModels({entry,catalog=[],close,apply}) {
   const [models,setModels]=useState(entry.models.filter(activeModel)),[value,setValue]=useState(''),[uses,setUses]=useState(['image']);
   const [query,setQuery]=useState(''),[page,setPage]=useState(0),[error,setError]=useState('');
-  const [protocol,setProtocol]=useState({textApiMode:entry.textApiMode||'chat'});
+  const [protocol,setProtocol]=useState({textApiMode:entry.textApiMode||'chat',videoProtocol:entry.videoProtocol||'json'});
   const filtered=models.filter(m=>m.id.toLowerCase().includes(query.toLowerCase())),pages=Math.max(1,Math.ceil(filtered.length/20)),current=Math.min(page,pages-1);
   const toggle=(list,p)=>list.includes(p)?list.filter(x=>x!==p):[...list,p];
   const choices=(list,change)=>purposes.map(([p,label])=><label className="supplier-purpose-check" key={p}><input type="checkbox" checked={list.includes(p)} onChange={()=>change(toggle(list,p))}/>{label}</label>);
@@ -61,7 +61,7 @@ export function KeyModels({entry,catalog=[],close,apply}) {
       {filtered.slice(current*20,current*20+20).map(model=><div className="supplier-model-item" key={model.id}><div><strong title={model.id}>{model.id}</strong><Button aria-label={`移除模型 ${model.id}`} onClick={()=>setModels(models.filter(m=>m.id!==model.id))}>移除</Button></div><div className="supplier-purpose-checks">{choices(model.purposes,list=>setModels(models.map(m=>m.id===model.id?{...m,purposes:list}:m)))}</div></div>)}
     </div>
     {pages>1&&<div className="supplier-pagination"><Button disabled={!current} onClick={()=>setPage(current-1)}>上一页</Button><span>{current+1} / {pages}</span><Button disabled={current===pages-1} onClick={()=>setPage(current+1)}>下一页</Button></div>}
-    <details className="supplier-protocol"><summary>高级协议设置</summary><div className="fields"><label>文本协议<Select aria-label="文本协议" value={protocol.textApiMode} onChange={e=>setProtocol({...protocol,textApiMode:e.target.value})}><option value="chat">Chat Completions</option><option value="responses">Responses</option></Select></label></div></details>
+    <details className="supplier-protocol"><summary>高级协议设置</summary><div className="fields"><label>文本协议<Select aria-label="文本协议" value={protocol.textApiMode} onChange={e=>setProtocol({...protocol,textApiMode:e.target.value})}><option value="chat">Chat Completions</option><option value="responses">Responses</option></Select></label><label>视频协议<Select aria-label="视频协议" value={protocol.videoProtocol} onChange={e=>setProtocol({...protocol,videoProtocol:e.target.value})}><option value="json">JSON</option><option value="multipart">Multipart</option><option value="sora">Sora（文本或首帧）</option></Select></label></div></details>
     <footer><small className="muted">确认后更新到当前草稿，点击主窗口「保存配置」生效</small><Button onClick={close}>取消</Button><Button primary onClick={()=>apply({models:[...models,...entry.models.filter(m=>!activeModel(m)&&!models.some(n=>n.id===m.id))],...protocol})}>确定</Button></footer>
   </FormDialog>;
 }

@@ -5,6 +5,26 @@ import {ratioOf} from './generation-sizes.js';
 import {imageCapabilities,imageSettingsError,resolutionOf,sizeFor,qualityLabels} from '../core/image-settings.cjs';
 export {sizeDescription} from './generation-sizes.js';
 
+import {videoChoices} from '../core/video-settings.cjs';
+
+export function VideoOutputChoices({settings,model,protocol,disabled,onChange}){
+  const seconds=settings.seconds??4,size=settings.size||'1280x720';
+  const choices=videoChoices(model,protocol);
+  return <div className="video-output-choices nodrag nowheel">
+    <label><span>时长</span><Select aria-label="视频时长" value={seconds} disabled={disabled} showSearch={false} onChange={e=>onChange({seconds:Number(e.target.value)})}>
+      {!choices.seconds.includes(seconds)&&<option value={seconds} disabled={choices.known}>{seconds} 秒{choices.known?'（不可用）':''}</option>}
+      {choices.seconds.map(n=><option key={n} value={n}>{n} 秒</option>)}
+    </Select></label>
+    <label><span>尺寸</span><Select aria-label="视频尺寸" value={size} disabled={disabled} showSearch={false} onChange={e=>onChange({size:e.target.value})}>
+      {!choices.sizes.includes(size)&&<option value={size} disabled={choices.known}>{size.replace('x',' × ')}{choices.known?'（不可用）':''}</option>}
+      {choices.sizes.map(v=>{
+        const [w,h]=v.split('x').map(Number);
+        return <option key={v} value={v}>{v==='auto'?'自动':(w===h?'方形':w>h?'横屏':'竖屏')+' · '+v.replace('x',' × ')}</option>;
+      })}
+    </Select></label>
+  </div>;
+}
+
 export function ModelChoice({value,shared,disabled,onChange,openConnection}){
   const [mode,setMode]=useState(value?'custom':'shared'),[draft,setDraft]=useState(value||'');
   return <ToolPopover label={value||shared||'选择模型'} icon="model" showLabel description={value?'单独指定':'共享模型'} triggerClassName="generation-model" className="desk-popover model-picker" onOpenChange={open=>{if(open){setMode(value?'custom':'shared');setDraft(value||'');}}}>

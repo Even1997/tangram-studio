@@ -1,6 +1,6 @@
-const purposes=[['image','图片生成','model'],['analysis','视觉分析','analysisModel'],['text','文本生成','textModel']];
+const purposes=[['image','图片生成','model'],['analysis','视觉分析','analysisModel'],['text','文本生成','textModel'],['video','视频生成','videoModel']];
 // Reconcile legacy references too, so deleting a Key never leaves dangling routes.
-const storedPurposes=[...purposes,['video','视频生成','videoModel'],['audio','语音生成','audioModel']];
+const storedPurposes=[...purposes,['audio','语音生成','audioModel']];
 // A route always names a Key and a selected, explicitly classified model.
 function reconcile(manager) {
   const routes={...manager.routes};

@@ -1,6 +1,6 @@
 {
   "name": "tangram-studio",
-  "version": "0.8.27",
+  "version": "0.8.28",
   "private": true,
   "description": "七巧·Tangram Studio 本地创作工作台",
   "main": "main.cjs",

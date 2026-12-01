@@ -6,7 +6,9 @@ import { Button, Icon, Input } from './components.jsx';
 const entries = [
   ['emptyImage', '图片节点', 'assets', '图像 image picture'],
   ['text', '文字提示词', 'text', '文本 prompt text'],
-  ['config', '生成台', 'tools', '生成 生图 generator'],
+  ['config','图片生成台','generate','生成 生图 image generator'],
+  ['emptyVideo','视频节点','video','视频 video clip'],
+  ['video','视频生成台','video','视频生成 video generator'],
   ...groups.flatMap(([group,tools])=>Object.entries(tools).map(([id,name])=>[id,name,toolIcons[id]||'tools',id,group])),
 ];
 const groupIcons={'智能工具':'generate','基础处理':'adjust','素材处理':'layers','动图':'assets'};

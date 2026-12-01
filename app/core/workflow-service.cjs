@@ -4,6 +4,7 @@ const {safePath,atomicWrite,validateDocument}=require('./storage.cjs');
 const {saveImage,referenceBytes}=require('./generation.cjs');
 const {boundedBytes,requestImages,imageProgress}=require('./image-api.cjs');
 const {validateImageSettings,imageResultWarning}=require('./image-settings.cjs');
+const {videoBody,generateVideo}=require('./video-generation.cjs');
 const fail=s=>Object.assign(Error(s),{safeMessage:s});
 const endpoint=(settings,route)=>settings.baseUrl.replace(/\/$/,'')+(settings.baseUrl.endsWith('/v1')?'':'/v1')+route;
 async function call(settings,route,signal,body){
@@ -26,14 +27,27 @@ class WorkflowService{
   }
   async submit(snapshot){
     const {projectId,nodeId,compiled:c,label}=snapshot;
-    if(!['image','text'].includes(c.mode))throw fail('视频和音频生成已移除，已有结果仍可查看');
+    if(!['image','text','video'].includes(c.mode))throw fail('音频生成已移除，已有结果仍可查看');
     const busy=()=>this.tasks.list().some(t=>t.context?.projectId===projectId&&t.context.nodeId===nodeId&&['queued','running'].includes(t.status));
     if(busy())throw fail('该节点已有任务');
     const saved=await this.connections.readPrivate(c.mode),model=c.model||saved[`${c.mode}Model`]||(c.mode==='image'?saved.model:c.mode==='text'?saved.analysisModel:'');
     if(!saved.baseUrl||!saved.apiKey||!model)throw fail('请在模型连接或节点参数中填写对应模型');
     const settings={...saved,model},refs=[];
     if(c.mode==='image')validateImageSettings(model,c);
-    for(const ref of c.references){const asset=snapshot.assets.find(a=>a.id===ref.assetId);if(!asset)throw fail('参考素材缺失');const bytes=await referenceBytes(this.root,asset);if(bytes.length>64*1024*1024)throw fail('单个模型参考不超过 64 MiB');refs.push({...ref,bytes,mimeType:asset.mimeType||`image/${asset.resource?.endsWith('.jpg')?'jpeg':asset.resource?.split('.').at(-1)||'png'}`});}
+    let referenceTotal=0;
+    for(const ref of c.references){
+      const asset=snapshot.assets.find(a=>a.id===ref.assetId);
+      if(!asset)throw fail('参考素材缺失');
+      if(c.mode==='video'){
+        const name=asset.resource||asset.dataUrl?.split('/api/studio/resource/')[1];
+        referenceTotal+=name?(await fs.stat(await safePath(this.root,'resources',name))).size:Math.ceil((asset.dataUrl?.length||0)*0.75);
+        if(referenceTotal>64*1024*1024)throw fail('视频参考图片合计须在 64 MiB 以内');
+      }
+      const bytes=await referenceBytes(this.root,asset);
+      if(bytes.length>64*1024*1024)throw fail('单个模型参考不超过 64 MiB');
+      refs.push({...ref,bytes,mimeType:asset.mimeType||`image/${asset.resource?.endsWith('.jpg')?'jpeg':asset.resource?.split('.').at(-1)||'png'}`});
+    }
+    const videoRequest=c.mode==='video'?videoBody(c,model,refs,settings.videoProtocol):null;
     let mask;
     if(c.mode==='image'&&refs.some(r=>r.maskId)){
       if(!refs[0]?.maskId||refs.filter(r=>r.maskId).length!==1)throw fail('局部生图区域绑定无效，请重新涂画');
@@ -48,7 +62,7 @@ class WorkflowService{
     let ready,failed;const savedRequest=new Promise((resolve,reject)=>{ready=resolve;failed=reject;});savedRequest.catch(()=>{});
     const task=await this.tasks.start(label||'节点生成',async(cancelSignal,id)=>{
       await savedRequest;cancelSignal.throwIfAborted();
-      const signal=AbortSignal.any([cancelSignal,AbortSignal.timeout(600000)]),assets=[];
+      const signal=AbortSignal.any([cancelSignal,AbortSignal.timeout(c.mode==='video'?1800000:600000)]),assets=[];
       const journal=this.tasks.tasks.find(t=>t.id===id);
       // A provider deadline must not discard other images already saved; user cancellation still stops publishing.
       const stage=async value=>{cancelSignal.throwIfAborted();journal.stage=value;await this.tasks.persist();};
@@ -60,6 +74,8 @@ class WorkflowService{
         const payload=await json(await call(settings,responses?'/responses':'/chat/completions',signal,responses?{model,input:[{role:'user',content:content.map(c=>c.type==='text'?{type:'input_text',text:c.text}:{type:'input_image',image_url:c.image_url.url})}],stream:false}:{model,messages:[{role:'user',content}],stream:false}));
         const text=responses?(payload.output_text||payload.output?.flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('\n')):payload.choices?.[0]?.message?.content;if(typeof text!=='string'||!text.trim())throw fail('文本模型未返回文本');
         assets.push({kind:'text',text,name:(label||'文本')+' · 结果'});
+      }else if(c.mode==='video'){
+        assets.push(await generateVideo({root:this.root,settings,body:videoRequest,call,json,signal,stage,journal,persist:()=>this.tasks.persist()}));
       }else if(c.mode==='image'){
         const outcomes=await Promise.allSettled(Array.from({length:c.count},async(_,index)=>{
           const progress=imageProgress(this.tasks,journal,index);

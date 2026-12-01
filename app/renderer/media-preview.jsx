@@ -7,7 +7,7 @@ export function CanvasMediaPreview({asset,style,thumbnail=false,...props}){
   if(!asset||asset.kind==='text')return <MediaPreview asset={asset} {...props} style={style}/>;
   const isImage=!asset.kind||asset.kind==='image';
   if(!detail&&isImage)return <span className="canvas-media-placeholder" aria-hidden="true" style={thumbnail?undefined:{aspectRatio:asset.width&&asset.height?`${asset.width} / ${asset.height}`:'4 / 3',...style}}/>;
-  return <MediaPreview asset={asset} thumbnail={thumbnail||detail<2&&!isImage} still={thumbnail||detail<2} preload="none" decoding="async" style={style} {...props}/>;
+  return <MediaPreview asset={asset} thumbnail={thumbnail||!isImage&&detail<(asset.kind==='video'?1:2)} still={thumbnail||detail<2} preload="none" decoding="async" style={style} {...props}/>;
 }
 
 export function MediaPreview({asset,thumbnail=false,full=false,still=false,preload='metadata',...props}){

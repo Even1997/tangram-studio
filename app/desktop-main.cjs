@@ -275,7 +275,7 @@ async function boot() {
     } finally {directoryImports.delete(id);}
 
   });
-  handle('importMedia',async()=>{const choice=await dialog.showOpenDialog(window,{title:'导入视频或音频',properties:['openFile','multiSelections'],filters:[{name:'视频和音频',extensions:['mp4','webm','weba','mp3','wav','ogg','m4a','flac']}]});return choice.canceled?[]:importMedia(root,choice.filePaths);});
+  handle('importMedia',async(kind)=>{const video=kind==='video';const choice=await dialog.showOpenDialog(window,{title:video?'导入视频':'导入视频或音频',properties:['openFile','multiSelections'],filters:[{name:video?'视频':'视频和音频',extensions:video?['mp4','webm']:['mp4','webm','weba','mp3','wav','ogg','m4a','flac']}]});return choice.canceled?[]:importMedia(root,choice.filePaths);});
   handle('importMediaPaths',async files=>{if(!Array.isArray(files)||files.length>32)throw Error('一次最多导入 32 个文件');const assets=[];for(const file of [...new Set(files)])assets.push(...await (/\.(png|jpe?g|webp|gif)$/i.test(file)?importImages(root,[file],inspectImage):importMedia(root,[file])));return assets;});
   handle('storeMedia',async(bytes,name)=>saveMedia(root,Buffer.from(bytes),name));
   handle('importModel',async()=>{
