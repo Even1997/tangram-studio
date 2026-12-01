@@ -51,7 +51,16 @@ w.webContents.once('did-finish-load',async()=>{
   await selectPpt('text');await click('添加外阴影');await click('添加内阴影');await click('添加边框');await save();
   check('filter IDs are unique across editor and thumbnails',await js(`(()=>{const ids=[...document.querySelectorAll('.ppt-effect-defs filter')].map(e=>e.id);return ids.length===new Set(ids).size})()`));
   await click('预览');check('presentation uses the same shadow filters and border geometry',await js(`document.querySelectorAll('.ppt-player .ppt-effect-defs filter').length===3&&document.querySelectorAll('.ppt-player .ppt-element-border').length===2`));await click('退出演示');
-  await js(`document.querySelector('.ppt-workspace [data-panel="layers"]').click()`);await delay(100);await js(`document.querySelector('[data-layer-id="text"] [aria-label="锁定图层"]').click()`);await js(`document.querySelector('.ppt-workspace [data-panel="properties"]').click()`);await delay(100);check('locked PPT styles cannot be changed',await js(`document.querySelector('[aria-label="外阴影模糊半径"]').matches(':disabled')&&document.querySelector('[aria-label="外阴影颜色"]').disabled`));await js(`document.querySelector('.ppt-workspace [data-panel="layers"]').click()`);await delay(100);await js(`document.querySelector('[data-layer-id="text"] [aria-label="解锁图层"]').click()`);await js(`document.querySelector('.ppt-workspace [data-panel="properties"]').click()`);await delay(100);
+  const lockText=async locked=>{
+    await click('图层');
+    const row='[data-layer-id="text"]';
+    const before=locked?'锁定图层':'解锁图层',after=locked?'解锁图层':'锁定图层';
+    await wait(`(()=>{const e=document.querySelector('${row} [aria-label="${before}"]');if(!e||e.disabled)return false;e.click();return true})()`);
+    await wait(`!!document.querySelector('${row} [aria-label="${after}"]')`);
+    await click('属性');
+    await wait(`document.querySelector('[aria-label="外阴影模糊半径"]')?.matches(':disabled')===${locked}&&document.querySelector('[aria-label="外阴影颜色"]')?.disabled===${locked}`);
+  };
+  await lockText(true);check('locked PPT styles cannot be changed',true);await lockText(false);
   await js(`document.querySelector('[aria-label="启用内阴影"]').click()`);check('disabled inner shadow disappears from preview',await js(`!document.querySelector('.ppt-edit-page [data-element-id="text"] feComposite[result="inner-content"]')`));await click('撤销 PPT 修改');
   await click('移除边框');check('PPT border removal affects only the selected element',(await save()).presentations[0].slides[0].elements.find(e=>e.id==='text').effects.length===2);await click('撤销 PPT 修改');
   doc=await save();await reopen();await click('打开 阴影与边框验收');check('all PPT style settings restore after renderer restart',JSON.stringify((await save()).presentations)===JSON.stringify(doc.presentations));

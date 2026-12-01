@@ -93,7 +93,7 @@ app.on('browser-window-created',(_,w)=>{
    await concurrency(1);for(let i=9;i<17;i++)release(i);await wait(async()=>(await run('task.get',{id:liveJob.taskId})).status==='completed','eight requests finish after lowering');
    check('lowering to one does not cancel the eight already-issued requests',(await run('task.get',{id:liveJob.taskId})).status==='completed'&&requests.length===17);
    await concurrency(32);await run('project.save');await js(`sessionStorage.setItem('tugou-reload-view',JSON.stringify({id:${JSON.stringify(project)},workspace:'settings'}))`);
-   const reopened=new Promise(r=>w.webContents.once('did-finish-load',r));w.webContents.reload();await reopened;await wait(()=>js('!!document.querySelector(".studio-header")'),'reopen');await run('ui.navigate',{settingsTab:'models'});
+   const reopened=new Promise(r=>w.webContents.once('did-finish-load',r));w.webContents.reload();await reopened;await wait(()=>js('!!document.querySelector(".studio-header")'),'reopen');await wait(async()=>(await call('get_state')).projectId===project,'restored project');await run('ui.navigate',{settingsTab:'models'});
    check('concurrency survives reopening with all generated assets retained',await js(`document.querySelector('[aria-label="图片生成并发数"]').closest('.studio-select').dataset.value==='32'`)&&(await call('query_objects',{kind:'asset'})).total===15);
    check('settings and live concurrency complete without renderer errors',report.errors.length===0&&!report.fixtureError);finish(0);
   }catch(e){report.failure=e.stack;console.error(e);try{await capture('desktop-failure');}catch{}finish(1);}

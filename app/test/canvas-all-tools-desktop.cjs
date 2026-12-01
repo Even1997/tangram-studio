@@ -33,7 +33,7 @@ app.on('browser-window-created',(_,w)=>{
    const state=()=>call('get_state'),run=async(command,args={})=>{const r=await call('run_command',{command,args,expectedRevision:(await state()).revision});await delay(100);return r;};
    const node=async id=>(await call('get_object',{kind:'canvasNode',id})).object,asset=async id=>(await call('get_object',{kind:'asset',id})).object;
    const waitFor=async(fn,label)=>{for(let i=0;i<600;i++){if(await fn())return;await delay(50);}throw Error('Timeout '+label);};
-   const click=async(label,scope='document')=>{await js(`(()=>{const b=[...${scope}.querySelectorAll('button,[role=menuitem]')].find(b=>b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)});if(!b||b.disabled)throw Error('Missing button '+${JSON.stringify(label)});b.click()})()`);await delay(120);};
+   const click=async(label,scope='document')=>{await wait(`(()=>{const b=[...${scope}.querySelectorAll('button,[role=menuitem]')].find(b=>b.getClientRects().length&&!b.matches(':disabled')&&(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)}));if(!b)return false;b.click();return true})()`);await delay(120);};
    await state();await call('list_commands',{domain:'canvas'});await run('project.create',{name:'全部工具台验收'});const project=(await state()).projectId;
    const bytes=await sharp({create:{width:8,height:6,channels:4,background:'#32649a'}}).png().toBuffer(),white=await sharp({create:{width:8,height:6,channels:4,background:'#699bd1'}}).png().toBuffer();
    const original=await js(`tugou.storeRaster(${JSON.stringify([...bytes])},'原图')`),second=await js(`tugou.storeRaster(${JSON.stringify([...white])},'白底或材质')`);

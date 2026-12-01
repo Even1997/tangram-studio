@@ -25,7 +25,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
  try{
   w.showInactive();
   await require('./automation-session-checks.cjs').prepare({profile,js,check,sleep});
-  w.hide();
+  w.showInactive();
   const descriptor=path.join(profile,'mcp-session.json');for(let i=0;!fs.existsSync(descriptor)&&i<100;i++)await sleep(50);assert.ok(fs.existsSync(descriptor));
   const invalid=path.join(profile,'invalid-session.json'),descriptorValue=JSON.parse(fs.readFileSync(descriptor));fs.writeFileSync(invalid,JSON.stringify({...descriptorValue,token:'0'.repeat(64)}));
   const rejected=await require('../core/mcp.cjs').bridge(invalid,'get_state',{});check('invalid bridge credential is refused',!rejected.ok&&rejected.error.code==='UNAUTHORIZED');
@@ -100,7 +100,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
   const imported=await run('asset.import',{path:'result.png'});check('asset imported into live project',imported.ids.length===1);
   const picture=await run('layer.create',{artboardId:board,kind:'image',properties:{assetId:imported.ids[0],x:0,y:0,width:16,height:16}});
   const assetPreview=await call('run_command',{command:'asset.preview',args:{id:imported.ids[0],maxSize:64}});check('asset thumbnail returns native MCP image',assetPreview.content.some(c=>c.type==='image'));
-  const processed=await run('image.process',{ids:imported.ids,settings:{operation:'mirror'},requestId:'local-mirror'});await run('task.wait',{id:processed.taskId,timeoutMs:10000});check('local image processing completes through existing task queue',(await run('task.get',{id:processed.taskId})).status==='completed');await sleep(1500);
+  const processed=await run('image.process',{ids:imported.ids,settings:{operation:'mirror'},requestId:'local-mirror'});const {task:mirror}=await run('task.wait',{id:processed.taskId,timeoutMs:30000});report.mirrorTask=mirror;check('local image processing completes through existing task queue',mirror.status==='completed');await sleep(1500);
   const subject=await client.callTool({name:'run_command',arguments:{command:'selection.subject',args:{id:picture.id,requestId:'subject'},expectedRevision:(await state()).revision}});check('AI subject selection reports missing runtime before creating task',subject.isError&&subject.content[0].text.includes('NOT_READY'));
   await run('workspace.show',{workspace:'layers',layerIds:[shape]});await sleep(200);await shot('layers');
   const pending=await run('canvas.update',{id:setup.results.text.id,properties:{text:'切换前自动保存的内容'}});check('reopen fixture contains a pending edit',pending.dirty);

@@ -5,7 +5,7 @@ const source=process.env.TUGOU_TEST_APP?path.dirname(path.resolve(process.env.TU
 const out=path.resolve('test-results/canvas-image-compare');fs.mkdirSync(out,{recursive:true});
 const profile=fs.realpathSync(fs.mkdtempSync(path.join(out,'profile-')));
 process.env.TUGOU_DATA_DIR=profile;process.env.TUGOU_BUILD_DIR=process.env.TUGOU_TEST_APP?path.join(source,'dist'):path.join(out,'ui');delete process.env.TUGOU_DEV_PREVIEW;process.argv.push('--mcp-enable');
-fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...require('../core/preference-values.cjs').defaults,autoCheck:false,notifyTasks:false}));
+fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...require('../core/preference-values.cjs').defaults,theme:'light',autoCheck:false,notifyTasks:false}));
 const report={checks:[],errors:[]};let done=false;
 function finish(code){if(done)return;done=true;fs.writeFileSync(path.join(out,'desktop.json'),JSON.stringify(report,null,2));app.exit(code);}
 setTimeout(()=>{report.failure='timeout';finish(1);},90000);

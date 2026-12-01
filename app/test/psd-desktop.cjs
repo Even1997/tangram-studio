@@ -22,7 +22,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(r=>setTimeout(r,ms));
     const wait=async s=>{for(let i=0;i<400;i++){if(await js(s))return;await delay(30);}throw Error('Timeout '+s);};
     const click=async label=>{await js(`(()=>{const b=[...document.querySelectorAll('button,summary')].find(b=>b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)});if(!b||b.disabled)throw Error('Unavailable '+${JSON.stringify(label)});b.click()})()`);await delay(100);};
-    const capture=async name=>{w.showInactive();await delay(180);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());w.hide();};
+    const capture=async name=>{w.showInactive();await delay(180);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
     const openImport=async()=>{await js(`[...document.querySelectorAll('details')].filter(d=>d.querySelector('summary')?.textContent==='PSD').forEach(d=>d.open=true)`);await click('导入 PSD');};
     const noDialog=()=>wait(`!document.querySelector('.ant-modal')`);
     const save=async()=>{
