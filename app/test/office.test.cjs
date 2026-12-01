@@ -59,7 +59,7 @@ test('one MCP session discovers all built-ins, edits and exports without a compo
     throw Error(action);
   }});
   const run=(command,args)=>dispatch('run_command',{command,args,expectedRevision:state.revision});
-  for(const [domain,count] of [['ppt',24],['word',5],['excel',5]])assert.equal((await dispatch('list_commands',{domain})).total,count);
+  for(const [domain,count] of [['ppt',24],['word',8],['excel',13]])assert.equal((await dispatch('list_commands',{domain})).total,count);
   assert.deepEqual((await dispatch('get_state',{})).capabilities.studios,[]);
   const {id}=await run('word.create',{name:'方案'});await run('word.setText',{id,text:'标题\n内容'});
   assert.equal((await run('word.get',{id})).document.body.content.length,2);

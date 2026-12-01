@@ -26,9 +26,9 @@ app.on('browser-window-created',(_,w)=>{
     const columns=()=>js("getComputedStyle(document.querySelector('.image-compare-grid')).gridTemplateColumns.split(' ').length");
     const bounded=()=>js("(()=>{const r=document.querySelector('.canvas-image-compare').getBoundingClientRect(),g=document.querySelector('.image-compare-grid');return r.x>=0&&r.right<=innerWidth&&r.y>=0&&r.bottom<=innerHeight&&g.scrollWidth===g.clientWidth})()");
     try{
-      await wait("document.querySelector('.workspace-rail')");w.setSize(1440,900);w.showInactive();w.webContents.debugger.attach('1.3');
+      await wait("document.querySelector('.studio-header')");w.setSize(1440,900);w.showInactive();w.webContents.debugger.attach('1.3');
       await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
-      await js("if(document.documentElement.dataset.theme==='dark')document.querySelector('[aria-label=切换浅色主题]').click()");
+      await require('./system-menu.cjs')(js,'切换浅色主题');
       await run('project.create',{name:'多图对比验收'});const project=(await call('get_state')).projectId;
       const sharp=require('sharp'),assets=[];
       for(const [name,width,height,color] of [['横图',1400,900,'#d6dfce'],['竖图',900,1400,'#d3e0ee'],['方图',1000,1000,'#e9d9c9'],['透明图',800,600,'none']]){
@@ -102,11 +102,11 @@ app.on('browser-window-created',(_,w)=>{
       await add(2);await open();check('detail defaults to two large columns',await columns()===2&&await js("document.querySelector('.image-compare-cell').clientHeight>document.querySelector('.image-compare-grid').clientHeight*.95"));
       await click('全部总览');check('overview shows three images in three columns',await columns()===3);await capture('three-light');await click('关闭多图对比');
       await add(3);await open();await click('全部总览');check('overview shows four images in a 2 by 2 grid',await columns()===2&&await js("document.querySelectorAll('.image-compare-cell').length")===4);await click('关闭多图对比');
-      await click('切换深色主题');await open();check('dark theme uses shared background tokens',await js("document.documentElement.dataset.theme==='dark'&&getComputedStyle(document.querySelector('.image-compare-stage')).backgroundColor===getComputedStyle(document.querySelector('.image-compare-modes')).backgroundColor"));await capture('four-dark');
+      await require('./system-menu.cjs')(js,'切换深色主题');await open();check('dark theme uses shared background tokens',await js("document.documentElement.dataset.theme==='dark'&&getComputedStyle(document.querySelector('.image-compare-stage')).backgroundColor===getComputedStyle(document.querySelector('.image-compare-modes')).backgroundColor"));await capture('four-dark');
       w.setSize(940,640);await delay(200);check('small window retains two columns without clipping',await columns()===2&&await bounded());
       await click('单独调整');await js("document.querySelectorAll('.image-compare-stage')[3].focus()");await click('放大对比图片');
       check('independent controls fit narrow window',await js("(()=>{const e=document.querySelector('.image-compare-toolbar');return e.scrollWidth===e.clientWidth})()"));await capture('four-small');await click('关闭多图对比');
-      for(let i=4;i<7;i++)await add(i);w.setSize(1920,1080);await click('切换浅色主题');await open();
+      for(let i=4;i<7;i++)await add(i);w.setSize(1920,1080);await require('./system-menu.cjs')(js,'切换浅色主题');await open();
       const detailHeight=await js("document.querySelector('.image-compare-stage').clientHeight");
       check('seven-image detail uses available screen width and full row height',await js(`innerHeight*.7<${detailHeight}&&document.querySelector('.canvas-image-compare').clientWidth>innerWidth-64`));await capture('seven-detail-light');
       await click('全部总览');const overviewHeight=await js("document.querySelector('.image-compare-stage').clientHeight");

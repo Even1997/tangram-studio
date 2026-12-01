@@ -29,7 +29,7 @@ app.on('browser-window-created',(_,w)=>{
    await wait(`!document.querySelector('[role="dialog"]')`);
   };
   try{
-   await wait(`!!document.querySelector('.workspace-rail')`);if(process.env.TUGOU_TEST_APP)check('renderer loaded from packaged ASAR',w.webContents.getURL().includes('app.asar'));
+   await wait(`!!document.querySelector('.studio-header')`);if(process.env.TUGOU_TEST_APP)check('renderer loaded from packaged ASAR',w.webContents.getURL().includes('app.asar'));
    for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
    transport=new StdioClientTransport({command:process.env.TUGOU_MCP_BINARY||process.execPath,args:[path.join(appRoot,'core/mcp.cjs'),'--session',path.join(profile,'mcp-session.json')],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
    const client=new Client({name:'materials-context-qa',version:'1'});await client.connect(transport);
@@ -66,7 +66,7 @@ app.on('browser-window-created',(_,w)=>{
    await js(`(${card('待删除图片')}).querySelector('input').click();document.querySelector('.library-toolbar [aria-label="移除 (2)"]').click()`);await answerRemoval('移除');
    check('toolbar batch deletion retains referenced materials',!await has('保留图片')&&!await has('待删除图片')&&await has('画布引用'));
    await run('history.undo');check('batch deletion remains one undo step',await has('保留图片')&&await has('待删除图片'));
-   await js(`document.querySelector('button[aria-label="切换浅色主题"]')?.click()`);w.showInactive();w.setSize(960,720);await delay(500);await context('保留图片');await capture('menu-narrow-light');
+   await require('./system-menu.cjs')(js,'切换浅色主题');w.showInactive();w.setSize(960,720);await delay(500);await context('保留图片');await capture('menu-narrow-light');
    check('narrow window menu stays within viewport',await js(`(()=>{const r=document.querySelector('.image-save-menu').getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));
    check('no renderer errors',report.errors.length===0);finish(0);
   }catch(e){report.failure=e.stack;console.error(e);try{await capture('failure');}catch{}finish(1);}

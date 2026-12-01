@@ -14,6 +14,21 @@
 
 ## 新增与扩展能力
 
+### 项目目录、素材、Office 和视频
+
+外部客户端先调用 `get_state` 查看宿主版本，再用 `list_commands` 查看当前宿主实际提供的命令和参数。目录文件 ID、编辑器作品 ID 和素材 ID 各有用途。
+
+| 目的 | 调用方式 |
+|---|---|
+| 在磁盘建目录和文件 | `directory.createFolder({name:"交付"})` 返回文件夹 ID。将它作为 `directory.createFile` 的 `parentId` 即可在其中创建作品或文本。作品返回 `id` 和 `entityId`，后者供对应编辑器使用。省略父目录时沿用界面的自动归类。 |
+| 查找和整理 | `directory.list` 支持父目录、搜索和分页。传 `parentId:"trash"` 可列出工程回收站。重命名、复制、移动、移入回收站和还原均返回操作后的 ID。清空使用明确的回收站 ID，返回系统回收站接收数量和失败项。 |
+| 文本和大文件 | `directory.readText` 返回文本和 `stamp`，保存时将原标记传给 `directory.writeText`。通过 `directory.importFile`、`directory.exportFile` 在工程和 `filesRoot` 之间流式复制，返回字节数与 SHA-256。慢磁盘传输大文件时应相应增加 MCP 客户端的单次调用超时。 |
+| 素材 | `asset.addFromDirectory` 按工程文件 ID 把图片加入素材库。重复加入返回同一素材。`asset.favorite` 显式设置收藏状态，`asset.search({favoritesOnly:true})` 列出收藏，`source:"generated"` 筛选生成产物。`asset.import`、`asset.export` 支持流式音视频文件。 |
+| Word | `word.import` 和 `word.export` 读写受控文件目录中的 DOCX。`word.open` 打开指定编辑器，`word.get` 读取文稿，`word.setContent` 接受相同的正文结构，保留段落和局部文字格式。 |
+| Excel | `excel.open` 打开指定工作簿。除单元格输入和公式外，可增删、重命名工作表、设置区域格式、合并与拆分单元格、插入和删除行列。`excel.import`、`excel.export` 支持 XLSX 往返。 |
+| 视频节点与视频生成台 | `canvas.create` 使用 `emptyVideo` 建立视频素材节点，`canvas.setVideoAsset` 绑定视频素材。使用 `video` 建立生成台。自动模式按图片连线数选择文生视频、首帧或多图参考。`videoMode:"frames"` 时用 `canvas.connect` 的 `frame:"first"` 和 `frame:"last"` 分别指定两帧。 |
+| 查询参数和提交 | `models.videoCapabilities` 返回协议支持的模式和时长、尺寸选项，通用模型的选项仅供参考。`canvas.compile` 可先核对参数及参考顺序。`generation.start` 使用唯一 `requestId` 提交，`task.wait` 查看状态，`task.result` 取回结果素材 ID。 |
+
 | 场景 | 命令与用法 |
 |---|---|
 | GIF 制作 | `gif.create`：`frames:[{assetId,delay}]` 顺序即帧顺序，可重复引用同一图片；`delay` 单位毫秒，为 10 的倍数；`loop:0` 无限、`1` 一次 |

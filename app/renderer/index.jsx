@@ -428,8 +428,7 @@ function App() {
       setPptFocus({deckId:entityId,slideId,nonce:Date.now()});
       setWorkspace('ppt');
     } else if (Object.hasOwn(officeSpecs,type)) {
-      setOfficeFocus(prev => ({...prev,[type]:entityId}));
-      setWorkspace(type);
+      openOffice(type,entityId);
     } else if (type === 'prompt' || type === 'recipe') {
       if (type === 'prompt') setModuleId(entityId);
       else setRecipeId(entityId);
@@ -795,7 +794,7 @@ function App() {
       await refresh();setNotice('项目已删除');
     }finally{busyRef.current=false;setBusy(false);}
   };
-  useAutomation({present,history,seenResults,busyRef,dirtyRef,workspace,layerSelection,change,travel,markDirty,refresh,
+  useAutomation({present,history,seenResults,busyRef,dirtyRef,workspace,layerSelection,change,travel,markDirty,refresh,folder,openOffice,
     flushSave:()=>autosave.queue.flush(),
     setRecord,setBusy,setWorkspace,setLayerSelection,moduleId,recipeId,setModuleId,setRecipeId,activatePage,pageDocument,prepareRecord,
     resetPanels:()=>{setModuleId(null);setRecipeId(null);setToolSession(null);setDetailsSession(null);setAnalysisOpen(false);setAnalysisSource(null);}});
@@ -821,13 +820,15 @@ function App() {
   const officeSpec = officeSpecs[workspace];
   const officeItems = officeSpec ? (record?.document[officeSpec.key] || []) : [];
   const officeItem = officeItems.find(item => item.id === officeFocus[workspace]) || officeItems[0];
+  function openOffice(kind,id){
+    setOfficeFocus(prev=>({...prev,[kind]:id}));setWorkspace(kind);
+  }
   function addOffice(kind,item) {
     const key = officeSpecs[kind].key, doc = present.current.document, list = doc[key] || [];
     if (list.length >= officeLimits.documents) throw Error('每类文档最多可保存 100 份');
     validateOfficeItem(kind,item);
     if (!change({...doc,[key]:[...list,item]})) return;
-    setOfficeFocus(prev => ({...prev,[kind]:item.id}));
-    setWorkspace(kind);
+    openOffice(kind,item.id);
   }
   function updateOffice(kind,item,options) {
     try {

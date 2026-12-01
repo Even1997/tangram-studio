@@ -13,7 +13,7 @@ app.on('browser-window-created',(_,w)=>{
   w.webContents.once('did-finish-load',async()=>{
     const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(r=>setTimeout(r,ms)),wait=async s=>{for(let i=0;i<120;i++){if(await js(s))return;await delay(50);}throw Error('Timeout '+s);};
     try{
-      await wait(`!!document.querySelector('.workspace-rail')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
+      await wait(`!!document.querySelector('.studio-header')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
       w.show();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
       transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('core/mcp.cjs'),'--session',path.join(profile,'mcp-session.json')],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
       const client=new Client({name:'pages-acceptance',version:'1'});await client.connect(transport);
@@ -45,7 +45,7 @@ app.on('browser-window-created',(_,w)=>{
       check('empty font name disables submit',await js(`document.querySelector('.font-create button[type="submit"]').disabled`));await clickConfirm('取消');await wait(`!document.querySelector('[role="dialog"]')`);check('cancel font creation leaves library empty',(await js(`window.tugou.fontCommand('font.project.list',{})`)).projects.length===0);
       await js(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent.trim()==='新建字体').click()`);await wait(`!!document.querySelector('[aria-label="字体名称"]')`);await input('字体名称','按钮测试字体');await clickConfirm('创建字体');await wait(`!document.querySelector('[role="dialog"]')`);
       check('font creation submits by mouse click',(await js(`window.tugou.fontCommand('font.project.list',{})`)).projects.some(p=>p.name==='按钮测试字体'));
-      await js(`document.querySelector('.workspace-rail [aria-label="画布"]').click()`);await wait(`!!document.querySelector('.page-tabs')`);await js('document.activeElement.blur()');
+      await require('./open-workspace.cjs')(js,'无限画布');await wait(`!!document.querySelector('.page-tabs')`);await js('document.activeElement.blur()');
       await run('page.activate',{kind:'canvas',id:'canvas-main'});
       const a=(await run('canvas.create',{type:'text',position:{x:120,y:150},properties:{name:'A 页内容',text:'这是欢迎海报'}})).id;
       const b=(await run('page.create',{kind:'canvas',name:'邀请函流程'})).id;
@@ -85,7 +85,7 @@ app.on('browser-window-created',(_,w)=>{
       await run('page.activate',{kind:'layers',id:'composition-main'});await run('page.activate',{kind:'layers',id:composition});
       await wait(`${pose}===${JSON.stringify(pannedPose)}&&(${settled})`);
       check('composition pan restores exact rendered pixels',viewBefore===await js(`${canvas}.toDataURL()`));
-      await js(`document.querySelector('[aria-label="切换浅色主题"]').click()`);await wait(`document.documentElement.dataset.theme==='light'`);await capture('composition-light');w.setSize(940,640);await delay(200);await capture('composition-narrow');check('page strip remains inside narrow viewport',await js(`(()=>{const r=document.querySelector('.page-strip').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=36})()`));
+      await require('./system-menu.cjs')(js,'切换浅色主题');await wait(`document.documentElement.dataset.theme==='light'`);await capture('composition-light');w.setSize(940,640);await delay(200);await capture('composition-narrow');check('page strip remains inside narrow viewport',await js(`(()=>{const r=document.querySelector('.page-strip').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=36})()`));
       const count=(await state()).pages.canvas.length;await run('project.save');await run('project.create',{name:'切换工程检查'});await run('project.open',{id:project});
       check('save/reopen preserves page lists and active pages',(await state()).pages.canvas.length===count&&(await state()).pages.layers.find(p=>p.active).id===composition);
       await run('page.activate',{kind:'canvas',id:'canvas-main'});check('save/reopen preserves original content',(await query('canvasNode')).some(n=>n.id===a));

@@ -11,7 +11,7 @@ export function useProjectFolder({record,present,dirtyRef,busy,busyRef,queue,set
     const result=await window.tugou.projectFolder('list',projectId);
     if(current.current.id===projectId&&request===listRequest.current)setView({id:projectId,...result});
   }
-  async function perform(action,input={},background=false){
+  async function perform(action,input={},background=false,verifyTarget){
     const projectId=current.current.id;
     if(!projectId)return;
     if(!background && activeRefresh.current){
@@ -26,6 +26,7 @@ export function useProjectFolder({record,present,dirtyRef,busy,busyRef,queue,set
     try{
       const reconnect=action==='bind'&&current.current.root;
       if(!reconnect)await queue.flush();
+      verifyTarget?.();
       if(projectId!==present.current?.id)return;
       const currentRevision=present.current.revision;
       const result=await window.tugou.projectFolder(action,projectId,{...input,revision:currentRevision});

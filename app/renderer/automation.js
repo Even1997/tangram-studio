@@ -46,6 +46,20 @@ export function useAutomation(context) {
     try {
       let value;const {action,args={}}=request;
       if(action==='snapshot')value=state();
+      else if(action==='office.open'){
+        guard();const c=current();navigationGuard(c);leaveGuard(c,args.kind);
+        c.openOffice(args.kind,args.id);await settle();guard();value=state();
+      }
+      else if(action==='directory.operation'){
+        guard();
+        const verifyTarget=()=>{if(revision()!==request.expectedRevision)failure('CONFLICT','工程已变化，请刷新后重试');};
+        const result=await current().folder.perform(args.action,args.payload,false,verifyTarget);
+        if(!result)failure('CONFLICT','工程目录已切换，请刷新后重试');
+        version.current.n++;
+        value={revision:revision(),id:result.id??result.item?.entityId,entityId:result.item?.entityId,
+          ...(result.digest?{bytes:result.bytes,sha256:result.digest}:{}),
+          ...(result.warning?{warning:result.warning}:{}),...(result.moved!==undefined?{moved:result.moved,failed:result.failed}:{})};
+      }
       else if(action==='pages.load'){
         guard();value=state();
         for(const kind of pageKinds){

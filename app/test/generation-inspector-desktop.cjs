@@ -21,7 +21,7 @@ app.on('browser-window-created',(_,w)=>{
   const type=async(label,value)=>{await js(`(()=>{const e=document.querySelector('.generation-inspector [aria-label="${label}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}))})()`);await delay(150);};
   const capture=async name=>{w.showInactive();await delay(120);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());w.hide();};
   try{
-   w.setSize(1380,900);await wait(`!!document.querySelector('.workspace-rail')`);
+   w.setSize(1380,900);await wait(`!!document.querySelector('.studio-header')`);
    await run('project.create',{name:'生成台设置检查'});
    const id=(await run('canvas.create',{type:'image',position:{x:0,y:0},properties:{name:'26年税务师实务三件套',prompt:'设计一张税务师考试学习海报',model:'gpt-image-2.5-sunburst',size:'1024x1024',count:1}})).id;
    await run('ui.navigate',{workspace:'canvas',nodeId:id});

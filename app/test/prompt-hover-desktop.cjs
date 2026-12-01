@@ -31,9 +31,9 @@ app.on('browser-window-created',(_,w)=>{
     const hover=async selector=>{await move(selector);await delay(420);await wait(`document.querySelector('${popup} .prompt-hover-text')`);};
     const close=async()=>{await js('document.activeElement?.blur()');w.webContents.sendInputEvent({type:'mouseMove',x:1000,y:90});await delay(400);};
     try{
-      await wait("document.querySelector('.workspace-rail')");w.setSize(1280,800);w.showInactive();w.webContents.debugger.attach('1.3');
+      await wait("document.querySelector('.studio-header')");w.setSize(1280,800);w.showInactive();w.webContents.debugger.attach('1.3');
       await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
-      await js("if(document.documentElement.dataset.theme==='dark')document.querySelector('[aria-label=切换浅色主题]').click()");
+      await require('./system-menu.cjs')(js,'切换浅色主题');
       await run('project.create',{name:'悬浮预览验收'});
       const text='保留人物身份，使用自然光。\n'.repeat(45)+'<script>不得执行</script>';
       const module=(await run('prompt.create',{name:'人物要求',text,kind:'character',global:false})).id;
@@ -80,7 +80,7 @@ app.on('browser-window-created',(_,w)=>{
       check('drag dismisses preview',!await js(`!!document.querySelector('${popup}')`));
       await close();await js("[...document.querySelectorAll('.palette-tabs button')].find(e=>e.textContent==='配方').click()");await hover('.palette-item');
       check('canvas recipe palette shows compiled content',await js(`document.querySelector('${popup} .prompt-hover-text').textContent.includes('半身构图')`));
-      await close();await js("document.querySelector('[aria-label=切换深色主题]').click()");await hover('.palette-item');
+      await close();await require('./system-menu.cjs')(js,'切换深色主题');await hover('.palette-item');
       await delay(150);fs.writeFileSync(path.join(out,'recipe-dark.png'),(await w.webContents.capturePage()).toPNG());
       check('dark theme remains legible',await js(`document.documentElement.dataset.theme==='dark'&&getComputedStyle(document.querySelector('${popup} .prompt-hover-preview')).color===getComputedStyle(document.body).color`));
       await close();w.setSize(940,640);await delay(200);await hover('.palette-item');

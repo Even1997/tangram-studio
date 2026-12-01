@@ -50,7 +50,7 @@ app.on('browser-window-created',(_,w)=>{
   const popup=()=>wait(`!!document.querySelector('.update-prompt')`),dismiss=async()=>{await click('.update-prompt button','稍后提醒');await wait(`!document.querySelector('.update-prompt')`);};
   const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
   try{
-   await wait(`!!document.querySelector('.workspace-rail')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
+   await wait(`!!document.querySelector('.studio-header')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
    transport=new StdioClientTransport({command:process.execPath,args:[path.join(source,'core/mcp.cjs'),'--session',path.join(profile,'mcp-session.json')],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
    const client=new Client({name:'update-prompt-qa',version:'1'});await client.connect(transport);
    const call=async(name,args={})=>{const result=await client.callTool({name,arguments:args});if(result.isError)throw Error(result.content[0].text);return result.structuredContent;};
@@ -78,7 +78,7 @@ app.on('browser-window-created',(_,w)=>{
    check('Later lasts only for this window session',await js(`(()=>{const r=JSON.parse(sessionStorage.getItem('tugou.update-reminder'));return r.version==='0.8.8'&&r.available===true&&!localStorage.getItem('tugou.update-reminder')})()`));
    check('dismissed update retains visible version shortcut',await js(`document.querySelector('.statusbar .update-entry')?.textContent.includes('v0.8.8')`));await capture('persistent-entry');
    await click('.update-entry');await popup();check('persistent shortcut reopens dismissed update',true);await dismiss();
-   await click('.rail-bottom [aria-label="设置"]');await wait(`!!document.querySelector('.settings-search input')`);await click('[data-settings-tab="updates"]');await click('.settings-notes summary');
+   await require('./system-menu.cjs')(js,'设置');await wait(`!!document.querySelector('.settings-search input')`);await click('[data-settings-tab="updates"]');await click('.settings-notes summary');
    check('settings page shares formatted HTML release notes',await js(`!!document.querySelector('.settings-notes .release-notes table')&&!document.querySelector('.settings-notes pre')`));
    controller.set({notes:markdownNotes});await wait(`document.querySelector('.settings-notes .release-notes strong')?.textContent==='同步对比'`);
    check('Mac Markdown renders semantic headings lists and table',await js(`!!document.querySelector('.settings-notes .release-notes h2')&&document.querySelector('.settings-notes .release-notes td')?.textContent==='Mac'&&document.querySelectorAll('.settings-notes .release-notes li').length===2`));await capture('settings-markdown-dark');
@@ -112,15 +112,15 @@ app.on('browser-window-created',(_,w)=>{
    await click('[data-settings-tab="appearance"]');await click('button','浅色');await wait(`document.documentElement.dataset.theme==='light'`);version='0.9.1';controller.set({status:'available',version,notes});await popup();await capture('available-light');await dismiss();
    controller.set({status:'latest',version:null});await delay(1800);check('latest version never opens a popup or shortcut',await js(`!document.querySelector('.update-prompt')&&!document.querySelector('.update-entry')`));
    controller.set({status:'available',version:'0.9.2',supported:false});await delay(1800);check('unsupported portable build does not offer installation',await js(`!document.querySelector('.update-prompt')`));
-   releaseSaves();await run('project.save');controller.set({status:'available',version:'0.9.1',supported:true});w.webContents.reload();await delay(400);await wait(`!!document.querySelector('.workspace-rail')`);await delay(1800);check('reminder survives renderer reload',await js(`!document.querySelector('.update-prompt')`));
-   await js(`sessionStorage.clear()`);w.webContents.reload();await wait(`!!document.querySelector('.workspace-rail')`);await popup();check('fresh launch reminder state shows same version again',true);
+   releaseSaves();await run('project.save');controller.set({status:'available',version:'0.9.1',supported:true});w.webContents.reload();await delay(400);await wait(`!!document.querySelector('.studio-header')`);await delay(1800);check('reminder survives renderer reload',await js(`!document.querySelector('.update-prompt')`));
+   await js(`sessionStorage.clear()`);w.webContents.reload();await wait(`!!document.querySelector('.studio-header')`);await popup();check('fresh launch reminder state shows same version again',true);
    const persist=controller.persist;controller.persist=async()=>{throw Error('fixture disk failure');};await click('.update-prompt button','跳过此版本');await wait(`!!document.querySelector('.update-prompt [role="alert"]')`);
    check('failed skip remains visible and does not suppress reminders',controller.state.skippedVersion===null&&await js(`!!document.querySelector('.update-entry')`));controller.persist=persist;
    await click('.update-prompt button','跳过此版本');await wait(`!document.querySelector('.update-prompt')&&!document.querySelector('.update-entry')`);
    check('skip stores exact version in application profile',JSON.parse(fs.readFileSync(path.join(profile,'update-state.json'))).skippedVersion==='0.9.1');
-   await js(`sessionStorage.clear()`);w.webContents.reload();await wait(`!!document.querySelector('.workspace-rail')`);await delay(1800);
+   await js(`sessionStorage.clear()`);w.webContents.reload();await wait(`!!document.querySelector('.studio-header')`);await delay(1800);
    check('skipped version stays silent with fresh reminder session',await js(`!document.querySelector('.update-prompt')&&!document.querySelector('.update-entry')&&!document.querySelector('.has-update')`));
-   await click('.rail-bottom [aria-label="设置"]');await click('[data-settings-tab="updates"]');version='0.9.1';await click('.settings-version button');await popup();check('manual check can still open skipped release',true);await dismiss();
+   await require('./system-menu.cjs')(js,'设置');await click('[data-settings-tab="updates"]');version='0.9.1';await click('.settings-version button');await popup();check('manual check can still open skipped release',true);await dismiss();
    controller.set({status:'ready',version:'0.9.1'});await delay(1800);check('download completion cannot bypass skipped version',await js(`!document.querySelector('.update-prompt')&&!document.querySelector('.update-entry')`));
    controller.set({status:'available',version:'0.9.2'});await popup();check('higher release prompts after previous version was skipped',await js(`document.querySelector('.update-prompt').textContent.includes('0.9.2')&&document.querySelector('.update-entry').textContent.includes('0.9.2')`));await capture('new-after-skip');
    check('no unexpected renderer errors',report.errors.length===0);finish(0);

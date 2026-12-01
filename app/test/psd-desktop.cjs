@@ -27,10 +27,10 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     const noDialog=()=>wait(`!document.querySelector('.ant-modal')`);
     const save=async()=>{
       await js(`(()=>{const button=document.querySelector('.studio-header button[aria-label="保存"]');if(button&&!button.disabled)button.click();})()`);
-      await wait(`document.querySelector('.statusbar [role=status]')?.textContent.trim()==='已保存'`);
+      await wait(`document.querySelector('.header-save-state[role=status]')?.textContent.trim()==='已保存'`);
     };
     try{
-      w.setSize(1180,800);await wait(`!!document.querySelector('.workspace-rail')`);await click('新建工程');await click('图层');
+      w.setSize(1180,800);await wait(`!!document.querySelector('.studio-header')`);await click('新建工程');await require('./open-workspace.cjs')(js,'图层编辑器');
       const id=await js(`(async()=>(await tugou.list())[0].id)()`);
       await openImport();await capture('import-light');cancelPicker=true;await click('选择 PSD 文件');await wait(`!document.querySelector('.ant-modal [role=status]')`);check('cancel picker leaves project unchanged',!await js(`document.querySelector('[aria-label="保存"]').disabled===false`));cancelPicker=false;
       await click('选择 PSD 文件');await wait(`document.querySelector('.ant-modal [role=status]')?.textContent.includes('分层样稿')`);
@@ -67,7 +67,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
       check('merged fallback shows conversion warning before commit',await js(`document.querySelector('.ant-modal [role=status]').textContent.includes('不保留图层')`));await click('取消');
       check('cross-layer adjustment blocks layered export',await js(`(async()=>{try{await psdQA.renderPsd({...${JSON.stringify(local)},layers:[{id:'adjust',kind:'adjustment',name:'调整',blend:'source-over'}]},false,new AbortController().signal,()=>{});return false}catch(e){return e.message.includes('跨图层')}})()`));
       check('merged PSD export produces one pixel layer',await js(`(async()=>{const input=await psdQA.renderPsd(${JSON.stringify(local)},true,new AbortController().signal,()=>{});return input.layers.length===1&&input.layers[0].bytes.length===input.composite.length})()`));
-      w.setSize(960,720);await click('切换深色主题');await openImport();await capture('import-dark-narrow');check('PSD dialog fits dark narrow desktop',await js(`(()=>{const e=document.querySelector('.ant-modal'),r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1})()`));await click('取消');
+      w.setSize(960,720);await require('./system-menu.cjs')(js,'切换深色主题');await openImport();await capture('import-dark-narrow');check('PSD dialog fits dark narrow desktop',await js(`(()=>{const e=document.querySelector('.ant-modal'),r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1})()`));await click('取消');
       const unsafe=await js(`(async()=>{const target=await tugou.chooseExport('bad','psd');try{await tugou.writeExport(target.token,new Uint8Array(32));return false}catch{return true}finally{await tugou.cancelExport(target.token)}})()`);check('generic image writer cannot bypass PSD validation',unsafe);
       check('no renderer errors',report.errors.length===0);finish(0);
     }catch(error){report.failure=error.stack;console.error(error);try{await capture('failure')}catch{}finish(1);}

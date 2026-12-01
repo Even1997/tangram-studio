@@ -185,6 +185,12 @@ async function emptyTrash(root,ids,trashItem) {
   }
   return {moved,failed};
 }
+async function readText(file){
+  if(typeOf(file)!=='text')throw Error('请选择文本文件');
+  const before=stamp(await fs.stat(file,{bigint:true})),text=new TextDecoder('utf-8',{fatal:true}).decode(await readBounded(file,4*1024*1024));
+  if(stamp(await fs.stat(file,{bigint:true}))!==before)throw Error('读取时文件已变化');
+  return {text,stamp:before};
+}
 async function operate(root,action,payload) {
   if(action==='restore')return restore(root,payload.id);
   const parent=fromId(payload.parentId??'root'), dest=await resolveFile(root,parent);
@@ -231,4 +237,4 @@ async function operate(root,action,payload) {
   }else await fs.rename(file,target);
   return diskId(next);
 }
-module.exports={privateName,workExtensions,typeOf,safeLabel,validName,join,parentOf,leaf,within,diskId,fromId,resolveFile,privateFile,optional,identity,stamp,available,publish,readBounded,scan,trashEntries,recycle,emptyTrash,operate};
+module.exports={privateName,workExtensions,typeOf,safeLabel,validName,join,parentOf,leaf,within,diskId,fromId,resolveFile,privateFile,optional,identity,stamp,available,publish,readBounded,readText,scan,trashEntries,recycle,emptyTrash,operate};

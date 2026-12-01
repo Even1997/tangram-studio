@@ -36,7 +36,7 @@ app.on('browser-window-created',(_,w)=>{
       print(zoom.convert(zoom.bounds, to: nil).maxX - close.convert(close.bounds, to: nil).minX)
     `],{encoding:'utf8'}).trim());
     const buttonOrigin=w.getWindowButtonPosition();
-    const brandLeft=await js(`document.querySelector('.brand').getBoundingClientRect().left`);
+    const brandLeft=await js(`document.querySelector('.brand-logo').getBoundingClientRect().left`);
     report.windowControls={buttonOrigin,buttonSpan,brandLeft};
     check('brand clears Mac traffic lights',buttonOrigin&&buttonSpan>0&&brandLeft>=buttonOrigin.x+buttonSpan+4);
     const sharp=require(path.join(source,'node_modules/sharp'));
@@ -55,7 +55,7 @@ app.on('browser-window-created',(_,w)=>{
     report.fonts={system:fonts.system.length,builtin:fonts.builtin.length};
     check('Mac system and bundled fonts available',fonts.system.length>0&&fonts.builtin.length>0&&!fonts.warning);
     check('macOS credential encryption available',safeStorage.isEncryptionAvailable());
-    await js(`document.querySelector('.rail-bottom [aria-label="设置"]').click()`);
+    await require('./system-menu.cjs')(js,'设置');
     await wait(`document.querySelectorAll('[data-settings-tab]').length===10`);check('all ten settings sections open',await js(`JSON.stringify([...document.querySelectorAll('[data-settings-tab]')].map(e=>e.dataset.settingsTab).sort())===JSON.stringify(['general','appearance','canvas','notifications','storage','models','mcp','shortcuts','updates','about'].sort())`));
     for(const theme of ['light','dark']){
       await js(`window.tugou.settings('save',{theme:${JSON.stringify(theme)}})`);await delay(250);

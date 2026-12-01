@@ -21,7 +21,7 @@ app.on('browser-window-created',(_,w)=>{
  const click=async label=>{await js(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)});if(!b||b.disabled)throw Error('button unavailable '+${JSON.stringify(label)});b.scrollIntoView({block:'nearest'});b.click()})()`);await delay(150);};
  const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
  try{
-  await wait(`!!document.querySelector('.workspace-rail')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
+  await wait(`!!document.querySelector('.studio-header')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
   transport=new StdioClientTransport({command:process.execPath,args:[path.resolve('core/mcp.cjs'),'--session',path.join(profile,'mcp-session.json')],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
   const client=new Client({name:'download-qa',version:'1'});await client.connect(transport);
   const call=async(name,args={})=>{const r=await client.callTool({name,arguments:args});if(r.isError)throw Error(r.content[0].text);return r.structuredContent;};
@@ -96,7 +96,7 @@ app.on('browser-window-created',(_,w)=>{
   for(const mode of ['original','result','compare']){await select(mode);check(mode+' preserves viewed position',await sameCenter());check(mode+' preserves scale',await js(`document.querySelector('[aria-label="对比缩放比例"]').textContent===${JSON.stringify(percent)}`));}
   check('return to parallel keeps panes registered',await synced());await click('适应窗口');
   check('fit contains whole images',await js(`(()=>{const p=document.querySelector('.comparison-pane').getBoundingClientRect(),i=document.querySelector('.comparison-world img').getBoundingClientRect();return i.left>=p.left&&i.right<=p.right&&i.top>=p.top&&i.bottom<=p.bottom})()`));
-  w.setSize(960,720);await click('切换浅色主题');await delay(150);await click('适应窗口');await capture('narrow-parallel');
+  w.setSize(960,720);await require('./system-menu.cjs')(js,'切换浅色主题');await delay(150);await click('适应窗口');await capture('narrow-parallel');
   check('narrow layout and synchronized positioning',await synced()&&await js(`(()=>{const r=document.querySelector('.comparison-controls').getBoundingClientRect();return r.right<=innerWidth&&r.bottom<=innerHeight})()`));
   await select('swipe');await capture('narrow-swipe');
   check('no automatic download or renderer errors',starts===0&&report.errors.length===0);finish(0);

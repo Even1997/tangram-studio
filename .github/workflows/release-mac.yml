@@ -108,6 +108,8 @@ jobs:
           TUGOU_TEST_OUTPUT: test-results/mcp-regression
         run: |
           sudo purge
+          node_modules/.bin/electron test/workspace-mcp-desktop.cjs
+          sudo purge
           node_modules/.bin/electron test/automation-editing-desktop.cjs
           sudo purge
           node_modules/.bin/electron test/automation-desktop.cjs
@@ -246,6 +248,7 @@ jobs:
             app/test-results/materials-context/*.png
             app/test-results/mcp-full/*.json
             app/test-results/mcp-regression/*.json
+            app/test-results/mcp-parity/report.json
             app/test-results/gif/*.json
             app/test-results/gif/*.png
             app/test-results/canvas-pan/*.json

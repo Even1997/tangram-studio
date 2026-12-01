@@ -2,8 +2,9 @@
   "scope": "独立桌面 app 的业务 IPC 与主要编辑动作；不包含历史 web 项目、第三方模型内部功能和每个视觉控件",
   "ipc": [
     {"area":"工作室组件管理","status":"uiOnly","handlers":["listStudios","studioAction"],"commands":[],"note":"在工作室检查版本、安装、升级和卸载签名组件。PPT、Word 和 Excel 随主程序提供。"},
-    {"area":"工程目录导入","status":"uiOnly","handlers":["importDirectoryFiles","cancelDirectoryImport"],"commands":[],"note":"通过系统文件选择器导入，多文件任务可取消。"},
-    {"area":"Word 与 Excel 文件交换","status":"partial","handlers":["importOffice","exportOffice"],"commands":["word.export","excel.export"],"note":"在编辑器中使用系统文件对话框，导入为工程副本。MCP 使用 filesRoot 导出 .docx、.xlsx，word 和 excel 命令可读写工程内容。"},
+    {"area":"工程目录导入","status":"partial","handlers":["importDirectoryFiles","cancelDirectoryImport"],"commands":["directory.importFile","directory.exportFile"],"note":"MCP 通过受控相对路径逐文件流式复制。系统选择框与界面的批量导入取消仍属桌面操作。"},
+    {"area":"真实项目目录","status":"partial","handlers":["projectFolder"],"commands":["directory.list","directory.readText","directory.createFolder","directory.createFile","directory.writeText","directory.rename","directory.copy","directory.move","directory.trash","directory.restore","directory.emptyTrash","asset.addFromDirectory"],"note":"真实工程目录和回收站可读写。绑定外部目录和 Finder 或资源管理器定位由桌面界面操作。"},
+    {"area":"Word 与 Excel 文件交换","status":"covered","handlers":["importOffice","exportOffice"],"commands":["word.import","word.export","excel.import","excel.export"],"note":"从 filesRoot 导入为工程副本或导出独立 .docx、.xlsx。"},
     {"area":"PPT 文件导出","status":"covered","handlers":["presentationExport"],"commands":["ppt.export"],"note":"界面使用一次性保存令牌；MCP 使用受限 filesRoot 相对路径，拒绝覆盖与越界，导出前后校验实时 revision；均使用相同原生 PPTX 导出器"},
     {"area":"矢量路径 SVG 导出","status":"covered","handlers":["exportPathSvg"],"commands":["layer.exportSvg"],"note":"可导出单个路径或纯路径分组"},
     {"area":"PSD 文件互通","status":"uiOnly","handlers":["psdRead","psdWrite","psdCancel"],"commands":[],"note":"当前经图层界面选择本机文件，导入前审阅转换报告；PSD 文件读写尚未新增 MCP 命令，导入后的像素图层可沿用 layer/paint/mask 命令编辑"},
@@ -32,6 +33,8 @@
     {"area":"宿主窗口、剪贴板和脏状态","status":"uiOnly","handlers":["copyText","copyImage","dirty","closeReady","window"],"commands":[],"note":"编辑自动更新脏状态，关闭窗口时由渲染进程回报保存结果"}
   ],
   "editor": [
+    {"area":"Office 编辑器","status":"partial","commands":["word.open","word.setContent","excel.open","excel.addSheet","excel.renameSheet","excel.removeSheet","excel.formatRange","excel.mergeRange","excel.editRowsColumns"],"note":"支持指定文稿、富文本及工作表编排。界面内的选区和鼠标操作由用户控制。"},
+    {"area":"视频生成台和素材","status":"covered","commands":["canvas.create","canvas.connect","canvas.setVideoAsset","canvas.compile","models.videoCapabilities","models.key.update","generation.start","task.result","asset.favorite","asset.search"],"note":"按连线数量编译输入，首尾帧可指定角色，视频协议和结果素材可查询。"},
     {"area":"PPT 文稿、页面、元素与演示","source":"app/renderer/presentations.jsx","status":"covered","commands":["ppt.list","ppt.get","ppt.create","ppt.rename","ppt.duplicate","ppt.delete","ppt.slide.create","ppt.slide.update","ppt.slide.duplicate","ppt.slide.delete","ppt.slide.move","ppt.element.create","ppt.element.update","ppt.element.duplicate","ppt.element.delete","ppt.element.move","ppt.element.effects","ppt.open","ppt.close","ppt.preview","ppt.present","ppt.export"],"note":"共用字体和素材库；元素图层排序、隐藏、锁定及内外阴影和边框；可批次撤销、PNG 预览和全屏翻页。PPTX 导入按原定范围后续提供"},
     {"area":"项目内多画布与多合成","source":"app/renderer/page-tabs.jsx","status":"covered","commands":["page.list","page.activate","page.create","page.rename","page.duplicate","page.delete"],"note":"素材与提示词共享；对象编辑针对各自当前页；生成回原画布，统一工程历史"},
     {"area":"界面检查、截图与可恢复导航","source":"app/renderer/ui-automation.js","status":"covered","commands":["ui.inspect","ui.capture","ui.navigate","ui.restore"],"note":"只读可见界面与覆盖信息；长列表分段滚动，画布定位/概览，支持视图恢复与全部十个设置分类导航；不含原生系统窗口与任意控件点击"},

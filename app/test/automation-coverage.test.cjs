@@ -77,7 +77,7 @@ test('MCP unused asset deletion is undoable document data; referenced assets rej
   const result=batch(d,[{name:'remove',command:'asset.delete',args:{ids:['b']}}]);assert.deepEqual(result.document.assets,[{id:'a'}]);assert.equal(d.assets.length,2);
 });
 test('new commands have strict schemas and shared workflow fields are writable',()=>{
-  assert.equal(listCommands().length,227);
+  assert.equal(listCommands().length,255);
   validate('image.processNode',{nodeId:'tool',requestId:'once'});
   validate('canvas.update',{id:'tool',properties:{parameters:{model:'anime',scale:2}}});
   assert.ok(!listCommands().some(c=>c.name==='models.cli.save'));
@@ -87,7 +87,7 @@ test('new commands have strict schemas and shared workflow fields are writable',
   for(const [key,value] of Object.entries({instructions:'温柔',firstFrameId:'start',lastFrameId:'end',generateAudio:true,watermark:false,videoOptions:'{}'}))assert.throws(()=>validate('canvas.update',{id:'n',properties:{[key]:value}}));
 });
 test('coverage inventory accounts for every desktop business handler and names real commands',async()=>{
-  const inventory=require('../../docs/engineering/mcp-coverage.json'),source=(await Promise.all(['desktop-main.cjs','core/font-desktop.cjs','core/settings-desktop.cjs'].map(file=>fs.readFile(path.join(__dirname,'..',file),'utf8')))).join('\n');
+  const inventory=require('../../docs/engineering/mcp-coverage.json'),source=(await Promise.all(['desktop-main.cjs','core/font-desktop.cjs','core/settings-desktop.cjs','core/disk-directory-desktop.cjs'].map(file=>fs.readFile(path.join(__dirname,'..',file),'utf8')))).join('\n');
   const handlers=[...source.matchAll(/^\s*handle\('([^']+)'/gm)].map(m=>m[1]),mapped=inventory.ipc.flatMap(row=>row.handlers);
   assert.equal(new Set(mapped).size,mapped.length);assert.deepEqual(mapped.sort(),handlers.sort());
   const names=new Set(listCommands().map(c=>c.name));

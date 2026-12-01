@@ -58,6 +58,7 @@ test('design reads bypass the bridge while existing resources, command discovery
 });
 test('bundled core serves the full standard without a repository docs directory',async t=>{
   const root=await fixture(t),core=path.join(root,'core');await fs.cp(path.join(appRoot,'core'),core,{recursive:true});
+  await fs.copyFile(path.join(appRoot,'package.json'),path.join(root,'package.json'));
   assert.ok(require('../electron-builder.cjs').files.includes('core/**/*'));await assert.rejects(fs.access(path.join(root,'docs')));
   const client=await connect(t,path.join(root,'missing-session.json'),path.join(core,'mcp.cjs'));
   assert.equal((await client.readResource({uri})).contents[0].text,await fs.readFile(path.join(appRoot,'core/ppt-design-standard.md'),'utf8'));

@@ -29,7 +29,7 @@ app.on('browser-window-created',(_,w)=>{
   const click=async(label,scope='document')=>{w.showInactive();const p=await js(`(()=>{const e=[...${scope}.querySelectorAll('button')].find(e=>e.textContent.trim()===${JSON.stringify(label)}||e.getAttribute('aria-label')===${JSON.stringify(label)});if(!e||e.disabled)throw Error('Missing enabled '+${JSON.stringify(label)});const r=e.getBoundingClientRect();return{x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,button:'left',clickCount:1,...p});await sleep(120);};
   const capture=async name=>{w.showInactive();await sleep(180);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
   try{
-   w.setSize(1440,960);await wait(()=>js('!!document.querySelector(".workspace-rail")'),'app ready');await new Promise(r=>server.listen(0,'127.0.0.1',r));
+   w.setSize(1440,960);await wait(()=>js('!!document.querySelector(".studio-header")'),'app ready');await new Promise(r=>server.listen(0,'127.0.0.1',r));
    const fetch=global.fetch;let wire=0;global.fetch=(url,options)=>fetch(url,String(url).startsWith(`http://127.0.0.1:${server.address().port}/v1/images/`)?{...options,headers:{...options.headers,'x-fixture-call':String(wire++)}}:options);
    pngs=await Promise.all(Array.from({length:24},(_,i)=>require('sharp')({create:{width:160+16*i,height:128,channels:4,background:['#8aade6','#dcb47b','#99bda3','#bba8db'][i%4]}}).png().toBuffer()));
    await js(`tugou.saveConnection({baseUrl:'http://127.0.0.1:${server.address().port}/v1',apiKey:'local-fixture-only',model:'custom-image'})`);await js('window.dispatchEvent(new Event("tugou-connection-changed"))');
@@ -93,7 +93,7 @@ app.on('browser-window-created',(_,w)=>{
    await concurrency(1);for(let i=9;i<17;i++)release(i);await wait(async()=>(await run('task.get',{id:liveJob.taskId})).status==='completed','eight requests finish after lowering');
    check('lowering to one does not cancel the eight already-issued requests',(await run('task.get',{id:liveJob.taskId})).status==='completed'&&requests.length===17);
    await concurrency(32);await run('project.save');await js(`sessionStorage.setItem('tugou-reload-view',JSON.stringify({id:${JSON.stringify(project)},workspace:'settings'}))`);
-   const reopened=new Promise(r=>w.webContents.once('did-finish-load',r));w.webContents.reload();await reopened;await wait(()=>js('!!document.querySelector(".workspace-rail")'),'reopen');await run('ui.navigate',{settingsTab:'models'});
+   const reopened=new Promise(r=>w.webContents.once('did-finish-load',r));w.webContents.reload();await reopened;await wait(()=>js('!!document.querySelector(".studio-header")'),'reopen');await run('ui.navigate',{settingsTab:'models'});
    check('concurrency survives reopening with all generated assets retained',await js(`document.querySelector('[aria-label="图片生成并发数"]').closest('.studio-select').dataset.value==='32'`)&&(await call('query_objects',{kind:'asset'})).total===15);
    check('settings and live concurrency complete without renderer errors',report.errors.length===0&&!report.fixtureError);finish(0);
   }catch(e){report.failure=e.stack;console.error(e);try{await capture('desktop-failure');}catch{}finish(1);}

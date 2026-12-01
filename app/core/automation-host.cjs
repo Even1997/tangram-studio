@@ -57,11 +57,7 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     if(added.length)await projects.verifyResources(added.map(resource=>({resource})));
     return compact(await ui('commit',{document},state.revision));
   };
-  const filePath=async filename=>{
-    if(path.isAbsolute(filename))fail('PATH_DENIED','请使用相对于会话文件根目录的路径');
-    if(!filename||filename.split(/[\\/]/).some(v=>v==='..'||v.includes(':')))fail('PATH_DENIED','路径不允许越界或包含备用数据流');
-    return safePath(filesRoot,filename);
-  };
+  const filePath=name=>require('./automation-files.cjs').filePath(filesRoot,name);
   const editBatch=async(state,steps,registry)=>{
     const pages=require('./pages.cjs'),doc=project(state),targets={};
     for(const kind of pages.kinds){
@@ -105,7 +101,7 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
       if (method === 'get_state') {
         const catalog = registry.listCommands(undefined, false);
         const state = await snapshot();
-        return {...compact(state),filesRoot,limits:{batchSteps:100,queryPage:100,previewEdge:2048,rasterPixels:16000000,sceneRenderObjects:200,sceneModelVertices:1000000,modelFileBytes:67108864},
+        return {...compact(state),appVersion:require('../package.json').version,filesRoot,limits:{batchSteps:100,queryPage:100,previewEdge:2048,rasterPixels:16000000,sceneRenderObjects:200,sceneModelVertices:1000000,modelFileBytes:67108864},
           capabilities:{commands:catalog.length,domains:[...new Set(catalog.map(c => c.name.split('.')[0]))],studios:components}};
       }
       const schemas=args.schemas??!!args.domain,terms=(args.search||'').toLowerCase().split(/\s+/).filter(Boolean);
@@ -130,8 +126,9 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     if(!['read','task'].includes(command.effect))guard(state,args.expectedRevision);
     if(name==='ui.capture'){if(!capture)fail('UNAVAILABLE','当前会话不支持界面截图');return capture(input);}
     if(name.startsWith('ui.'))return ui(name,input,state.revision);
+    if(name.startsWith('directory.')||name==='asset.addFromDirectory')return require('./automation-directory.cjs').execute(name,input,{projects,state,ui});
     if ((['ppt','word','excel'].includes(name.split('.')[0]) || snapshots.some(s=>name.startsWith(s.id+'.'))) && command.effect !== 'document') {
-      return command.apply({state,project,ui,capture,compact,filePath,writeNew,exportPresentation:(deck,assets)=>require('./presentation-export.cjs').exportPresentation(deck,assets,root),
+      return command.apply({state,project,ui,capture,compact,filePath,writeNew,commit,exportPresentation:(deck,assets)=>require('./presentation-export.cjs').exportPresentation(deck,assets,root),
         checkRevision:async()=>{signal?.throwIfAborted();guard(await snapshot(),state.revision);}},input);
     }
     if(name==='page.list')return {pages:require('./pages.cjs').list(project(state),input.kind),revision:state.revision};
@@ -148,6 +145,10 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     }
     if(name==='project.list')return projects.list();
     if(name==='models.status')return connections.listSuppliers();
+    if(name==='models.videoCapabilities'){
+      const settings=await connections.publicSettings(),model=input.model||settings.videoModel||'',protocol=input.protocol||settings.videoProtocol||'json';
+      return {model,protocol,...require('./video-settings.cjs').videoChoices(model,protocol),modes:protocol==='sora'?['text','first']:['text','first','references','frames']};
+    }
     if(name==='models.imageCapabilities')return require('./image-settings.cjs').imageCapabilities(input.model||(await connections.publicSettings()).model||'');
     if(name.startsWith('models.')){
       const result=await require('./automation-models.cjs').execute(connections,name,input,commands);
@@ -192,8 +193,13 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
       return {projects:records.map(r=>r.document?{id:r.id,name:r.document.name,revision:r.revision}:r)};
     }
     if(name==='task.result'){
-      const task=find(tasks.list(),input.id);if(task.context?.projectId!==state.projectId||task.context?.engine!=='mcp-renderer')fail('INVALID_TARGET','任务不属于当前工程的 MCP 本地处理');
+      const task=find(tasks.list(),input.id),workflow=task.context?.kind==='workflow';
+      if(task.context?.projectId!==state.projectId||!workflow&&task.context?.engine!=='mcp-renderer')fail('INVALID_TARGET','任务不属于当前工程或不支持读取结果');
       if(task.status!=='completed')return {status:task.status,message:task.message};
+      if(workflow){
+        const result=JSON.parse(await fs.readFile(await safePath(root,'results',task.id+'.json'),'utf8'));
+        return {status:task.status,result:{nodeId:result.nodeId,mode:result.mode,assets:result.assets.map(({id,kind,name})=>({id,kind,name}))}};
+      }
       return {status:task.status,result:JSON.parse(await fs.readFile(await safePath(root,'mcp-results',task.id+'.json'),'utf8'))};
     }
     if(command.effect==='rendererTask'){
@@ -313,13 +319,20 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
       });
     }
     if(name==='asset.import'){
-      const file=await filePath(input.path);if((await fs.stat(file)).size>256*1024*1024)fail('RESOURCE_LIMIT','文件超过 256 MiB');
+      const file=await filePath(input.path);
       const inspect=bytes=>require('electron').nativeImage.createFromBuffer(bytes).getSize();
       const assets=await (/\.(png|jpe?g|webp|gif)$/i.test(file)?require('./import-images.cjs').importImages(root,[file],inspect):require('./media.cjs').importMedia(root,[file]));
       return {...await commit(state,{...doc,assets:[...doc.assets,...assets]}),ids:assets.map(a=>a.id)};
     }
     if(name==='asset.export'){
-      const asset=find(doc.assets,input.id),bytes=asset.kind==='text'?Buffer.from(asset.text||''):await require('./generation.cjs').referenceBytes(root,asset);
+      const asset=find(doc.assets,input.id);
+      if(['video','audio'].includes(asset.kind)){
+        const file=await filePath(input.path),source=await safePath(root,'resources',asset.resource);
+        await fs.mkdir(path.dirname(file),{recursive:true});
+        const stat=await require('./disk-directory.cjs').publish(file,temp=>require('./stream-file.cjs').copyVerifiedFile(source,path.dirname(temp),()=>temp,{expectedHash:asset.resource.split('.')[0],signal}));
+        return {path:file,bytes:Number(stat.size)};
+      }
+      const bytes=asset.kind==='text'?Buffer.from(asset.text||''):await require('./generation.cjs').referenceBytes(root,asset);
       return writeNew(input.path,bytes);
     }
     if(name==='layer.exportSvg'){
@@ -357,11 +370,13 @@ async function startAutomationHost({window,ipcMain,app,entryUrl,...services}){
     if(active)window.webContents.setBackgroundThrottling(false);
     return new Promise((resolve,reject)=>{
     if(disposed||window.isDestroyed()){reject(Error('会话已关闭'));return;}
-    const id=randomUUID(),timer=setTimeout(()=>{pending.delete(id);const e=Error('界面响应超时，请读取状态确认结果后再决定是否重试');e.code='UI_TIMEOUT';reject(e);},action==='job.run'?300000:45000);
+    const transfer=action==='directory.operation'&&['importFile','exportFile'].includes(args.action);
+    const timeout=transfer?require('./automation-files.cjs').transferTimeout:action==='job.run'?300000:45000;
+    const id=randomUUID(),timer=setTimeout(()=>{pending.delete(id);const e=Error('界面响应超时，请读取状态确认结果后再决定是否重试');e.code='UI_TIMEOUT';reject(e);},timeout);
     pending.set(id,{resolve,reject,timer});window.webContents.send('tugou:automation',{id,action,args,expectedRevision});
     }).finally(()=>{if(active&&!window.isDestroyed())window.webContents.setBackgroundThrottling(throttled);});
   };
-  const profile=app.getPath('userData'),filesRoot=path.resolve(process.env.TUGOU_MCP_FILES||path.join(profile,'automation'));
+  const profile=app.getPath('userData'),filesRoot=require('./automation-files.cjs').filesDirectory(profile);
   await fs.mkdir(filesRoot,{recursive:true});await safePath(filesRoot,'.');
   const dispatch=await createDispatcher({...services,ui,filesRoot,capture:args=>require('./ui-capture.cjs').captureUi(window,ui,args)});
   const token=randomBytes(32).toString('hex'),sockets=new Set();
@@ -376,6 +391,8 @@ async function startAutomationHost({window,ipcMain,app,entryUrl,...services}){
           const request=JSON.parse(buffer.slice(0,end)),provided=Buffer.from(String(request.token||''));
           if(provided.length!==64||!timingSafeEqual(provided,Buffer.from(token)))fail('UNAUTHORIZED','会话凭证无效');
           if(queued>=32)fail('BUSY','请求队列已满');
+          const files=require('./automation-files.cjs');
+          if(files.isTransfer(request.method,request.args?.command))socket.setTimeout(files.transferTimeout);
           const operation=()=>{
             cancelled.signal.throwIfAborted();
             return dispatch(request.method,request.args||{},{signal:cancelled.signal,onProgress:request.progress===true?progress=>{if(!socket.destroyed)socket.write(JSON.stringify({progress})+'\n');}:undefined});

@@ -24,7 +24,7 @@ app.on('browser-window-created',(_,w)=>{
   const capture=async name=>{if(process.platform!=='darwin')w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());if(process.platform!=='darwin')w.hide();};
   const remembered=()=>JSON.parse(fs.readFileSync(path.join(profile,'image-export.json'))).directory;
   try{
-   w.setSize(1380,900);await wait(`!!document.querySelector('.workspace-rail')`);
+   w.setSize(1380,900);await wait(`!!document.querySelector('.studio-header')`);
    if(reopen){
     cancel=true;await js(`tugou.chooseExport('重启后')`);check('new process restores last successful directory',path.dirname(options.defaultPath)===dest);
     await js(`tugou.chooseExport(['批量'])`);check('batch picker restores same directory after restart',options.defaultPath===dest);

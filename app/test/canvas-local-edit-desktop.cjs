@@ -64,7 +64,7 @@ app.on('browser-window-created',(_,w)=>{
    check(label,differences[0]>20&&differences[1]<=3&&differences[2]<=3);
   };
   try{
-   await wait(`!!document.querySelector('.workspace-rail')`);w.showInactive();if(process.platform==='darwin')focus();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});await rendered();if(process.env.TUGOU_TEST_APP)check('renderer loaded from packaged ASAR',w.webContents.getURL().includes('app.asar'));for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
+   await wait(`!!document.querySelector('.studio-header')`);w.showInactive();if(process.platform==='darwin')focus();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});await rendered();if(process.env.TUGOU_TEST_APP)check('renderer loaded from packaged ASAR',w.webContents.getURL().includes('app.asar'));for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
    transport=new StdioClientTransport({command:process.env.TUGOU_MCP_BINARY||process.execPath,args:[path.join(appRoot,'core/mcp.cjs'),'--session',path.join(profile,'mcp-session.json')],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
    const client=new Client({name:'canvas-local-edit-qa',version:'1'});await client.connect(transport);
    const call=async(name,args={})=>{const r=await client.callTool({name,arguments:args});if(r.isError)throw Error(r.content[0].text);return r.structuredContent;};
@@ -126,7 +126,7 @@ app.on('browser-window-created',(_,w)=>{
    check('source remains unchanged and mask is not a result node',saved.document.assets.find(a=>a.id===asset.id).resource===asset.resource&&nodes.find(n=>n.id===target).data.assetId===asset.id&&!nodes.some(n=>n.data.assetId===savedMask.id));
    const request=JSON.parse(fs.readFileSync(path.join(profile,'workspace','requests',results[0].generation.taskId+'.json'),'utf8'));
    check('retry snapshot retains mask asset and source binding',request.compiled.references[0].maskId===savedMask.id&&request.assets.some(a=>a.id===savedMask.id));await run('ui.navigate',{workspace:'canvas',nodeId:desk});await capture('generation-results');
-   await run('ui.navigate',{workspace:'canvas',nodeId:target});w.setSize(960,720);await click('切换浅色主题');await wait(`document.documentElement.dataset.theme==='light'`);
+   await run('ui.navigate',{workspace:'canvas',nodeId:target});w.setSize(960,720);await require('./system-menu.cjs')(js,'切换浅色主题');await wait(`document.documentElement.dataset.theme==='light'`);
    await openPaint();await hoverBrush();check('cursor size remains correct in compact window',await cursorMatches(4,64));await capture('paint-light-compact');
    check('paint apply controls fit compact window',await js(`(()=>{const e=document.querySelector('.cloud-mask-editor'),c=e.querySelector('canvas').getBoundingClientRect(),b=[...e.querySelectorAll('button')].find(b=>b.textContent==='应用修改区域').getBoundingClientRect();return c.width>0&&c.left>=0&&c.right<=innerWidth&&b.bottom<=innerHeight&&b.right<=innerWidth})()`));
    await click('取消');check('cancel does not create a task',report.requests.length===2);

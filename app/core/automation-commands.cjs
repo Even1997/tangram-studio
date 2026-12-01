@@ -70,9 +70,19 @@ define('prompt.sync','同步全局模块和配方引用',{},[],'document',d=>({d
 define('recipe.create','创建配方',{name:string,moduleIds:{type:'array',items:string,maxItems:500},output:text,size:string,quality:string},['name'],'document',(d,a)=>{for(const id of a.moduleIds||[])find(d.modules,id);const r=prompts.pinRecipe(d,{...prompts.newRecipe(),...a});d.recipes.push(r);return {id:r.id};});
 define('recipe.update','修改配方及模块绑定',{id:string,patch:object({name:string,moduleIds:{type:'array',items:string,maxItems:500},output:text,size:string,quality:string})},['id','patch'],'document',(d,a)=>{const r=find(d.recipes,a.id);for(const id of a.patch.moduleIds||[])find(d.modules,id);Object.assign(r,prompts.pinRecipe(d,{...r,...a.patch}));});
 define('recipe.delete','删除配方，已有节点保留快照',{id:string},['id'],'document',(d,a)=>{find(d.recipes,a.id);d.recipes=d.recipes.filter(r=>r.id!==a.id);});
-define('canvas.create','创建节点；坐标相对于无限画布。imageTool 的 sourceId 支持当前图像工具及 gif；inputOrder 指定双图角色或 GIF 帧顺序',{type:enumeration('text','asset','module','recipe','config','textgen','image','video','emptyVideo','director','imageTool'),sourceId:string,position:point,properties:object(nodeProps)},['type','position'],'document',(d,a)=>{d.tugouCanvas||=prompts.emptyCanvas();const n=prompts.createNode(d,a.type,a.sourceId,a.position);Object.assign(n.data,a.properties);d.tugouCanvas.nodes.push(n);return {id:n.id};});
-define('canvas.update','修改节点位置或生成参数',{id:string,position:point,properties:object(nodeProps)},['id'],'document',(d,a)=>{const n=find(d.tugouCanvas?.nodes||[],a.id);if(a.position)n.position=a.position;Object.assign(n.data,a.properties);if(a.properties?.videoMode==='frames')d.tugouCanvas.nodes=pinnedFrameNodes(d.tugouCanvas,d.assets);});
-define('canvas.connect','连接两个节点，拒绝环和重复连线',{source:string,target:string},['source','target'],'document',(d,a)=>{if(!prompts.canConnect(d.tugouCanvas,a.source,a.target))fail('INVALID_LINK','不可连接这些节点');const edge={id:randomUUID(),...a};d.tugouCanvas.edges.push(edge);d.tugouCanvas.nodes=pinnedFrameNodes(d.tugouCanvas,d.assets);return {id:edge.id};});
+define('canvas.create','创建画布节点：视频生成台用 video，视频素材节点用 emptyVideo，图片生成台用 config。视频默认按图片数量自动选择文生视频、首帧或多图参考；指定首尾帧用 videoMode=frames。seconds 为秒，size 为宽x高。imageTool 的 sourceId 支持当前图像工具及 gif；inputOrder 指定双图角色或 GIF 帧顺序',{type:enumeration('text','asset','module','recipe','config','textgen','image','video','emptyVideo','director','imageTool'),sourceId:string,position:point,properties:object(nodeProps)},['type','position'],'document',(d,a)=>{d.tugouCanvas||=prompts.emptyCanvas();const n=prompts.createNode(d,a.type,a.sourceId,a.position);Object.assign(n.data,a.properties);d.tugouCanvas.nodes.push(n);return {id:n.id};});
+define('canvas.update','修改画布节点位置或生成参数；视频时长 seconds、尺寸 size、参考顺序 inputOrder 和首尾帧开关 videoMode',{id:string,position:point,properties:object(nodeProps)},['id'],'document',(d,a)=>{const n=find(d.tugouCanvas?.nodes||[],a.id);if(a.position)n.position=a.position;Object.assign(n.data,a.properties);if(a.properties?.videoMode==='frames')d.tugouCanvas.nodes=pinnedFrameNodes(d.tugouCanvas,d.assets);});
+define('canvas.connect','连接两个节点。视频生成台首尾帧模式可用 frame 指定或替换首帧 first、尾帧 last',{source:string,target:string,frame:enumeration('first','last')},['source','target'],'document',(d,{source,target,frame})=>{
+  const graph=d.tugouCanvas;
+  if(frame){
+    const next=require('./workflow-nodes.cjs').connectFrame(graph,d.assets,source,target,frame);
+    if(!next)fail('INVALID_LINK','请选择独立图片节点和首尾帧视频生成台');
+    Object.assign(graph,next);
+  }else if(!prompts.canConnect(graph,source,target))fail('INVALID_LINK','不可连接这些节点');
+  const edge={id:randomUUID(),source,target};
+  graph.edges.push(edge);graph.nodes=pinnedFrameNodes(graph,d.assets);
+  return {id:edge.id};
+});
 define('canvas.disconnect','删除指定连线',{id:string},['id'],'document',(d,a)=>{find(d.tugouCanvas?.edges||[],a.id);d.tugouCanvas.nodes=pinnedFrameNodes(d.tugouCanvas,d.assets);d.tugouCanvas.edges=d.tugouCanvas.edges.filter(e=>e.id!==a.id);});
 define('canvas.delete','删除节点及相连连线；删除组同时删除其子节点',layerArgs,['ids'],'document',(d,a)=>{const g=d.tugouCanvas;for(const id of a.ids)find(g?.nodes||[],id);const removed=new Set(a.ids);let changed=true;while(changed){changed=false;for(const n of g.nodes)if(removed.has(n.parentId)&&!removed.has(n.id)){removed.add(n.id);changed=true;}}g.nodes=g.nodes.filter(n=>!removed.has(n.id));g.edges=g.edges.filter(e=>!removed.has(e.source)&&!removed.has(e.target));});
 define('canvas.group','组合至少两个根节点',layerArgs,['ids'],'document',(d,a)=>{for(const id of a.ids)find(d.tugouCanvas?.nodes||[],id);const old=new Set(d.tugouCanvas.nodes.map(n=>n.id));d.tugouCanvas.nodes=require('./canvas-groups.cjs').groupNodes(d.tugouCanvas.nodes,a.ids);const added=d.tugouCanvas.nodes.find(n=>!old.has(n.id));if(!added)fail('INVALID_TARGET','请选择至少两个未分组节点');return {id:added.id};});
@@ -235,12 +245,21 @@ define('project.open','打开已保存工程；有未保存修改时拒绝',{id:
 define('project.save','保存当前实时文档，使用磁盘版本检查',{},[],'session');
 define('history.undo','撤销一次编辑或整个批次',{},[],'session');
 define('history.redo','重做一次编辑或整个批次',{},[],'session');
-define('workspace.show','切换工作区',{workspace:enumeration('home','canvas','layers','prompts','assets','tools','fonts','ppt','word','excel'),layerIds:ids},['workspace'],'session');
+define('workspace.show','切换工作区',{workspace:enumeration('home','directory','canvas','layers','prompts','assets','tools','fonts','ppt','word','excel'),layerIds:ids},['workspace'],'session');
 define('models.status','读取供应商及模型可用状态；不返回 Key',{},[],'read');
+define('canvas.setVideoAsset','将已导入的视频素材绑定到空白视频节点，或替换该节点的视频',{id:string,assetId:string},['id','assetId'],'document',(doc,{id,assetId})=>{
+  const node=find(doc.tugouCanvas.nodes,id),asset=find(doc.assets,assetId);
+  if(node.type!=='asset'||node.data.mediaKind!=='video'||asset.kind!=='video')fail('INVALID_TARGET','请选择视频节点和视频素材');
+  node.data.assetId=assetId;return {id,assetId};
+});
+define('asset.favorite','设置或取消素材收藏，可用 asset.search 的 favoritesOnly 筛选',{id:string,favorite:{type:'boolean'}},['id','favorite'],'document',(doc,{id,favorite})=>{
+  find(doc.assets,id).favorite=favorite;return {id,favorite};
+});
 define('models.imageCapabilities','读取生图模型的合法比例、分辨率、尺寸与质量；省略 model 时使用共享生图模型。规则不代表供应商已验证',{model:string},[],'read');
+define('models.videoCapabilities','查询视频生成台的时长、尺寸和输入模式；通用模型返回界面建议值',{model:string,protocol:enumeration('json','multipart','sora')},[],'read');
 define('tools.status','读取本地图像工具与主体识别组件状态',{},[],'read');
 define('canvas.compile','预览生成节点提示词，或工具台实际参数与有序图片输入',{id:string},['id'],'read');
-define('generation.start','提交生成任务；同 requestId 不会重复提交。可能产生费用',{nodeId:string,requestId:string},['nodeId','requestId'],'network');
+define('generation.start','提交图片或视频生成台任务；同 requestId 不会重复提交。可能产生费用',{nodeId:string,requestId:string},['nodeId','requestId'],'network');
 define('analysis.start','对素材执行视觉分析。可能产生费用',{assetId:string,instruction:text,requestId:string},['assetId','instruction','requestId'],'network');
 define('analysis.results','读取当前工程的视觉分析草稿、模块及不确定项',{},[],'read');
 define('analysis.apply','把分析草稿加入提示词模块，可选创建配方；一次撤销。useReview 显式应用已保存的审阅内容',{id:string,useReview:bool,moduleIndices:{type:'array',minItems:1,maxItems:40,uniqueItems:true,items:{type:'integer',minimum:0,maximum:39}},createRecipe:bool,recipeName:string,reference:bool},['id'],'resourceEdit');
@@ -336,6 +355,7 @@ require('./automation-editing.cjs').register(define,{string,object,enumeration,i
 require('./automation-ui.cjs').register({define,object,string,enumeration});
 require('./automation-pages.cjs').register({define,string,enumeration});
 require('./automation-office.cjs').register({define,string,object,find,fail});
+require('./automation-directory.cjs').register({define,string,ids,enumeration});
 // Each installed version has its own immutable command set. Core definitions are never mutated.
 function studioCommands(id, register) {
   const entries = new Map(catalog);

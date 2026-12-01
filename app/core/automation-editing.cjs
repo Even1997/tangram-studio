@@ -79,8 +79,8 @@ function register(define,{string,object,enumeration,ids,find,fail,editable,adjus
   task('scene.captureAngles','围绕当前机位目标拍摄 4 或 12 个方位，生成独立素材和连线结果节点',{nodeId:string,count:enumeration(4,12),maxSize:integer(64,2048)},['nodeId','count']);
   task('scene.record','录制导演台关键帧动画为视频素材，时长 1–60 秒；支持取消',{nodeId:string,duration:num(1,60),maxSize:integer(64,2048)},['nodeId','duration']);
   define('artboard.timeline','读取画板 GIF 合成时间轴，返回从 1 起的帧号和毫秒时间',{artboardId:string},['artboardId'],'read');
-  define('task.result','读取当前工程 MCP 本地处理任务的结果',{id:string},['id'],'read');
-  define('asset.search','按素材工作区归属、来源、形状、星级和名称筛选，可按时间/名称/像素/评分排序',{query:{type:'string',maxLength:256},workspace:enumeration('all','canvas','layers','ppt','unused'),source:enumeration('all','processed','generated','imported'),shape:enumeration('all','portrait','landscape','square'),minRating:integer(0,5),rating:integer(0,5),sort:enumeration('newest','oldest','name','pixels','rating'),offset:integer(0,1000000),limit:integer(1,100)},[],'read');
+  define('task.result','读取当前工程视频生成台等工作流的结果素材 ID，或 MCP 本地处理任务的结果',{id:string},['id'],'read');
+  define('asset.search','搜索素材库、收藏和生成结果，按工作区、来源、形状、星级和名称筛选，可按时间/名称/像素/评分排序',{favoritesOnly:{type:'boolean'},query:{type:'string',maxLength:256},workspace:enumeration('all','canvas','layers','ppt','unused'),source:enumeration('all','processed','generated','imported'),shape:enumeration('all','portrait','landscape','square'),minRating:integer(0,5),rating:integer(0,5),sort:enumeration('newest','oldest','name','pixels','rating'),offset:integer(0,1000000),limit:integer(1,100)},[],'read');
   define('project.importLegacy','从会话文件目录导入旧版工程及相邻 resources 目录，不切换当前工程',{path:string},['path'],'file');
   define('project.migrateCanvas','导入历史画布快照 JSON 文件（state 和 images），保留原始归档；不切换工程',{path:string},['path'],'file');
 }

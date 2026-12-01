@@ -33,6 +33,24 @@ function registerDiskDirectory({projects,window,handle,dialog,imports,shell,plat
     if(action==='refresh')return folders.refresh(id);
     if(action==='open')return folders.refresh(id,disk.fromId(input.id));
     if(action==='manage')return folders.manage(id,input.action,input.payload,file=>shell.trashItem(file));
+    if(action==='importFile'||action==='exportFile'){
+      const scoped=require('./automation-files.cjs');
+      const external=await scoped.filePath(scoped.filesDirectory(require('electron').app.getPath('userData')),input.path);
+      return projects.serialize(async()=>{
+        const state=await folders.state(id),root=await folders.writableRoot(state,id);
+        const importing=action==='importFile',parent=disk.fromId(input.parentId??'root');
+        if(importing&&!(await fs.stat(await disk.resolveFile(root,parent))).isDirectory())throw Error('请选择目标文件夹');
+        const relative=importing?await disk.available(root,parent,path.basename(external),{exact:true}):disk.fromId(input.id);
+        const internal=await disk.resolveFile(root,relative),source=importing?external:internal,target=importing?internal:external;
+        if(!importing){
+          if(await disk.optional(target))throw Error('目标位置已有同名文件');
+          await fs.mkdir(path.dirname(target),{recursive:true});
+        }
+        let receipt;
+        await disk.publish(target,async temp=>{receipt=await copyVerifiedFile(source,path.dirname(temp),()=>temp);});
+        return {id:disk.diskId(relative),bytes:receipt.bytes,digest:receipt.digest,...(importing?await folders.pullLocked(id,state):{})};
+      });
+    }
     const state=await folders.state(id),root=await folders.root(state,id);
     if(action==='watch'){
       if(watchKey?.id===id&&watchKey.root===root)return;
@@ -73,12 +91,7 @@ function registerDiskDirectory({projects,window,handle,dialog,imports,shell,plat
       }
       return;
     }
-    if(action==='text'){
-      if(disk.typeOf(rel)!=='text')throw Error('请选择文本文件');
-      const before=disk.stamp(await fs.stat(file,{bigint:true})),text=new TextDecoder('utf-8',{fatal:true}).decode(await disk.readBounded(file,4*1024*1024));
-      if(disk.stamp(await fs.stat(file,{bigint:true}))!==before)throw Error('读取时文件已变化');
-      return {text,stamp:before};
-    }
+    if(action==='text')return disk.readText(file);
     if(action==='export'){
       if(!rel||!(await fs.stat(file)).isFile())throw Error('请选择文件');
       const pick=await dialog.showSaveDialog(window,{title:'另存文件',defaultPath:disk.leaf(rel)});
