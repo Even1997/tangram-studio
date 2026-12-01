@@ -23,6 +23,11 @@ module.exports = async function writeNotices(output = 'dist', bundledInputs = []
       if (start < 0) throw new Error(`依赖缺少组件许可声明：${folder}`);
       texts.push(readme.slice(start));
     }
+    if (!texts.length && folder === 'node_modules/hash.js') {
+      const readme = await fs.readFile(path.join(folder,'README.md'),'utf8');
+      const start = readme.indexOf('#### LICENSE');
+      if (start >= 0) texts.push(readme.slice(start));
+    }
     if (!texts.length && ['node_modules/is-mobile','node_modules/isarray'].includes(folder)) {
       const readme = await fs.readFile(path.join(folder,'README.md'),'utf8');
       if (readme.includes('## License')) texts.push(readme.slice(readme.indexOf('## License')));

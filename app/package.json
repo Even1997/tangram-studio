@@ -6,6 +6,7 @@
   "main": "main.cjs",
   "scripts": {
     "build": "node build.cjs",
+    "studio:ppt:pack": "node scripts/build-ppt-studio.cjs",
     "start": "npm run build && electron .",
     "dev": "node scripts/dev-preview.cjs",
     "test": "node --test test/*.test.cjs",
@@ -21,13 +22,18 @@
     "@xmldom/xmldom": "0.8.15",
     "ag-psd": "34.1.0",
     "ajv": "8.20.0",
+    "docx": "9.5.1",
     "electron-updater": "6.8.11",
+    "fast-formula-parser": "1.0.19",
     "jszip": "3.10.2",
     "p-limit": "7.2.0",
+    "papaparse": "5.5.3",
     "pptxgenjs": "4.0.1",
     "semver": "7.8.5",
     "sharp": "0.35.5",
     "tar": "7.5.22",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "xlsx-populate": "1.21.0",
     "yauzl": "3.4.0"
   },
   "devDependencies": {

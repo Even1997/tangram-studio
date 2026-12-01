@@ -41,7 +41,7 @@ test('design reads bypass the bridge while existing resources, command discovery
   const root=await fixture(t),session=path.join(root,'session.json'),requests=[],token='d'.repeat(64);
   const server=net.createServer(socket=>socket.once('data',data=>{
     const request=JSON.parse(data);assert.equal(request.token,token);requests.push(request);
-    const value=request.method==='get_state'?{revision:'fixture-r1',projectId:'fixture-project'}:request.method==='list_commands'?{commands:require('../core/automation-commands.cjs').listCommands(request.args.domain)}:{forwarded:request.args.command};
+    const value=request.method==='get_state'?{revision:'fixture-r1',projectId:'fixture-project'}:request.method==='list_commands'?{commands:require('./ppt-command-fixture.cjs').listCommands(request.args.domain)}:{forwarded:request.args.command};
     socket.end(JSON.stringify({ok:true,value})+'\n');
   }));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
   await fs.writeFile(session,JSON.stringify({version:1,port:server.address().port,token}));const client=await connect(t,session);
@@ -49,7 +49,7 @@ test('design reads bypass the bridge while existing resources, command discovery
   const stateResource=JSON.parse((await client.readResource({uri:'tugou://session'})).contents[0].text);assert.equal(stateResource.revision,'fixture-r1');
   const workflow=stateResource.pptDesignWorkflow;assert.equal(workflow.standardUri,uri);assert.match(workflow.instructions,/等待用户回答/);assert.match(workflow.instructions,/未确认前不制作正式 PPT/);
   assert.ok(client.getInstructions().startsWith(workflow.instructions));assert.match(workflow.instructions,/大纲确认后询问用户/);assert.match(workflow.instructions,/选择讲稿/);assert.match(workflow.instructions,/选择设计/);assert.match(workflow.instructions,/逐页调用 ppt\.preview 获取并查看真实 PNG 截图/);
-  const commandResource=JSON.parse((await client.readResource({uri:'tugou://commands'})).contents[0].text);assert.equal(commandResource.commands.length,require('../core/automation-commands.cjs').listCommands().length);assert.deepEqual(commandResource.pptDesignWorkflow,workflow);
+  const commandResource=JSON.parse((await client.readResource({uri:'tugou://commands'})).contents[0].text);assert.equal(commandResource.commands.length,require('./ppt-command-fixture.cjs').listCommands().length);assert.deepEqual(commandResource.pptDesignWorkflow,workflow);
   const catalog=await client.callTool({name:'list_commands',arguments:{domain:'ppt'}});assert.equal(catalog.structuredContent.commands.length,24);
   assert.deepEqual(catalog.structuredContent.pptDesignWorkflow,workflow);assert.deepEqual(JSON.parse(catalog.content[0].text),catalog.structuredContent);
   const state=await client.callTool({name:'get_state',arguments:{}});assert.equal(state.structuredContent.projectId,'fixture-project');assert.deepEqual(state.structuredContent.pptDesignWorkflow,workflow);assert.deepEqual(JSON.parse(state.content[0].text),state.structuredContent);

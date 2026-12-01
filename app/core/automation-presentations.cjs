@@ -1,6 +1,30 @@
+const {deckSummary,slideSummary}=require('./presentation-summary.cjs');
 const ppt=require('./presentations.cjs'),effects=require('./effects.cjs');
 const {contentOf,contentTitle,contentStatus,setContent,applyContent,syncContent}=require('./presentation-content.cjs');
-function register({define,string,object,enumeration,find,fail}){
+function register({define:declare,string,object,enumeration,find,fail}){
+  const define = (name,description,props,required,effect,apply) =>
+    declare(name,description,props,required,effect,apply || ((ctx,input) => execute(name,input,ctx)));
+  async function execute(name,input,{state,project,ui,capture,compact,filePath,writeNew,exportPresentation,checkRevision}) {
+    if(name==='ppt.list')return {revision:state.revision,presentations:(project(state).presentations||[]).map(deckSummary)};
+    if(name==='ppt.get'){
+      const p=find(project(state).presentations||[],input.presentationId);
+      const s=input.slideId?find(p.slides,input.slideId):null;
+      return {revision:state.revision,presentation:deckSummary(p),...(s?{slide:{...s,content:contentOf(s)},contentStatus:contentStatus(s)}:{slides:p.slides.map(slideSummary)})};
+    }
+    if(['ppt.open','ppt.close','ppt.preview','ppt.present'].includes(name)){
+      project(state);const result=await ui('studio.navigate',{workspace:'ppt',command:name,input},state.revision);
+      if(name==='ppt.preview'){if(!capture)fail('UNAVAILABLE','当前会话不支持界面截图');return {...await capture({region:'pptSlide',maxSize:input.maxSize}),presentation:result.presentation};}
+      return compact(result);
+    }
+    if(name==='ppt.export'){
+      const p=find(project(state).presentations||[],input.presentationId);await filePath(input.path);
+      if(require('node:path').extname(input.path).toLowerCase()!=='.pptx')fail('INVALID_ARGUMENT','导出文件必须为 .pptx');
+      const bytes=await exportPresentation(p,state.document.assets);
+      await checkRevision();
+      return {revision:state.revision,presentationId:p.id,...await writeNew(input.path,bytes)};
+    }
+    fail('UNKNOWN_COMMAND','未知组件命令：' + name);
+  }
   const hex={type:'string',pattern:'^#[a-fA-F0-9]{6}$'},bool={type:'boolean'},range=(minimum,maximum)=>({type:'number',minimum,maximum});
   const name={type:'string',minLength:1,maxLength:120},index={type:'integer',minimum:0,maximum:199};
   const ids={presentationId:string,slideId:string},itemIds={...ids,id:string};
@@ -46,6 +70,4 @@ function register({define,string,object,enumeration,find,fail}){
   define('ppt.present','控制演示：start 可指定 presentationId/slideId 和 fullscreen；next/previous/goto/stop 控制当前演示，goto 使用 slideId',{...ids,action:enumeration('start','next','previous','goto','stop'),fullscreen:bool},['action'],'view');
   define('ppt.export','导出当前实时快照为可编辑 PPTX，含字体名称、备注、阴影与边框；path 相对 MCP filesRoot，须 .pptx，不覆盖已有文件',{presentationId:string,path:string},['presentationId','path'],'file');
 }
-const deckSummary=p=>({id:p.id,name:p.name,ratio:p.ratio,accent:p.accent,slides:p.slides.length});
-const slideSummary=(s,i)=>({id:s.id,index:i,background:s.background,elements:s.elements.length,hasNotes:!!s.notes,title:contentTitle(s),objective:contentOf(s).objective,contentStatus:contentStatus(s)});
-module.exports={register,deckSummary,slideSummary};
+module.exports={register};

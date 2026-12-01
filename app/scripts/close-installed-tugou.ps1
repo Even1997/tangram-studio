@@ -21,7 +21,7 @@ function Get-InstalledProcesses {
 
 function Test-BackgroundProcess($entry) {
     $command = $entry.CommandLine
-    $command -match '(?:^|\s)--type=(?:renderer|gpu-process|utility)(?:\s|$)' -or
+    $command -match '(?:^|\s)--type=(?:renderer|gpu-process|utility|crashpad-handler)(?:\s|$)' -or
     ($command -match '[\\/]app\.asar[\\/]core[\\/]mcp\.cjs(?=["\s]|$)' -and
      $command -match '(?:^|\s)--session(?:\s|$)')
 }
@@ -29,6 +29,7 @@ function Test-BackgroundProcess($entry) {
 try {
     $sessionId = (Get-Process -Id $PID).SessionId
     $requested = @{}
+    $headlessSince = @{}
     $clock = [Diagnostics.Stopwatch]::StartNew()
     do {
         $running = @(Get-InstalledProcesses)
@@ -45,13 +46,28 @@ try {
                 if (-not $process -or $process.Path -ine $path -or $process.HasExited) { continue }
                 if ($windows.Count) {
                     $identity = "$($process.Id):$($process.StartTime.Ticks)"
-                    if (-not $requested.ContainsKey($identity) -and $process.CloseMainWindow()) {
-                        $requested[$identity] = $true
+                    if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+                        $headlessSince.Remove($identity)
+                        if (-not $requested.ContainsKey($identity) -and $process.CloseMainWindow()) {
+                            $requested[$identity] = $true
+                        }
+                    } else {
+                        if (-not $headlessSince.ContainsKey($identity)) {
+                            $headlessSince[$identity] = $clock.Elapsed.TotalSeconds
+                        } elseif (($clock.Elapsed.TotalSeconds - $headlessSince[$identity]) -ge 4) {
+                            $current = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$($process.Id)"
+                            if ($current -and $current.ExecutablePath -ieq $path -and
+                                $current.CreationDate -eq $entry.CreationDate -and $process.MainWindowHandle -eq [IntPtr]::Zero) {
+                                try { $process.Kill() } catch [InvalidOperationException] {
+                                    if (-not $process.HasExited) { throw }
+                                }
+                            }
+                        }
                     }
                 } elseif ($process.MainWindowHandle -eq [IntPtr]::Zero) {
                     # Revalidate the role before stopping a PID returned by the earlier snapshot.
                     $current = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$($process.Id)"
-                    if ($current.ExecutablePath -ieq $path -and
+                    if ($current -and $current.ExecutablePath -ieq $path -and
                         $current.CreationDate -eq $entry.CreationDate -and (Test-BackgroundProcess $current)) {
                         try { $process.Kill() } catch [InvalidOperationException] {
                             if (-not $process.HasExited) { throw }

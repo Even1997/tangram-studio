@@ -32,7 +32,7 @@ test('PPTX exports editable runs with independent font, size, color and bold',as
   assert.equal(out[0].getElementsByTagName('a:rPr')[0].getAttribute('sz'),'2400');
 });
 test('existing MCP updates and content application keep rich text coherent',()=>{
-  const {batch}=require('../core/automation-commands.cjs'),C=require('../core/presentation-content.cjs'),deck=P.create('选区 API');deck.slides[0].elements=[element()];
+  const {batch}=require('./ppt-command-fixture.cjs'),C=require('../core/presentation-content.cjs'),deck=P.create('选区 API');deck.slides[0].elements=[element()];
   const layer=L.createLayer('text',{text:'普通重点结尾',fontFamily:'Arial',textRuns:runs}),doc={id:'p',name:'选区 API',width:800,height:600,assets:[],layers:[layer],modules:[],recipes:[],jobs:[],presentations:[deck]};
   const next=batch(doc,[{name:'p',command:'ppt.element.update',args:{presentationId:deck.id,slideId:deck.slides[0].id,id:deck.slides[0].elements[0].id,patch:{text:'普通重点结尾加字'}}},{name:'l',command:'layer.update',args:{id:layer.id,patch:{color:'#0000ff'}}}]).document;
   R.validateTextRuns(next.presentations[0].slides[0].elements[0]);assert.equal(next.presentations[0].slides[0].elements[0].textRuns[1].fontSize,56);assert.equal(next.layers[0].textRuns[1].fontSize,56);assert.equal(next.layers[0].textRuns[1].color,undefined);

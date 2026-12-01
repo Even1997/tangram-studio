@@ -9,11 +9,16 @@ const yauzl = require("yauzl"),
 const { safePath } = require("./storage.cjs");
 async function hashFile(file, signal) {
   const hash = createHash("sha256");
-  for await (const bytes of createReadStream(file)) {
-    signal?.throwIfAborted();
-    hash.update(bytes);
-  }
-  return hash.digest("hex");
+  const handle=await fs.open(file,"r");
+  const buffer=Buffer.allocUnsafe(1024*1024);
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      const {bytesRead}=await handle.read(buffer,0,buffer.length,null);
+      if (!bytesRead) return hash.digest("hex");
+      hash.update(buffer.subarray(0,bytesRead));
+    }
+  } finally { await handle.close(); }
 }
 async function verifiedDownload(item, folder, signal, progress = () => {}, maxBytes = 1024 ** 3) {
   if (

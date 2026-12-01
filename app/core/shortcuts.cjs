@@ -34,5 +34,5 @@ function validateShortcuts(settings){
 }
 function formatBinding(key,platform){const mac=platform==='darwin';return key.split('+').map(k=>({Ctrl:mac?'⌃':'Ctrl',Meta:'⌘',Alt:mac?'⌥':'Alt',Shift:mac?'⇧':'Shift',Space:mac?'␣':'Space',Backspace:mac?'⌫':'Backspace',Delete:mac?'⌦':'Delete'}[k]||k.replace(/^(Key|Digit)/,''))).join(mac?'':' + ');}
 function accelerator(key){return key.split('+').map(k=>({Meta:'Command',Ctrl:'Control'}[k]||k.replace(/^(Key|Digit)/,''))).join('+');}
-function shortcutBlocked(e){return e.defaultPrevented||e.isComposing||e.keyCode===229||!!e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]');}
+function shortcutBlocked(e){return e.defaultPrevented||e.isComposing||e.keyCode===229||!!e.target?.closest?.('input:not(.sheet-capture),textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]');}
 module.exports = { isDeleteKey,definitions,bindings,eventBinding,commandFor,bindingError,validateShortcuts,formatBinding,accelerator,shortcutBlocked };

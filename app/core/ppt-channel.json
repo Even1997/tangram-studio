@@ -1,0 +1,128 @@
+{
+  "version": "1.1.0",
+  "sha256": "ebb97e4bfc84d03e4a88c1bca027dbec7fd61193f5c73ec3dcec15ba7bda7cfb",
+  "bytes": 270857,
+  "mcp": [
+    {
+      "name": "ppt.list",
+      "description": "列出当前工程的全部 PPT 名称、比例与页数",
+      "effect": "read"
+    },
+    {
+      "name": "ppt.get",
+      "description": "读取 PPT 页面大纲和待应用数量；指定 slideId 时返回完整元素、逐块内容草稿、冲突状态与讲稿",
+      "effect": "read"
+    },
+    {
+      "name": "ppt.create",
+      "description": "创建独立 PPT；内容阶段传 layout:blank 创建空白首屏，默认 cover。返回 presentationId、首个 slideId 和 id",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.rename",
+      "description": "重命名指定 PPT",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.duplicate",
+      "description": "复制整份 PPT，页面、元素使用新 ID，素材和字体资源共享",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.delete",
+      "description": "删除指定 PPT；可撤销，素材不删除",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.slide.create",
+      "description": "新建封面、内容或空白页；index 从 0 开始，省略时追加",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.slide.update",
+      "description": "修改页面背景或演讲备注",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.content.update",
+      "description": "保存逐页内容草稿，不修改画面。text 为整页自由文本，优先用于内容编辑；完成页面排版并核对完整性后，显式 text:null 清除已落实草稿。省略 text 保留。objective 核心观点、chartData 图表数据/依据、visuals 配图需求；blocks 为完整文字块列表（不传则保留），读取 ppt.get 后保留 id/elementId；新块可省略 id。AI 可在 blank 页先准备内容，视觉确认后再制作。",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.content.apply",
+      "description": "显式把结构化 blocks 草稿更新到页面文字；存在整页 text 草稿时拒绝，先整理并核对排版后清除 text。保留现有位置/字体/效果；未关联块生成基础文字框，仍需设计排版。锁定拒绝；双向冲突先核对当前元素与草稿，得到用户覆盖授权后才设 confirmConflicts。图表/配图需求不会自动生成素材。",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.slide.duplicate",
+      "description": "复制页面到原页后方，元素使用新 ID",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.slide.delete",
+      "description": "删除指定页面，每份 PPT 至少保留一页",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.slide.move",
+      "description": "调整页面顺序，index 从 0 开始",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.element.create",
+      "description": "创建文字、图片、矩形、椭圆或直线；直线使用 stroke、strokeWidth 和 linePoints；矩形使用 cornerRadius 像素半径，支持四角独立；图片先 asset.import；字体可通过 font.library 查询、font.publish 发布",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.element.update",
+      "description": "修改内容、字体、位置、尺寸、旋转、矩形圆角（含四角独立）、可见性与锁定；锁定元素只允许改变 visible/locked",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.element.duplicate",
+      "description": "复制元素到顶层并偏移 20 px，原元素不变",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.element.delete",
+      "description": "删除一个元素及对应内容关联，可撤销",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.element.move",
+      "description": "调整元素叠放顺序；index=0 是底层，最后一个是顶层",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.element.effects",
+      "description": "替换元素完整效果列表；shadow 外阴影、innerShadow 内阴影、stroke 外框边框。每类最多一个，空列表清除。省略参数使用默认值",
+      "effect": "document"
+    },
+    {
+      "name": "ppt.open",
+      "description": "进入 PPT，可定位页面/元素，sidebar 切换 pages/outline，panel 切换 content/design/notes；只改变视图",
+      "effect": "view"
+    },
+    {
+      "name": "ppt.close",
+      "description": "返回 PPT 列表，停止当前演示；不会保存或丢弃工程修改",
+      "effect": "view"
+    },
+    {
+      "name": "ppt.preview",
+      "description": "获取 PPT 单页截图：打开指定页预览，直接返回 MCP image/png 图片内容及页 ID、尺寸和 revision，供 AI 查看结果。读取当前未保存内容，只截幻灯片、不含工具栏；窗口需可见。会改变视图；每页截图后用 ppt.present action:stop 退出再截下一页。maxSize 为尺寸上限，不放大窗口像素",
+      "effect": "view"
+    },
+    {
+      "name": "ppt.present",
+      "description": "控制演示：start 可指定 presentationId/slideId 和 fullscreen；next/previous/goto/stop 控制当前演示，goto 使用 slideId",
+      "effect": "view"
+    },
+    {
+      "name": "ppt.export",
+      "description": "导出当前实时快照为可编辑 PPTX，含字体名称、备注、阴影与边框；path 相对 MCP filesRoot，须 .pptx，不覆盖已有文件",
+      "effect": "file"
+    }
+  ],
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAsx6tyEd7WT/rc0aBhPD7Qwso7U5SVO7BRumyFYcXQaA=\n-----END PUBLIC KEY-----\n"
+}

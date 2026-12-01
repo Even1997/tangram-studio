@@ -23,7 +23,7 @@ setTimeout(()=>{report.failure='timeout';finish(1);},240000);
       const {bridge}=require(path.join(source,'core/mcp.cjs')),call=async(method,args={})=>{const r=await bridge(path.join(profile,'mcp-session.json'),method,args);if(!r.ok)throw Error(JSON.stringify(r.error));return r.value;},state=()=>call('get_state'),run=async(command,args={})=>call('run_command',{command,args,expectedRevision:(await state()).revision});
       const object=async id=>(await call('get_object',{kind:'layer',id})).object;
       try{
-        await wait(`!!document.querySelector('.workspace-rail')`);const library=await run('font.library');
+        await wait(`!!document.querySelector('.studio-header')`);const library=await run('font.library');
         check('complete catalog retains 55 families and 141 faces',library.builtin.length===55&&library.builtin.flatMap(f=>f.faces).length===141);
         check('fresh profile starts entirely in cloud state',library.builtin.every(f=>f.faces.every(face=>face.status==='cloud')));
         await run('project.create',{name:'按需字体离线验收'});const board=(await run('artboard.create',{name:'字体',width:900,height:300})).id;
@@ -52,7 +52,7 @@ setTimeout(()=>{report.failure='timeout';finish(1);},240000);
         for(let i=0;i<100&&(await object(id)).fontWeight!==500;i++)await delay(50);report.downloadRequests=requests;
         check('second weight is a separate verified download',(await object(id)).fontWeight===500&&requests===2);const medium=await preview();check('genuine weight changes rendered glyph pixels',!normal.equals(medium));
         await run('history.undo');check('font change remains undoable',(await object(id)).fontWeight===400);await run('history.redo');await run('project.save');
-        offline=true;w.webContents.session.enableNetworkEmulation({offline:true});await js('location.reload()');await wait(`!!document.querySelector('.workspace-rail')`);
+        offline=true;w.webContents.session.enableNetworkEmulation({offline:true});await js('location.reload()');await wait(`!!document.querySelector('.studio-header')`);
         check('saved project renders the same font after offline reload',(await preview()).equals(medium));check('offline reload makes no download request',requests===2);
         await run('artboard.export',{artboardId:board,path:'offline-font.png'});
         const pixels=png=>sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true});
@@ -65,7 +65,7 @@ setTimeout(()=>{report.failure='timeout';finish(1);},240000);
         const {presentationId,slideId}=await run('ppt.create',{name:'MCP 字体验收',layout:'blank'});
         const {id:pptId}=await run('ppt.element.create',{presentationId,slideId,kind:'text',properties:system});
         await run('ppt.element.update',{presentationId,slideId,id:pptId,patch:cached.font});await run('project.save');
-        await js('location.reload()');await wait(`!!document.querySelector('.workspace-rail')`);
+        await js('location.reload()');await wait(`!!document.querySelector('.studio-header')`);
         const deck=await run('ppt.get',{presentationId,slideId}),pptText=deck.elements?.find(e=>e.id===pptId)||deck.slide?.elements.find(e=>e.id===pptId);
         check('MCP font style persists in PPT after reopening',pptText?.fontFamily===cached.font.fontFamily&&pptText?.fontWeight===500&&pptText?.fontSource===null);
         for(const theme of ['dark','light']){await js(`document.querySelector('.rail-bottom button[aria-label="切换${theme==='light'?'浅':'深'}色主题"]')?.click()`);await wait(`document.documentElement.dataset.theme===${JSON.stringify(theme)}`);await run('workspace.show',{workspace:'layers',layerIds:[id]});await wait(`!!document.querySelector('.font-picker')`);w.setSize(940,760);await js(`document.querySelector('.font-picker').scrollIntoView({block:'center'})`);await shot(theme);check(theme+' narrow font controls stay within panel',await js(`Array.from(document.querySelectorAll('.font-picker .ant-select')).every(e=>e.getBoundingClientRect().right<=innerWidth)`));}

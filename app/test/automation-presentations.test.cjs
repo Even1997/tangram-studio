@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
-const {batch,validate,listCommands}=require('../core/automation-commands.cjs'),{createDispatcher}=require('../core/automation-host.cjs');
+const {batch,validate,listCommands}=require('./ppt-command-fixture.cjs'),{createDispatcher}=require('../core/automation-host.cjs');
 const base=()=>({id:'p',name:'PPT MCP',width:128,height:128,modules:[],recipes:[],assets:[],layers:[],jobs:[]});
 const step=(name,command,args={})=>({name,command,args}),ref=(name,key='id')=>({$ref:name+'.'+key});
 const apply=(d,command,args)=>batch(d,[step('r',command,args)]);
@@ -66,7 +66,7 @@ test('PPT MCP reorders/duplicates/deletes elements and preserves shared font sem
 });
 async function fixture(t){
  const root=await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'ppt-mcp-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));let state={projectId:'p',revision:'r1',document:setup().document},changing=false,reads=0,verified=[];
- const dispatch=await createDispatcher({root,filesRoot:root,tasks:{list:()=>[]},projects:{verifyResources:async r=>{verified.push(...r)}},ui:async(action,args,revision)=>{
+ const dispatch=await createDispatcher({root,filesRoot:root,projects:{verifyResources:async r=>{verified.push(...r)}},ui:async(action,args,revision)=>{
   if(action==='snapshot'){if(changing&&++reads>1)state.revision='new';return structuredClone(state);}
   if(action==='commit'){assert.equal(revision,state.revision);state={...state,document:args.document,revision:state.revision+'x'};return structuredClone(state);}throw Error(action);
  }});

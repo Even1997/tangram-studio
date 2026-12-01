@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   syncAll,
@@ -38,16 +38,20 @@ import {PreferencesProvider,usePreferences} from './preferences.jsx';
 import {commandFor,shortcutBlocked} from '../core/shortcuts.cjs';
 import {SettingsWorkspace} from './settings.jsx';
 import {PresentationsWorkspace} from './presentations.jsx';
+import {OfficeWorkspace} from './office-workspace.jsx';
+import {specs as officeSpecs,createOffice,validateItem as validateOfficeItem,limits as officeLimits} from '../core/office.cjs';
 import {HomeWorkspace,workspaceNames} from './home.jsx';
+import {ProjectDirectory} from './project-directory.jsx';
+import {DirectoryDrawer} from './directory-drawer.jsx';
+import {StudioWorkspace} from './studio.jsx';
 import {UpdatePrompt} from './update-prompt.jsx';
 import {useDevPreview} from './dev-preview.jsx';
 import * as pages from '../core/pages.cjs';
-import {PageTabs} from './page-tabs.jsx';
 import {views} from './ui-view.js';
 import {useAutosave} from './use-autosave.js';
 import {loadPage,loadPages,rememberPages,suspendPages,undoPageFocus} from './page-storage.js';
 const api = window.tugou;
-const validWorkspaces = ["home", "layers", "canvas", "prompts", "assets", "tools", "fonts", "settings", "ppt"];
+const validWorkspaces = ["home", "directory", "layers", "canvas", "prompts", "assets", "tools", "fonts", "studio", "settings", "ppt", "word", "excel"];
 function readStoredView() {
   try {
     const raw = sessionStorage.getItem("tugou-reload-view") || sessionStorage.getItem("tugou-session-view");
@@ -75,6 +79,8 @@ function describeChange(previous, next) {
   if (previous.tugouCanvas !== next.tugouCanvas) return "编辑无限画布";
   if (previous.layers !== next.layers) return "编辑图层与画板";
   if (previous.presentations !== next.presentations) return "编辑 PPT";
+  if (previous.wordDocuments !== next.wordDocuments) return "编辑 Word 文档";
+  if (previous.workbooks !== next.workbooks) return "编辑 Excel 工作簿";
   if (previous.assets !== next.assets) return "更新素材库";
   if (previous.modules !== next.modules || previous.recipes !== next.recipes) return "编辑提示词";
   return "编辑工程";
@@ -100,13 +106,39 @@ function App() {
   const [hydrating, setHydrating] = useState(() => !previewBootstrap.snapshot && Boolean(initialViewRef.current?.id));
   const [record, setRecord] = useState(previewBootstrap.snapshot?.record||null);
   useEffect(()=>{document.title=record?.document.name?`${record.document.name} · 土狗`:'土狗';},[record?.document.name]);
-  const [workspace, setWorkspace] = useState(() => {
+  const [requestedWorkspace, setWorkspace] = useState(() => {
     if (previewBootstrap.snapshot?.workspace) return previewBootstrap.snapshot.workspace;
     const saved = initialViewRef.current?.workspace;
     return validWorkspaces.includes(saved) ? saved : "home";
   });
   const [lastWorkspace,setLastWorkspace]=useState(()=>{const value=localStorage.getItem('tugou-last-workspace');return Object.hasOwn(workspaceNames,value)?value:null;});
+  const [studios, setStudios] = useState(null);
+  const [studioError, setStudioError] = useState('');
+  const [studioRetryAt, setStudioRetryAt] = useState(0);
+  const loadStudios = async (refresh = false) => {
+    setStudioError('');
+    try {
+      if (!api.listStudios) throw new Error('请重新启动土狗以载入工作室服务');
+      const catalog = await api.listStudios(refresh === true);
+      if (catalog.retryAt) {
+        setStudioRetryAt(catalog.retryAt);
+        setStudioError(catalog.message);
+        return;
+      }
+      setStudios(catalog);
+      setStudioRetryAt(0);
+      return catalog;
+    }
+    catch (error) { setStudioError(error.message); setStudioRetryAt(0); }
+  };
+  useEffect(() => { loadStudios(); }, []);
+  const onStudioAction = async (id, action) => {
+    setStudios(await api.studioAction(id, action));
+  };
+  const workspace = requestedWorkspace;
+  const [previousWorkspace,setPreviousWorkspace]=useState('home');
   useEffect(()=>{if(Object.hasOwn(workspaceNames,workspace)){setLastWorkspace(workspace);localStorage.setItem('tugou-last-workspace',workspace);}},[workspace]);
+  useEffect(()=>{if(workspace!=='studio')setPreviousWorkspace(workspace);},[workspace]);
   useEffect(() => {
     if (!sessionHydrated.current) return;
     try {
@@ -142,7 +174,11 @@ function App() {
   const [paletteOpen,setPaletteOpen]=useState(false);
   const [brandKitOpen,setBrandKitOpen]=useState(false);
   const [pinnedAssetId,setPinnedAssetId]=useState(null);
+  const [officeFocus,setOfficeFocus]=useState({});
   const [pptFocus,setPptFocus]=useState(null);
+  const [viewedPptId,setViewedPptId]=useState(null);
+  const [openTabs,setOpenTabs]=useState([]);
+  const [drawerOpen,setDrawerOpen]=useState(false);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 3400);
@@ -375,6 +411,25 @@ function App() {
     }
     if(show)setWorkspace(kind);
   };
+  const openDirectoryItem = item => run(async () => {
+    if (!record || busy) return;
+    const { type, entityId, slideId } = item;
+    if (pages.kinds.includes(type)) return activatePage(type, entityId);
+    if (type === 'ppt') {
+      setPptFocus({deckId:entityId,slideId,nonce:Date.now()});
+      setWorkspace('ppt');
+    } else if (Object.hasOwn(officeSpecs,type)) {
+      setOfficeFocus(prev => ({...prev,[type]:entityId}));
+      setWorkspace(type);
+    } else if (type === 'prompt' || type === 'recipe') {
+      if (type === 'prompt') setModuleId(entityId);
+      else setRecipeId(entityId);
+      setWorkspace('prompts');
+    } else {
+      setWorkspace('assets');
+      setDetailsSession({assetId: entityId});
+    }
+  });
   const editPage=async(action,kind,id,name)=>{
     checkPageSwitch();
     const current=present.current,doc=pageDocument(),group=pages.group(doc,kind);
@@ -603,7 +658,8 @@ function App() {
   useEffect(() => api.onReload?.(hotReload));
   useEffect(() => api.onCommand?.((command) => {
     const target = document.activeElement;
-    if (target?.closest("input,textarea,[contenteditable]")) {
+    const gridHistory=target?.matches('.sheet-capture')&&(command==='undo'||command==='redo');
+    if (!gridHistory&&target?.closest("input,textarea,[contenteditable]")) {
       run(() => api.editCommand(command));
       return;
     }
@@ -623,6 +679,13 @@ function App() {
         if (!window.document.querySelector('[role="dialog"]') || paletteOpen) {
           event.preventDefault();
           setPaletteOpen((open) => !open);
+        }
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'b') {
+        if (!event.defaultPrevented && !event.target.closest?.('input,textarea,[contenteditable]') && record && !["home", "directory", "settings", "fonts", "studio"].includes(workspace) && !window.document.querySelector('[role="dialog"]')) {
+          event.preventDefault();
+          setDrawerOpen((open) => !open);
         }
         return;
       }
@@ -664,8 +727,10 @@ function App() {
           present.current = next;
           seenResults.current = new Set();
           setRecord(next);
+          setOpenTabs((prev) => prev.filter((tab) => ["fonts", "studio", "settings"].includes(tab.kind)));
+          setDrawerOpen(false);
           setModuleId(null);
-          if (!options.stay) setWorkspace("home");
+          if (!options.stay) setWorkspace("directory");
           setLayerSelection([]);
           setRecipeId(null);
           setToolSession(null);
@@ -687,7 +752,9 @@ function App() {
       await api.deleteProject(project.id,present.current?.id===project.id?present.current.revision:project.revision);
       if(present.current?.id===project.id){
         present.current=null;setRecord(null);history.current={past:[],future:[]};historyMeta.current={past:[],future:[]};setPinnedAssetId(null);setBrandKitOpen(false);seenResults.current=new Set();
+        setOpenTabs((prev)=>prev.filter((tab)=>["fonts","studio","settings"].includes(tab.kind)));setDrawerOpen(false);
         setModuleId(null);setRecipeId(null);setLayerSelection([]);setToolSession(null);setDetailsSession(null);setAnalysisOpen(false);setAnalysisSource(null);markDirty(false);
+        if(!["home","fonts","studio","settings"].includes(workspace))setWorkspace("home");
       }
       await refresh();setNotice('项目已删除');
     }finally{busyRef.current=false;setBusy(false);}
@@ -706,6 +773,181 @@ function App() {
     openBrandKit: record && !busy ? () => setBrandKitOpen(true) : null,
   };
   const pinnedAsset = pinnedAssetId ? record?.document?.assets?.find((a) => a.id === pinnedAssetId) : null;
+
+  const activeCanvasId = record ? pages.group(record.document, "canvas").activeId : null;
+  const activeLayerId = record ? pages.group(record.document, "layers").activeId : null;
+  const activePptId = useMemo(() => {
+    const decks = record?.document?.presentations || [];
+    if (!decks.length) return null;
+    return decks.some(d=>d.id===viewedPptId) ? viewedPptId : null;
+  }, [record?.document?.presentations, viewedPptId]);
+
+  const officeSpec = officeSpecs[workspace];
+  const officeItems = officeSpec ? (record?.document[officeSpec.key] || []) : [];
+  const officeItem = officeItems.find(item => item.id === officeFocus[workspace]) || officeItems[0];
+  function addOffice(kind,item) {
+    const key = officeSpecs[kind].key, doc = present.current.document, list = doc[key] || [];
+    if (list.length >= officeLimits.documents) throw Error('每类文档最多可保存 100 份');
+    validateOfficeItem(kind,item);
+    if (!change({...doc,[key]:[...list,item]})) return;
+    setOfficeFocus(prev => ({...prev,[kind]:item.id}));
+    setWorkspace(kind);
+  }
+  function updateOffice(kind,item,options) {
+    try {
+      const key = officeSpecs[kind].key, doc = present.current?.document;
+      if (!doc?.[key]?.some(old => old.id === item.id)) return false;
+      validateOfficeItem(kind,item);
+      return change({...doc,[key]:doc[key].map(old => old.id === item.id ? item : old)},options);
+    } catch (error) { setError(error.message); return false; }
+  }
+  function importOffice(kind) {
+    const project = present.current?.id;
+    return run(async () => {
+      const item = await api.importOffice(kind);
+      if (!item) return;
+      if (!project || project !== present.current?.id) throw Error('当前工程已切换，请在目标工程重新导入');
+      addOffice(kind,item);
+    });
+  }
+  const activeTabKey = useMemo(() => {
+    if (officeItem) return workspace+":"+officeItem.id;
+    if (workspace === "home" || workspace === "directory") return workspace;
+    if (workspace === "canvas" && activeCanvasId) return `canvas:${activeCanvasId}`;
+    if (workspace === "layers" && activeLayerId) return `layers:${activeLayerId}`;
+    if (workspace === "ppt") return activePptId ? `ppt:${activePptId}` : "ppt";
+    return workspace;
+  }, [workspace, activeCanvasId, activeLayerId, activePptId, officeItem?.id]);
+
+  useEffect(() => {
+    if (workspace === "home" || workspace === "directory") return;
+    if (["canvas", "layers", "prompts", "assets", "tools"].includes(workspace) && !record) return;
+    const entry =
+      officeItem ? {key:workspace+":"+officeItem.id,kind:workspace,entityId:officeItem.id} :
+      workspace === "canvas" && activeCanvasId
+        ? { key: `canvas:${activeCanvasId}`, kind: "canvas", entityId: activeCanvasId }
+        : workspace === "layers" && activeLayerId
+          ? { key: `layers:${activeLayerId}`, kind: "layers", entityId: activeLayerId }
+          : workspace === "ppt"
+            ? { key: activePptId ? `ppt:${activePptId}` : "ppt", kind: "ppt", entityId: activePptId }
+            : { key: workspace, kind: workspace };
+    setOpenTabs(prev => {
+      const tabs=officeItem ? prev.filter(t=>t.key!==workspace) : prev;
+      return tabs.some(t=>t.key===entry.key) ? tabs : [...tabs,entry];
+    });
+  }, [workspace, record?.id, activeCanvasId, activeLayerId, activePptId, officeItem?.id]);
+
+  const staticTabLabels = {
+    prompts: "提示词",
+    assets: "素材库",
+    tools: "图像工具",
+    fonts: "字体",
+    studio: "工作室",
+    settings: "设置",
+    ppt: "PPT", word:"Word 文档", excel:"Excel 工作簿",
+  };
+
+  const resolvedTabs = useMemo(() => {
+    const doc = record?.document;
+    const canvasPages = doc ? new Map(pages.group(doc, "canvas").items.map((p) => [p.id, p])) : new Map();
+    const layerPages = doc ? new Map(pages.group(doc, "layers").items.map((p) => [p.id, p])) : new Map();
+    const decks = doc ? new Map((doc.presentations || []).map((d) => [d.id, d])) : new Map();
+    return openTabs
+      .map((tab) => {
+        if (Object.hasOwn(officeSpecs,tab.kind) && tab.entityId) {
+          const item = doc?.[officeSpecs[tab.kind].key]?.find(d => d.id === tab.entityId);
+          return item ? {...tab,label:item.name,icon:tab.kind} : null;
+        }
+        if (tab.kind === "canvas") {
+          const page = canvasPages.get(tab.entityId);
+          if (!page) return null;
+          return { ...tab, label: page.name || "画布", icon: "canvas" };
+        }
+        if (tab.kind === "layers") {
+          const page = layerPages.get(tab.entityId);
+          if (!page) return null;
+          return { ...tab, label: page.name || "图层页", icon: "layers" };
+        }
+        if (tab.kind === "ppt") {
+          if (tab.entityId) {
+            const deck = decks.get(tab.entityId);
+            if (!deck) return null;
+            return { ...tab, label: deck.name || "演示文稿", icon: "ppt" };
+          }
+          return { ...tab, label: "PPT", icon: "ppt" };
+        }
+        if (["prompts", "assets", "tools"].includes(tab.kind) && !doc) return null;
+        return { ...tab, label: staticTabLabels[tab.kind] || tab.kind, icon: tab.kind };
+      })
+      .filter(Boolean);
+  }, [openTabs, record?.document]);
+
+  const activateTab = (tab) => {
+    if (!tab || busy) return;
+    if (tab.kind === "canvas" || tab.kind === "layers") {
+      run(() => activatePage(tab.kind, tab.entityId));
+      return;
+    }
+    if (tab.kind === "ppt") {
+      setPptFocus({ deckId: tab.entityId || null, nonce: Date.now() });
+      setWorkspace("ppt");
+      return;
+    }
+    if (Object.hasOwn(officeSpecs,tab.kind)) setOfficeFocus(prev => ({...prev,[tab.kind]:tab.entityId}));
+    setWorkspace(tab.kind);
+  };
+
+  const closeTab = (key) => {
+    const index = resolvedTabs.findIndex((tab) => tab.key === key);
+    const remaining = resolvedTabs.filter((tab) => tab.key !== key);
+    setOpenTabs((prev) => prev.filter((tab) => tab.key !== key));
+    if (activeTabKey !== key) return;
+    const neighbor = remaining[Math.min(index, remaining.length - 1)];
+    if (neighbor) {
+      activateTab(neighbor);
+    } else {
+      setWorkspace(record ? "directory" : "home");
+    }
+  };
+
+  const createDocumentTab = (kind) => {
+    if (busy || !record) return;
+    if (Object.hasOwn(officeSpecs,kind)) {
+      const spec = officeSpecs[kind], count = present.current.document[spec.key]?.length || 0;
+      run(() => addOffice(kind,createOffice(kind,spec.label+' '+(count+1))));
+      return;
+    }
+    if (kind === "canvas" || kind === "layers") {
+      run(async () => {
+        const count = pages.group(present.current.document, kind).items.length;
+        const label = pages.label(kind);
+        const newId = await editPage("create", kind, null, `${label} ${count + 1}`);
+        if (newId) await activatePage(kind, newId);
+      });
+      return;
+    }
+    if (kind === "ppt") {
+      const doc = present.current.document;
+      const decks = doc.presentations || [];
+      const nextDeck = createDeck(`演示文稿 ${decks.length + 1}`, "16:9", "#1765d1");
+      if (change({ ...doc, presentations: [...decks, nextDeck] }) === false) return;
+      setPptFocus({ deckId: nextDeck.id, slideId: nextDeck.slides[0]?.id, nonce: Date.now() });
+      setWorkspace("ppt");
+    }
+  };
+
+  const canToggleDrawer = Boolean(
+    record && !["home", "directory", "settings", "fonts", "studio"].includes(workspace),
+  );
+  const activeDrawerEntryId = officeItem ? activeTabKey :
+    workspace === "canvas" && activeCanvasId
+      ? `canvas:${activeCanvasId}`
+      : workspace === "layers" && activeLayerId
+        ? `layers:${activeLayerId}`
+        : workspace === "ppt" && activePptId
+          ? `ppt:${activePptId}`
+          : null;
+
   return (
     <BrandKitProvider value={brandKitValue}>
     <div className={"app-shell workspace-" + workspace}>
@@ -718,6 +960,14 @@ function App() {
         record={record}
         workspace={workspace}
         setWorkspace={setWorkspace}
+        tabs={resolvedTabs}
+        activeTabKey={activeTabKey}
+        onActivateTab={activateTab}
+        onCloseTab={closeTab}
+        onCreateTab={createDocumentTab}
+        drawerOpen={drawerOpen}
+        canToggleDrawer={canToggleDrawer}
+        onToggleDrawer={() => setDrawerOpen((open) => !open)}
         busy={busy}
         dirty={dirty}
         saveState={autosave.state}
@@ -775,7 +1025,21 @@ function App() {
               addToCanvas={addToCanvas} addToLayers={(...args)=>{if(!busyRef.current){addAssetLayer(...args);setToolSession(null);}}} />
           </div>
         </FormDialog>}
-        {workspace === 'ppt' ? <PresentationsWorkspace key={record?.id||'empty'} record={record} change={change} disabled={busy} save={save} undo={()=>run(()=>travel('undo'))} redo={()=>run(()=>travel('redo'))} canUndo={Boolean(history.current.past.length)} canRedo={Boolean(history.current.future.length)} focusTarget={pptFocus} createProject={()=>switchProject(()=>api.create('演示文稿工程'),{stay:true})}/> : workspace === 'home' ? <HomeWorkspace lastWorkspace={lastWorkspace} projects={projects} projectsReady={projectsReady} record={record} dirty={dirty} tasks={tasks} tasksReady={tasksReady} busy={busy} create={()=>switchProject(()=>api.create('未命名创作'))} open={id=>switchProject(()=>api.open(id))} renameProject={(name)=>change({ ...present.current.document, name })} deleteProject={deleteProject} navigate={setWorkspace} showTasks={()=>setTasksOpen(true)}/> : workspace === 'settings' ? <SettingsWorkspace openModels={()=>setConnectionOpen(true)} modelsOpen={connectionOpen} /> : workspace === "fonts" ? <FontWorkspace /> : record ? (
+        <div className="workspace-stage">
+          {drawerOpen && canToggleDrawer && (
+            <DirectoryDrawer
+              record={record}
+              activeEntryId={activeDrawerEntryId}
+              onOpen={openDirectoryItem}
+              onOpenFullDirectory={() => {
+                setDrawerOpen(false);
+                setWorkspace("directory");
+              }}
+              onClose={() => setDrawerOpen(false)}
+            />
+          )}
+          <div className="workspace-stage-main">
+        {workspace === 'directory' ? <ProjectDirectory key={record?.id || 'empty'} record={record} busy={busy} readProject={()=>present.current} applyDirectory={(expected,next)=>{if(present.current?.document!==expected)throw Error('工程已变化，请重试');if(!change(next))throw Error('请等待当前操作完成');}} onOpen={openDirectoryItem} onCreateProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'ppt' ? <PresentationsWorkspace onDeckChange={setViewedPptId} key={record?.id||'empty'} record={record} change={change} disabled={busy} save={save} undo={()=>run(()=>travel('undo'))} redo={()=>run(()=>travel('redo'))} canUndo={Boolean(history.current.past.length)} canRedo={Boolean(history.current.future.length)} focusTarget={pptFocus} createProject={()=>switchProject(()=>api.create('演示文稿工程'),{stay:true})}/> : officeSpec ? <OfficeWorkspace key={workspace+':'+(officeItem?.id || 'empty')} kind={workspace} item={officeItem} hasProject={!!record} disabled={busy} onCreate={()=>createDocumentTab(workspace)} onImport={()=>importOffice(workspace)} onChange={(item,options)=>updateOffice(workspace,item,options)} onExport={()=>run(async()=>{if(await api.exportOffice(workspace,officeItem))setNotice('已导出 '+officeItem.name);})} createProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'home' ? <HomeWorkspace lastWorkspace={lastWorkspace} projects={projects} projectsReady={projectsReady} record={record} dirty={dirty} tasks={tasks} tasksReady={tasksReady} busy={busy} create={()=>switchProject(()=>api.create('未命名创作'))} open={id=>switchProject(()=>api.open(id))} renameProject={(name)=>change({ ...present.current.document, name })} deleteProject={deleteProject} navigate={setWorkspace} showTasks={()=>setTasksOpen(true)}/> : workspace === 'studio' ? <StudioWorkspace studios={studios} studioError={studioError} studioRetryAt={studioRetryAt} onRetry={()=>loadStudios(true)} onStudioAction={onStudioAction} navigate={setWorkspace} previousWorkspace={previousWorkspace} lastWorkspace={lastWorkspace} record={record} busy={busy}/> : workspace === 'settings' ? <SettingsWorkspace openModels={()=>setConnectionOpen(true)} modelsOpen={connectionOpen} /> : workspace === "fonts" ? <FontWorkspace /> : record ? (
           <>
             <div className="document-heading">
               <input
@@ -822,7 +1086,6 @@ function App() {
               )}
               <div id="canvas-actions" />
             </div>:null}
-            {['canvas','layers'].includes(workspace)&&<PageTabs document={record.document} kind={workspace} disabled={busy} activate={activatePage} edit={editPage}/>}
             <fieldset disabled={busy} className="workspace-content">
               {workspace === "prompts" ? (
                 <PromptWorkbench
@@ -932,6 +1195,8 @@ function App() {
             <span className="muted">只读导入 · 原工程保持不变</span>
           </div>
         )}
+          </div>
+        </div>
       </main>
       <StudioStatus
         dirty={dirty}
@@ -971,7 +1236,7 @@ function App() {
         <CommandPalette
           close={() => setPaletteOpen(false)}
           workspace={workspace}
-          setWorkspace={setWorkspace}
+            setWorkspace={setWorkspace}
           projects={projects}
           record={record}
           openProject={(id) => switchProject(() => api.open(id))}

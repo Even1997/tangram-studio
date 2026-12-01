@@ -7,7 +7,7 @@ function fixture(t,platform='win32'){
   t.mock.timers.enable({apis:['setTimeout']});
   const ipc=new EventEmitter(),window=new EventEmitter(),handlers=new Map(),messages=[],errors=[];
   let bridge,closed=false,hidden=false,shutdown=0,resumed=0;
-  const context={window,dirty:true,closing:false,confirmingClose:false,quitting:false,
+  const context={window,app:{releaseSingleInstanceLock(){}},dirty:true,closing:false,confirmingClose:false,quitting:false,
     process:{platform},settings:{updates:{state:{status:'idle'}}},setTimeout,clearTimeout,
     randomUUID:()=>String(Math.random()),handle:(name,fn)=>handlers.set(name,fn),
     tasks:{shutdown:async()=>{shutdown++;}},dialog:{showErrorBox:(title,message)=>errors.push({title,message})}};

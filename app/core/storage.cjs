@@ -43,6 +43,13 @@ function resourcesIn(value, found = new Set()) {
     }
   } else if (value && typeof value === 'object') {
     for (const [key, entry] of Object.entries(value)) {
+      if ((key === 'wordDocuments' || key === 'workbooks') && Array.isArray(value.assets) && Array.isArray(value.layers)) {
+        const {fontStyles}=require('./office-format.cjs');
+        for(const item of entry || [])for(const style of fontStyles(key==='wordDocuments'?'word':'excel',item)){
+          if(style.fontResource)resourcesIn(style.fontResource,found);
+        }
+        continue;
+      }
       if (key === 'resource' && (typeof entry !== 'string' || !resourcePattern.test(entry))) {
         throw new Error('工程含无效素材文件名');
       }
@@ -54,6 +61,7 @@ function resourcesIn(value, found = new Set()) {
 
 function validateDocument(document, allowPageRefs = false) {
   if (!document || typeof document !== 'object' || Array.isArray(document)) throw new Error('无效工程');
+  require('./directory-management.cjs').validateDirectory(document.directory);
   if (typeof document.name !== 'string' || !document.name.trim()) throw new Error('请输入工程名称');
   for (const dimension of [document.width, document.height]) {
     if (!Number.isInteger(dimension) || dimension < 1 || dimension > 100000) throw new Error('画布尺寸无效');
@@ -74,6 +82,7 @@ function validateDocument(document, allowPageRefs = false) {
   }
   if (document.tugouCanvas !== undefined) validateCanvas(document.tugouCanvas);
   require('./presentations.cjs').validate(document.presentations,document.assets);
+  require('./office.cjs').validateOffice(document);
   if(document.compositionView!==undefined){const v=document.compositionView;if(!v||![v.x,v.y,v.zoom].every(Number.isFinite)||v.zoom<.02||v.zoom>8)throw Error('合成视图无效');}
   if (document.layers.some(l => l.artboard)) require('./artboards.cjs').validate(document);
   require('./pages.cjs').validate(document,validateDocument,allowPageRefs);
@@ -335,8 +344,9 @@ class ProjectStore {
     validateDocument(document,version===2);
     if (previous) await atomicWrite(await safePath(this.root, 'projects', `${record.id}.json.bak`), previous.bytes);
     const {pageRefs:ignored,...metadata}=record;
-    await atomicWrite(file, JSON.stringify({...metadata,version,document}));
-    return { ...record,version,pageRefs,recovered: false };
+    const directoryTimes=require('./directory-times.cjs').trackTimes(document,previous?.record,record.updatedAt,Boolean(!previous && record.origin));
+    await atomicWrite(file, JSON.stringify({...metadata,version,document,directoryTimes}));
+    return { ...record,version,pageRefs,directoryTimes,recovered: false };
   }
 
   save(id, document, expectedRevision, { detached = false } = {}) {
@@ -380,10 +390,9 @@ class ProjectStore {
         }
       }
       for (const name of resourcesIn(document)) {
-        const resource = await fs.readFile(await safePath(path.dirname(source), 'resources', name));
-        // Recheck the bytes actually copied in case the source changed after validation.
-        if (hash(resource) !== name.split('.')[0]) throw new Error('导入时素材发生变化，请重试');
-        await atomicWrite(await safePath(this.root, 'resources', name), resource);
+        const file=await safePath(path.dirname(source),'resources',name);
+        const target=await safePath(this.root,'resources',name);
+        await require('./stream-file.cjs').copyVerifiedFile(file,path.dirname(target),()=>target,{expectedHash:name.split('.')[0]});
       }
       await atomicWrite(await safePath(this.root, 'imports', `${digest}.json`), bytes);
       return this.writeRecord({

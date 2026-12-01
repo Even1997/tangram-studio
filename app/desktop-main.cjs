@@ -25,21 +25,39 @@ const {pngName,exportDefaultPath,rememberExportDirectory}=require('./core/image-
 app.setName('TugouIndependent');
 if(process.platform==='win32')app.setAppUserModelId('app.tugou.studio');
 app.setPath('userData', path.resolve(process.env.TUGOU_DATA_DIR || path.join(app.getPath('appData'), 'TugouIndependent')));
-protocol.registerSchemesAsPrivileged([{ scheme: 'tugou-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
-const acquired = app.requestSingleInstanceLock();
+protocol.registerSchemesAsPrivileged([{ scheme: 'tugou-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 let window, dirty = false, closing = false, confirmingClose = false, tasks, quitting = false;
 let mcpRequested=process.argv.includes('--mcp-enable'),enableAutomation;
-if (!acquired) app.quit();
-else {
-  app.on('second-instance', (_event, argv) => {
+function startMain() {
+  app.on('second-instance', (_event, argv, _workingDirectory, additionalData) => {
+    if (closing || quitting || (window && window.isDestroyed())) {
+      app.releaseSingleInstanceLock();
+      app.exit(0);
+      return;
+    }
+    if (additionalData?.retry) return;
     if(argv.includes('--mcp-enable')){mcpRequested=true;enableAutomation?.().catch(error=>dialog.showErrorBox('MCP 启用失败',error.message));}
-    if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); if(argv.includes('--reload')) window.webContents.send('tugou:reload-request'); }
+    if (window && !window.isDestroyed()) {
+      if (window.isMinimized()) window.restore();
+      window.show();
+      if (process.platform === 'win32') { window.setAlwaysOnTop(true); window.setAlwaysOnTop(false); }
+      window.focus();
+      if(argv.includes('--reload')) window.webContents.send('tugou:reload-request');
+    }
   });
   app.on('before-quit',()=>{quitting=true;});
   // Squirrel closes Mac windows before app.before-quit during an update.
-  autoUpdater.on('before-quit-for-update',()=>{quitting=true;});
+  autoUpdater.on('before-quit-for-update',()=>{quitting=true;closing=true;app.releaseSingleInstanceLock();});
   app.on('activate',()=>{if(window&&!window.isDestroyed()){if(window.isMinimized())window.restore();window.show();window.focus();}});
   app.whenReady().then(boot).catch((error) => { dialog.showErrorBox('土狗启动失败', error.message); app.quit(); });
+}
+if (app.requestSingleInstanceLock()) {
+  startMain();
+} else {
+  setTimeout(() => {
+    if (app.requestSingleInstanceLock({ retry: true })) startMain();
+    else app.quit();
+  }, 350);
 }
 
 async function boot() {
@@ -47,6 +65,7 @@ async function boot() {
   app.setAboutPanelOptions({applicationName:'土狗',iconPath:path.join(__dirname,'assets/brand/icon.png')});
   const root = path.join(app.getPath('userData'), 'workspace');
   const projects = new ProjectStore(root);
+  const studios = new (require('./core/studio-market.cjs').StudioMarket)();
   const connections = new ConnectionStore(root, safeStorage);
   tasks = new TaskQueue(root);
   await projects.init();
@@ -98,7 +117,7 @@ async function boot() {
         const bytes=await fs.readFile(file);if(hash(bytes)!==name.split('.')[0])throw Error('字体校验失败');
         return new Response(bytes,{headers:{'Access-Control-Allow-Origin':'*','Content-Type':'font/ttf','Cache-Control':'private, max-age=31536000'}});
       }
-      if(!/\.(png|jpe?g|webp|gif)$/.test(name))return mediaResponse(file,request.headers.get('range'));
+      if(!/\.(png|jpe?g|webp|gif)$/.test(name))return mediaResponse(file,request.headers.get('range'),{method:request.method,signal:request.signal});
       const still=url.hostname==='resource'&&url.searchParams.get('still')==='1';
       const previewSize=Number(url.searchParams.get('preview'));
       const viewport=url.hostname==='resource'&&[96,192,384].includes(previewSize);
@@ -142,6 +161,13 @@ async function boot() {
     catch (error) { return { ok: false, error: error.message }; }
     finally { activeOperations--; }
   });
+  handle('listStudios',async refresh => {
+    try { return await studios.list(refresh === true); } catch (error) {
+      if (error.retryAt) return {message:error.message,retryAt:error.retryAt};
+      throw error;
+    }
+  });
+  handle('studioAction',(id,action)=>studios.change(id,action));
   let development;
   if(!app.isPackaged&&process.env.TUGOU_DEV_PREVIEW==='1'&&process.env.TUGOU_BUILD_DIR){
     const {DevPreview,buildPreview}=require('./core/dev-preview.cjs');
@@ -200,6 +226,48 @@ async function boot() {
   handle('tasks', () => tasks.list());
   handle('generateWorkflow',(id,document,nodeId)=>workflow.start(id,document,nodeId));
   handle('retryWorkflow',id=>workflow.retry(id));
+  const directoryImports=new Map();
+  const officeSpec = kind => {
+    const {specs} = require('./core/office.cjs');
+    if (!Object.hasOwn(specs,kind)) throw Error('未知文档类型');
+    return specs[kind];
+  };
+  handle('importOffice',async kind => {
+    const {label,ext} = officeSpec(kind);
+    const pick = await dialog.showOpenDialog(window,{title:'导入'+label,properties:['openFile'],filters:[{name:label,extensions:[ext]}]});
+    return pick.canceled ? null : require('./core/office-files.cjs').importOffice(kind,pick.filePaths[0]);
+  });
+  handle('exportOffice',async (kind,item) => {
+    const {label,ext} = officeSpec(kind);
+    require('./core/office.cjs').validateItem(kind,item);
+    const name = item.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_');
+    const pick = await dialog.showSaveDialog(window,{title:'导出'+label,defaultPath:name+'.'+ext,filters:[{name:label,extensions:[ext]}]});
+    if (pick.canceled) return false;
+    if (path.extname(pick.filePath).toLowerCase() !== '.'+ext) throw Error('请使用 .'+ext+' 扩展名');
+    await atomicWrite(pick.filePath,await require('./core/office-files.cjs').exportOffice(kind,item));
+    return true;
+  });
+  handle('cancelDirectoryImport',id=>{directoryImports.get(id)?.abort();});
+  handle('importDirectoryFiles',async(id)=>{
+    const {extensions,importDirectoryFiles}=require('./core/directory-import.cjs');
+    const choice=await dialog.showOpenDialog(window,{title:'导入工程文件',properties:['openFile','multiSelections'],filters:[{name:'支持的工程文件',extensions}]});
+    if(choice.canceled)return [];
+    const controller=new AbortController();
+    if(id)directoryImports.set(id,controller);
+    let last=0;
+    try {
+      return await importDirectoryFiles(root,choice.filePaths,inspectImage,{signal:controller.signal,onProgress:p=>{
+        const now=Date.now();
+        if(id && !window.isDestroyed() && (!p.bytes || p.bytes===p.total || now-last>=180)){
+          last=now;window.webContents.send('tugou:directory-import-progress',{...p,id});
+        }
+      }});
+    } catch(error) {
+      if(controller.signal.aborted)return [];
+      throw error;
+    } finally {directoryImports.delete(id);}
+
+  });
   handle('importMedia',async()=>{const choice=await dialog.showOpenDialog(window,{title:'导入视频或音频',properties:['openFile','multiSelections'],filters:[{name:'视频和音频',extensions:['mp4','webm','weba','mp3','wav','ogg','m4a','flac']}]});return choice.canceled?[]:importMedia(root,choice.filePaths);});
   handle('importMediaPaths',async files=>{if(!Array.isArray(files)||files.length>32)throw Error('一次最多导入 32 个文件');const assets=[];for(const file of [...new Set(files)])assets.push(...await (/\.(png|jpe?g|webp|gif)$/i.test(file)?importImages(root,[file],inspectImage):importMedia(root,[file])));return assets;});
   handle('storeMedia',async(bytes,name)=>saveMedia(root,Buffer.from(bytes),name));
@@ -211,13 +279,20 @@ async function boot() {
     await projects.read(projectId,{metadataOnly:true});require('./core/storage.cjs').validateDocument(document,true);
     const asset=document.assets.find(a=>a.id===assetId);if(!asset)throw Error('素材不存在');
     const image=!asset.kind||asset.kind==='image';
-    const extension=asset.kind==='text'?'txt':(asset.resource||asset.dataUrl?.split('/api/studio/resource/')[1])?.split('.').at(-1)||asset.dataUrl?.match(/^data:image\/(png|jpe?g|webp|gif);/)?.[1];
+    const extension=asset.kind==='text'?(['md','csv','json','srt','vtt'].includes(asset.textExtension)?asset.textExtension:'txt'):(asset.resource||asset.dataUrl?.split('/api/studio/resource/')[1])?.split('.').at(-1)||asset.dataUrl?.match(/^data:image\/(png|jpe?g|webp|gif);/)?.[1];
     if(!extension||!(/^[a-z0-9]+$/i.test(extension)))throw Error('素材格式不可导出');
     const filename=pngName(asset.name||'素材').replace(image?/\.(png|jpe?g|webp|gif)$/i:new RegExp('\\.'+extension+'$','i'),'')+'.'+extension;
     const choice=await dialog.showSaveDialog(window,{title:image?'保存图片':'导出素材',defaultPath:await imageDestination(filename),filters:[{name:image?'原始图片':'素材',extensions:[extension]}]});
     if(choice.canceled||!choice.filePath)return false;
-    const bytes=asset.kind==='text'?Buffer.from(asset.text||''):await require('./core/generation.cjs').referenceBytes(root,asset);
-    await atomicWrite(await safePath(path.dirname(choice.filePath),path.basename(choice.filePath)),bytes);
+    const target=await safePath(path.dirname(choice.filePath),path.basename(choice.filePath));
+    const resource=asset.resource || asset.dataUrl?.split('/api/studio/resource/')[1];
+    if(resource && resourcePattern.test(resource)) {
+      const source=await safePath(root,'resources',resource);
+      await require('./core/stream-file.cjs').copyVerifiedFile(source,path.dirname(target),()=>target,{expectedHash:resource.split('.')[0]});
+    } else {
+      const bytes=asset.kind==='text'?Buffer.from(asset.text||''):await require('./core/generation.cjs').referenceBytes(root,asset);
+      await atomicWrite(target,bytes);
+    }
     if(image)await rememberExportDirectory(app.getPath('userData'),choice.filePath);return true;
   });
   handle('localToolsStatus', () => localAI.status());
@@ -393,7 +468,11 @@ async function boot() {
     return { maximized: window.isMaximized() };
   });
   window.on('close', async (event) => {
-    if (closing) return;
+    if (closing || settings?.updates.state.status === 'installing') {
+      closing = true;
+      app.releaseSingleInstanceLock();
+      return;
+    }
     event.preventDefault();
     if (confirmingClose) return;
     confirmingClose = true;
@@ -421,16 +500,21 @@ async function boot() {
   let automation;
   enableAutomation=()=>automation||=(async()=>{
     await require('./core/automation-startup.cjs').automationEnabled(app.getPath('userData'),true);
-    return require('./core/automation-host.cjs').startAutomationHost({window,ipcMain,app,entryUrl,projects,connections,tasks,workflow,generation,analysis,localAI,imageTools,cloud,semantic,root,fonts});
+    return require('./core/automation-host.cjs').startAutomationHost({window,ipcMain,app,entryUrl,projects,studios,connections,tasks,workflow,generation,analysis,localAI,imageTools,cloud,semantic,root,fonts});
   })().catch(error=>{automation=null;throw error;});
   try{if(await require('./core/automation-startup.cjs').automationEnabled(app.getPath('userData'),mcpRequested))await enableAutomation();}
   catch(error){dialog.showErrorBox('MCP 启用失败',error.message);}
   settings=await require('./core/settings-desktop.cjs').registerSettings({app,window,handle,preferences,projects,fonts,tasks,refreshShortcuts,
     isDirty:()=>dirty,isBusy:async()=>activeOperations>1||!!subjectController||!!(automation&&(await automation).isBusy()),
     enableMcp:enableAutomation,
-    prepareMcpUpdate:async()=>{if(automation){await (await automation).prepareUpdate();automation=null;await require('node:timers/promises').setTimeout(1500);}},
+    prepareMcpUpdate:async()=>{
+      if(automation){await (await automation).prepareUpdate();automation=null;await require('node:timers/promises').setTimeout(1500);}
+      await tasks.shutdown();
+      closing=true;quitting=true;
+      app.releaseSingleInstanceLock();
+    },
     disableMcp:async()=>{if(automation){(await automation).close();automation=null;}await atomicWrite(path.join(app.getPath('userData'),'mcp-enabled.json'),JSON.stringify({enabled:false}));},
     mcpStatus:()=>({enabled:!!automation}),updater:require('electron-updater').autoUpdater});
   await window.loadFile(entry);
 }
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { app.releaseSingleInstanceLock(); app.quit(); });

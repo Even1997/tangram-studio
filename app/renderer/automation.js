@@ -95,11 +95,12 @@ export function useAutomation(context) {
       else if(action==='ui.navigate'||action==='ui.restore'){guard();const result=await navigateUi(action,args,current(),state());value={...result,...inspectUi(state())};}
       else if(action==='models.changed'){window.dispatchEvent(new Event('tugou-connection-changed'));value={notified:true};}
       else if(action==='commit')value=commit(args.document);
-      else if(['ppt.open','ppt.close','ppt.preview','ppt.present'].includes(action)){
-        guard();const c=current();navigationGuard(c,document.querySelector('.ppt-player'));leaveGuard(c,'ppt');c.setWorkspace('ppt');
-        for(let i=0;i<100&&!views.has('ppt');i++)await new Promise(r=>setTimeout(r,20));
-        if(!views.has('ppt'))failure('UI_NOT_READY','PPT 工作区尚未就绪');
-        await views.get('ppt').navigate({command:action,args});await settle();guard();value=state();
+      else if(action==='studio.navigate'){
+        const {workspace,command,input}=args;
+        guard();const c=current();navigationGuard(c,document.querySelector('.ppt-player'));leaveGuard(c,workspace);c.setWorkspace(workspace);
+        for(let i=0;i<100&&!views.has(workspace);i++)await new Promise(r=>setTimeout(r,20));
+        if(!views.has(workspace))failure('UI_NOT_READY','工作室编辑器尚未就绪');
+        await views.get(workspace).navigate({command,args:input});await settle();guard();value=state();
       }
       else if(action==='page.activate'){guard();const c=current();navigationGuard(c);leaveGuard(c,args.kind);await c.activatePage(args.kind,args.id);value=state();}
       else if(action==='project.create'||action==='project.open'){

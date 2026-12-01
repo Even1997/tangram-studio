@@ -37,7 +37,7 @@ app.on('browser-window-created',(_,w)=>{
     const click=async s=>{await wait(`!!document.querySelector(${quoted(s)})`);await js(`document.querySelector(${quoted(s)}).click()`);};
     const dialogButton=async label=>{const button=`[...document.querySelectorAll('[role="dialog"] button')].find(e=>e.textContent.trim()===${quoted(label)})`;await wait(`!!(${button})`);await js(`${button}.click()`);await wait(`!document.querySelector('[role="dialog"]')`);};
     try{
-      await wait(`!!document.querySelector('.workspace-rail')`);
+      await wait(`!!document.querySelector('.studio-header')`);
       w.show();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
       w.setSize(1060,760);
       for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(40);

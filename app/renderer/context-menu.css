@@ -1,0 +1,20 @@
+/* Keep command labels in one column when a menu mixes icon and text actions. */
+.studio-context-menu .ant-dropdown-menu:has(> li > .ant-dropdown-menu-item-icon) > .ant-dropdown-menu-item,
+.studio-context-menu .ant-dropdown-menu:has(> li > .ant-dropdown-menu-item-icon) > .ant-dropdown-menu-submenu > .ant-dropdown-menu-submenu-title {
+  position: relative;
+  padding-inline-start: 32px;
+  padding-inline-end: 24px;
+}
+.studio-context-menu .ant-dropdown-menu-item > .ant-dropdown-menu-item-icon {
+  position: absolute;
+  inset-inline-start: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.studio-context-menu .ant-dropdown-menu-item-icon + .ant-dropdown-menu-title-content {
+  margin-inline-start: 0;
+}
+.studio-context-menu .ant-dropdown-menu [role="menuitem"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

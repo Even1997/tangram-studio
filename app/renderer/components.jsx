@@ -22,11 +22,11 @@ import {
   Trash2, Copy, Upload, Download, Save, Settings, Sun, Moon,
   Ellipsis, Undo2, Redo2, X, Minus, Expand, Eye, EyeOff,
   LockKeyhole, LockKeyholeOpen, Palette, UserRound, Move, Shirt, Mountain, Sparkles,
-  Type, Shapes, ListTodo, Clock3, FolderOpen, Check, Focus, MousePointer2,
+  Type, Shapes, ListTodo, ListTree, ArrowDownUp, Clock3, FolderOpen, Check, Focus, MousePointer2,
   Paintbrush, Eraser, Crop, SlidersHorizontal, PanelsTopLeft, AlignLeft, Rotate3d, Plug,
   SquareDashed, Blend, Clipboard, ZoomIn, ZoomOut, RefreshCw, ScanSearch, ListFilter,
   Info, CircleHelp, LoaderCircle, ArrowUp, ArrowDown, ChevronRight, ChevronDown, CloudDownload, CircleCheck,
-  Star, Pin, Pipette, Grid2x2, Table2, Terminal,
+  Star, Pin, Pipette, Grid2x2, Table2, FileText, Terminal, Blocks,
 } from 'lucide-react';
 import {usePreferences} from './preferences.jsx';
 import {messages} from './settings-messages.js';
@@ -45,10 +45,11 @@ const GithubOutlineIcon = ({ size = "1em", strokeWidth = 1.45, ...props }) => (
 );
 
 const icons = {
-  ppt: GalleryHorizontalEnd,
+  ppt: GalleryHorizontalEnd, word: FileText, excel: Table2,
   play: Play,
   back: ArrowLeft,
   home: House,
+  directory: FolderOpen,
   edit: PenLine,
   replace: ArrowLeftRight,
   camera: Camera,
@@ -95,6 +96,8 @@ const icons = {
   other: Shapes,
   generate: Sparkles,
   tasks: ListTodo,
+  outline: ListTree,
+  sort: ArrowDownUp,
   clock: Clock3,
   open: FolderOpen,
   check: Check,
@@ -133,6 +136,7 @@ const icons = {
   collapse: ChevronDown,
   cloudDownload: CloudDownload,
   checkCircle: CircleCheck,
+  studio: Blocks,
 };
 export function Icon({ name, className = "", ...props }) {
   const Component = icons[name] || Shapes;
@@ -289,9 +293,11 @@ export function SearchField({
   onChange,
   label = "搜索",
   placeholder = label,
+  inputRef,
 }) {
   return (
     <Input
+      ref={inputRef}
       aria-label={label}
       prefix={<Icon name="search" />}
       allowClear
@@ -378,7 +384,7 @@ export function ToolPopover({
         </div>
       }
     >
-      {showLabel ? <Button ref={trigger} className={triggerClassName} icon={icon} aria-label={label} aria-expanded={open}>{description ? <span className="control-copy"><strong>{label}</strong><small>{description}</small></span> : label}{description && <Icon name="collapse" className="control-chevron"/>}</Button> : <IconButton ref={trigger} className={triggerClassName} label={label} icon={icon} aria-expanded={open} />}
+      {showLabel ? <Button ref={trigger} className={triggerClassName} icon={icon} aria-label={label} title={label} aria-expanded={open}>{description ? <span className="control-copy"><strong>{label}</strong><small>{description}</small></span> : label}{description && <Icon name="collapse" className="control-chevron"/>}</Button> : <IconButton ref={trigger} className={triggerClassName} label={label} icon={icon} aria-expanded={open} />}
     </Popover>
   );
 }

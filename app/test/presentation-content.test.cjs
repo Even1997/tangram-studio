@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const ppt=require('../core/presentations.cjs'),C=require('../core/presentation-content.cjs');
-const {batch,listCommands}=require('../core/automation-commands.cjs');
+const {batch,listCommands}=require('./ppt-command-fixture.cjs');
 const base=()=>({id:'p',name:'内容测试',width:128,height:128,modules:[],recipes:[],assets:[],layers:[],jobs:[],presentations:[ppt.create()]});
 const update=(d,command,args)=>batch(d,[{name:'result',command,args}]);
 const patch=(s,text)=>C.setContent(s,{blocks:C.contentOf(s).blocks.map((b,i)=>i?b:{...b,text})});

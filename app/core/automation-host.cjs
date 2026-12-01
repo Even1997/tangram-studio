@@ -9,6 +9,7 @@ const {sceneNode}=require('./automation-scene.cjs');
 const Ajv = require('ajv');
 const {setTimeout:delay}=require('node:timers/promises');
 const MAX_BYTES=32*1024*1024;
+
 const toolSchemas={
   get_state:object({}),
   list_commands:object({domain:string,search:{type:'string',maxLength:256},schemas:{type:'boolean'}}),
@@ -19,14 +20,14 @@ const toolSchemas={
   preview:object({artboardId:string,id:string,mode:enumeration('composite','mask','overlay','original'),maxSize:{type:'integer',minimum:64,maximum:2048}},['artboardId']),
 };
 const ajv=new Ajv(),checks=Object.fromEntries(Object.entries(toolSchemas).map(([n,s])=>[n,ajv.compile(s)]));
-const compact = ({document,...state}) => ({...state,name:document?.name,pages:document?{canvas:require('./pages.cjs').list(document,'canvas'),layers:require('./pages.cjs').list(document,'layers')}:null,counts:document?{nodes:document.tugouCanvas?.nodes.length||0,edges:document.tugouCanvas?.edges.length||0,layers:document.layers.length,artboards:document.layers.filter(l=>l.artboard).length,assets:document.assets.length,prompts:document.modules.length,recipes:document.recipes.length,presentations:document.presentations?.length||0}:null});
+const compact = ({document,...state}) => ({...state,name:document?.name,pages:document?{canvas:require('./pages.cjs').list(document,'canvas'),layers:require('./pages.cjs').list(document,'layers')}:null,counts:document?{nodes:document.tugouCanvas?.nodes.length||0,edges:document.tugouCanvas?.edges.length||0,layers:document.layers.length,artboards:document.layers.filter(l=>l.artboard).length,assets:document.assets.length,prompts:document.modules.length,recipes:document.recipes.length,presentations:document.presentations?.length||0,wordDocuments:document.wordDocuments?.length||0,workbooks:document.workbooks?.length||0}:null});
 function collection(document,kind,args){
   if(kind==='presentation')return document.presentations||[];
   if(['slide','slideElement'].includes(kind)){if(!args.presentationId)fail('INVALID_ARGUMENT','请指定 presentationId');const p=find(document.presentations||[],args.presentationId);if(kind==='slide')return p.slides;if(!args.slideId)fail('INVALID_ARGUMENT','请指定 slideId');return find(p.slides,args.slideId).elements;}
   return ({canvasNode:document.tugouCanvas?.nodes||[],edge:document.tugouCanvas?.edges||[],layer:document.layers,artboard:document.layers.filter(l=>l.artboard),asset:document.assets,prompt:document.modules,recipe:document.recipes})[kind];}
 function summary(item,kind,workspaces){
-  if(kind==='presentation')return {...require('./automation-presentations.cjs').deckSummary(item),kind};
-  if(kind==='slide')return {...require('./automation-presentations.cjs').slideSummary(item),kind};
+  if(kind==='presentation')return {...require('./presentation-summary.cjs').deckSummary(item),kind};
+  if(kind==='slide')return {...require('./presentation-summary.cjs').slideSummary(item),kind};
   if(kind==='slideElement')return {id:item.id,kind,type:item.kind,text:item.text?.slice(0,120),assetId:item.assetId,x:item.x,y:item.y,w:item.w,h:item.h,rotation:item.rotation,visible:item.visible!==false,locked:!!item.locked};
   return {id:item.id,kind,type:item.type||item.kind,name:item.name||item.data?.name||item.data?.binding?.snapshot?.name,parentId:item.parentId,position:item.position,...(kind==='asset'?{rating:item.rating||0,workspaces:workspaces?.get(item.id)||[],width:item.width,height:item.height}:{}),...(kind==='layer'||kind==='artboard'?{x:item.x,y:item.y,width:item.width,height:item.height,printSize:item.printSize,shape:item.shape,rotation:item.rotation,visible:item.visible,locked:item.locked,hasMask:!!item.mask,coordinateSpace:'parent-local'}:{}),...(kind==='edge'?{source:item.source,target:item.target}:{})};}
 
@@ -43,7 +44,7 @@ class RequestJournal {
   }
 }
 
-async function createDispatcher({ui,capture,projects,connections,tasks,workflow,generation,analysis,localAI,imageTools,cloud,semantic,root,filesRoot,fonts=new (require('./font-service.cjs').FontService)(root,tasks)}){
+async function createDispatcher({ui,capture,projects,studios,connections,tasks,workflow,generation,analysis,localAI,imageTools,cloud,semantic,root,filesRoot,fonts=new (require('./font-service.cjs').FontService)(root,tasks)}){
   const journal=new RequestJournal(await safePath(root,'mcp-requests.json'));await journal.init();
   const rendererJobs=new Map();
   const snapshot=()=>ui('snapshot');
@@ -61,7 +62,7 @@ async function createDispatcher({ui,capture,projects,connections,tasks,workflow,
     if(!filename||filename.split(/[\\/]/).some(v=>v==='..'||v.includes(':')))fail('PATH_DENIED','路径不允许越界或包含备用数据流');
     return safePath(filesRoot,filename);
   };
-  const editBatch=async(state,steps)=>{
+  const editBatch=async(state,steps,registry)=>{
     const pages=require('./pages.cjs'),doc=project(state),targets={};
     for(const kind of pages.kinds){
       const deferred=pages.group(doc,kind).items.filter(p=>p.ref);
@@ -80,7 +81,7 @@ async function createDispatcher({ui,capture,projects,connections,tasks,workflow,
       if(!targets[kind]&&ids.size)targets[kind]=[...ids];
     }
     if(Object.keys(targets).length)state=await ui('pages.load',targets,state.revision);
-    const result=await commands.batch(project(state),steps,args=>ui('layout.measure',args,state.revision));
+    const result=await registry.batch(project(state),steps,args=>ui('layout.measure',args,state.revision));
     const unchanged=steps.every(s=>['layer.align','layer.distribute','layer.scaleSelection'].includes(s.command)&&result.results[s.name].changed===false);
     if(unchanged){
       const latest=await snapshot();guard(latest,state.revision);
@@ -89,54 +90,54 @@ async function createDispatcher({ui,capture,projects,connections,tasks,workflow,
     return {...await commit(state,result.document),results:result.results};
   };
   const writeNew=async(filename,bytes)=>{const file=await filePath(filename);await fs.mkdir(path.dirname(file),{recursive:true});await filePath(filename);await fs.writeFile(file,bytes,{flag:'wx',mode:0o600});return {path:file,bytes:bytes.length};};
-  return async(method,args,{signal,onProgress}={})=>{
+  return async(method,args,options={})=>{
     if(!checks[method]?.(args))fail('INVALID_ARGUMENT',`不支持的请求或参数：${method}`);
-    if(method==='list_commands'){
+    if (studios?.size && (method === 'get_state' || method === 'list_commands' ||
+      method === 'run_command' && studios.ownsCommand(args.command) || method === 'batch' && args.steps.some(s=>studios.ownsCommand(s.command)))) {
+      return studios.withMcp(snapshots=>dispatch(method,args,options,snapshots));
+    }
+    return dispatch(method,args,options);
+  };
+  async function dispatch(method,args,{signal,onProgress},snapshots=[]) {
+    const registry = snapshots.length ? commands.withStudios(snapshots) : commands;
+    if (method === 'get_state' || method === 'list_commands') {
+      const components = snapshots.map(s=>({id:s.id,installedVersion:s.version,mcpCommands:s.commands?.declared.length || 0}));
+      if (method === 'get_state') {
+        const catalog = registry.listCommands(undefined, false);
+        const state = await snapshot();
+        return {...compact(state),filesRoot,limits:{batchSteps:100,queryPage:100,previewEdge:2048,rasterPixels:16000000,sceneRenderObjects:200,sceneModelVertices:1000000,modelFileBytes:67108864},
+          capabilities:{commands:catalog.length,domains:[...new Set(catalog.map(c => c.name.split('.')[0]))],studios:components}};
+      }
       const schemas=args.schemas??!!args.domain,terms=(args.search||'').toLowerCase().split(/\s+/).filter(Boolean);
-      const found=commands.listCommands(args.domain,schemas).filter(c=>terms.every(term=>(c.name.replaceAll('.',' ')+' '+c.name+' '+c.description).toLowerCase().includes(term)));
-      return {commands:found,total:found.length,schemaMode:schemas?'full':'summary'};
+      const found=registry.listCommands(args.domain,schemas).filter(c=>terms.every(term=>(c.name.replaceAll('.',' ')+' '+c.name+' '+c.description).toLowerCase().includes(term)));
+      return {commands:found,total:found.length,schemaMode:schemas?'full':'summary',studios:components};
     }
     const state=await snapshot();
-    if(method==='get_state')return {...compact(state),filesRoot,limits:{batchSteps:100,queryPage:100,previewEdge:2048,rasterPixels:16000000,sceneRenderObjects:200,sceneModelVertices:1000000,modelFileBytes:67108864},capabilities:{commands:commands.listCommands().length,domains:[...new Set(commands.listCommands().map(c=>c.name.split('.')[0]))]}};
     if(method==='query_objects'||method==='get_object'){
       const doc=project(state),isScene=['sceneObject','camera'].includes(args.kind);
       if(isScene&&!args.nodeId)fail('INVALID_ARGUMENT','查询 3D 物体或机位必须指定 nodeId');
       const list=isScene?sceneNode(doc,args.nodeId).data.scene[args.kind==='camera'?'cameras':'objects']:collection(doc,args.kind,args);
-      if(method==='get_object'){const item=find(list,args.id);return {revision:state.revision,kind:args.kind,object:args.kind==='presentation'?{...require('./automation-presentations.cjs').deckSummary(item),slides:item.slides.map(require('./automation-presentations.cjs').slideSummary)}:args.kind==='slide'?{...item,content:require('./presentation-content.cjs').contentOf(item),contentStatus:require('./presentation-content.cjs').contentStatus(item)}:item};}
+      if(method==='get_object'){const item=find(list,args.id);return {revision:state.revision,kind:args.kind,object:args.kind==='presentation'?{...require('./presentation-summary.cjs').deckSummary(item),slides:item.slides.map(require('./presentation-summary.cjs').slideSummary)}:args.kind==='slide'?{...item,content:require('./presentation-content.cjs').contentOf(item),contentStatus:require('./presentation-content.cjs').contentStatus(item)}:item};}
       const matched=list.filter(v=>!args.search||[v.id,v.name,v.text,v.data?.name,v.data?.text].some(s=>String(s||'').toLowerCase().includes(args.search.toLowerCase()))),offset=args.offset||0,limit=args.limit||50;
       const workspaces=args.kind==='asset'?require('./materials.cjs').materialWorkspaces(doc):null;
       return {revision:state.revision,total:matched.length,offset,nextOffset:offset+limit<matched.length?offset+limit:null,objects:matched.slice(offset,offset+limit).map(v=>({...summary(v,args.kind,workspaces),...(['slide','slideElement'].includes(args.kind)?{index:list.indexOf(v)}:{})}))};
     }
     if(method==='preview'){project(state);return ui('preview',args);}
     if(method==='batch'){
-      guard(state,args.expectedRevision);return editBatch(state,args.steps);
+      guard(state,args.expectedRevision);return editBatch(state,args.steps,registry);
     }
-    const name=args.command,input=args.args||{},command=commands.validate(name,input);
+    const name=args.command,input=args.args||{},command=registry.validate(name,input);
     if(!['read','task'].includes(command.effect))guard(state,args.expectedRevision);
     if(name==='ui.capture'){if(!capture)fail('UNAVAILABLE','当前会话不支持界面截图');return capture(input);}
     if(name.startsWith('ui.'))return ui(name,input,state.revision);
-    if(name==='ppt.list')return {revision:state.revision,presentations:(project(state).presentations||[]).map(require('./automation-presentations.cjs').deckSummary)};
-    if(name==='ppt.get'){
-      const p=find(project(state).presentations||[],input.presentationId),{deckSummary,slideSummary}=require('./automation-presentations.cjs');
-      const s=input.slideId?find(p.slides,input.slideId):null,{contentOf,contentStatus}=require('./presentation-content.cjs');
-      return {revision:state.revision,presentation:deckSummary(p),...(s?{slide:{...s,content:contentOf(s)},contentStatus:contentStatus(s)}:{slides:p.slides.map(slideSummary)})};
-    }
-    if(['ppt.open','ppt.close','ppt.preview','ppt.present'].includes(name)){
-      project(state);const result=await ui(name,input,state.revision);
-      if(name==='ppt.preview'){if(!capture)fail('UNAVAILABLE','当前会话不支持界面截图');return {...await capture({region:'pptSlide',maxSize:input.maxSize}),presentation:result.presentation};}
-      return compact(result);
-    }
-    if(name==='ppt.export'){
-      const p=find(project(state).presentations||[],input.presentationId);await filePath(input.path);
-      if(path.extname(input.path).toLowerCase()!=='.pptx')fail('INVALID_ARGUMENT','导出文件必须为 .pptx');
-      const bytes=await require('./presentation-export.cjs').exportPresentation(p,state.document.assets,root);
-      signal?.throwIfAborted();guard(await snapshot(),state.revision);
-      return {revision:state.revision,presentationId:p.id,...await writeNew(input.path,bytes)};
+    if ((['ppt','word','excel'].includes(name.split('.')[0]) || snapshots.some(s=>name.startsWith(s.id+'.'))) && command.effect !== 'document') {
+      return command.apply({state,project,ui,capture,compact,filePath,writeNew,exportPresentation:(deck,assets)=>require('./presentation-export.cjs').exportPresentation(deck,assets,root),
+        checkRevision:async()=>{signal?.throwIfAborted();guard(await snapshot(),state.revision);}},input);
     }
     if(name==='page.list')return {pages:require('./pages.cjs').list(project(state),input.kind),revision:state.revision};
     if(name==='page.activate')return ui(name,input,state.revision);
     if(command.effect==='document'){
-      const {results,...updated}=await editBatch(state,[{name:'result',command:name,args:input}]);
+      const {results,...updated}=await editBatch(state,[{name:'result',command:name,args:input}],registry);
       return {...updated,...results.result};
     }
     if(command.effect==='session')return compact(await ui(name,input,state.revision));

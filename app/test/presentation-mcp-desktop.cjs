@@ -9,7 +9,7 @@ setTimeout(()=>{report.failure='timeout';finish(1)},180000);
 app.on('browser-window-created',(_,w)=>{w.webContents.setBackgroundThrottling(false);w.webContents.on('console-message',e=>{if(e.level==='error')report.errors.push(e.message)});
 w.webContents.once('did-finish-load',async()=>{const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(r=>setTimeout(r,ms)),wait=async s=>{for(let i=0;i<150;i++){if(await js(s))return;await delay(50)}throw Error('Timeout '+s)},check=(name,ok)=>{assert.ok(ok,name);report.checks.push(name);console.log('PASS '+name)};
 try{
- await wait(`!!document.querySelector('.workspace-rail')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
+ await wait(`!!document.querySelector('.studio-header')`);for(let i=0;i<100&&!fs.existsSync(path.join(profile,'mcp-session.json'));i++)await delay(50);
  w.setSize(1280,800);w.showInactive();
  transport=new StdioClientTransport({command:process.env.TUGOU_MCP_BINARY||process.execPath,args:[process.env.TUGOU_TEST_APP?path.join(path.dirname(process.env.TUGOU_TEST_APP),'core/mcp.cjs'):path.resolve('core/mcp.cjs'),'--session',path.join(profile,'mcp-session.json')],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
  const client=new Client({name:'ppt-acceptance',version:'1'});await client.connect(transport);

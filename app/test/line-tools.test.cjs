@@ -61,7 +61,7 @@ test('PPTX exports native editable lines with exact endpoints, color and thickne
   }
 });
 test('MCP creates, updates, duplicates and protects locked lines without weakening other shapes',()=>{
-  const {batch}=require('../core/automation-commands.cjs'),base={id:'p',name:'lines',width:128,height:128,modules:[],recipes:[],assets:[],layers:[],jobs:[]},run=(d,command,args)=>batch(d,[{name:'r',command,args}]);
+  const {batch}=require('./ppt-command-fixture.cjs'),base={id:'p',name:'lines',width:128,height:128,modules:[],recipes:[],assets:[],layers:[],jobs:[]},run=(d,command,args)=>batch(d,[{name:'r',command,args}]);
   let result=run(base,'ppt.create',{layout:'blank'}),doc=result.document;const deck=doc.presentations[0],page={presentationId:deck.id,slideId:deck.slides[0].id};
   result=run(doc,'ppt.element.create',{...page,kind:'line',properties:{w:320,h:1,stroke:'#aabbcc',strokeWidth:3,linePoints:[1,.5,0,.5]}});doc=result.document;const target={...page,id:result.results.r.id};
   doc=run(doc,'ppt.element.update',{...target,patch:{strokeWidth:8}}).document;doc=run(doc,'ppt.element.duplicate',target).document;assert.equal(doc.presentations[0].slides[0].elements.length,2);

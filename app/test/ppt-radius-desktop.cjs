@@ -12,8 +12,8 @@ w.webContents.once('did-finish-load',async()=>{
  const capture=async n=>{w.showInactive();await delay(130);fs.writeFileSync(path.join(out,n+'.png'),(await w.webContents.capturePage()).toPNG())};
  const save=async()=>{await click('保存',`document.querySelector('.ppt-toolbar')`);await wait(`document.querySelector('.header-save-state').textContent.includes('已保存')`);return(await js(`tugou.open(${JSON.stringify(report.id)})`)).document};
  try{
-  await wait(`!!document.querySelector('.workspace-rail [aria-label=PPT]')`);w.setSize(1380,900);w.showInactive();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
-  if(await js(`document.documentElement.dataset.theme!=='light'`))await click('切换浅色主题');await click('PPT');await click('新建工程',`document.querySelector('.ppt-empty')`);await wait(`!!document.querySelector('.ppt-library')`);report.id=(await js('tugou.list()'))[0].id;
+  await wait(`!!document.querySelector('.studio-header')`);w.setSize(1380,900);w.showInactive();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
+  if(await js(`document.documentElement.dataset.theme!=='light'`))await click('切换浅色主题');await require('./open-workspace.cjs')(js,'PPT 演示');await click('新建工程',`document.querySelector('.ppt-empty')`);await wait(`!!document.querySelector('.ppt-library')`);report.id=(await js('tugou.list()'))[0].id;
   await click('新建 PPT');await fill('PPT 名称','矩形圆角验收');await click('创建 PPT',`document.querySelector('[role=dialog]')`);await wait(`!!document.querySelector('.ppt-editor')`);await click('矩形',`document.querySelector('.ppt-insert')`);
   await click('属性',`document.querySelector('.ppt-panel-toggles')`);await fill('宽度','400');await fill('高度','240');await fill('X','720');await fill('Y','240');let d=await save();const shape=d.presentations[0].slides[0].elements.at(-1),sel=`[data-element-id="${shape.id}"]`;
   check('new rectangle defaults to square',await js(`document.querySelector('[aria-label="圆角半径"]').value==='0'`));

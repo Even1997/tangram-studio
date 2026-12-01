@@ -1,0 +1,98 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),http=require('node:http');
+const {generateKeyPairSync,createHash}=require('node:crypto');
+const JSZip=require('jszip');
+const {StudioRegistry}=require('../core/studio-registry.cjs');
+const {buildPptStudio}=require('../scripts/build-ppt-studio.cjs');
+const {createDispatcher}=require('../core/automation-host.cjs');
+
+test('download, verify, export, update, recover and uninstall a separately versioned studio',async t=>{
+  const root=await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'tugou-ppt-package-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const output=path.join(root,'distribution');
+  const keys=generateKeyPairSync('ed25519');
+  const pack=version=>buildPptStudio({output,privateKey:keys.privateKey,version});
+  const first=await pack('1.0.0'), second=await pack('1.1.0');
+  let offer=first, damage=false;
+  const server=http.createServer(async(req,res)=>{
+    const bytes=await fs.readFile(path.join(output,req.url.slice(1)));
+    res.writeHead(200);res.end(damage?Buffer.alloc(bytes.length):bytes);
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+  const options={initial:first,publicKey:keys.publicKey,discover:async()=>offer,downloadUrl:v=>'http://127.0.0.1:'+server.address().port+'/tugou-ppt-api2-'+v+'.zip'};
+  const registry=new StudioRegistry(root,options);
+  // A legacy registration flag is not an installation.
+  await fs.writeFile(path.join(root,'studios.json'),'{"ppt":true}');
+  assert.equal((await registry.list())[0].registered,false);
+  await assert.rejects(registry.change('bad','install'));
+  await assert.rejects(registry.change('ppt','update'));
+  const client = await createDispatcher({root,filesRoot:root,studios:new (require('../core/studio-market.cjs').StudioMarket)(),ui:()=>assert.fail('discovery must not read the document')});
+  const catalog = () => client('list_commands',{domain:'ppt'});
+  assert.equal((await catalog()).total,24);
+  await registry.change('ppt','install');
+  assert.equal((await catalog()).total,24);
+  assert.deepEqual((await catalog()).studios,[]);
+  const firstJs=await registry.rendererAsset('1.0.0','editor.js');assert.ok(firstJs.length>10000);
+  const reopened=new StudioRegistry(root,options);
+  assert.equal((await reopened.list())[0].installedVersion,'1.0.0');
+  const deck=require('../core/presentations.cjs').create('独立组件验收');
+  const bytes=await reopened.exportPresentation(deck,[],root);
+  assert.ok((await JSZip.loadAsync(bytes)).file('ppt/slides/slide1.xml'));
+  offer=second;
+  assert.equal((await reopened.refresh())[0].updateAvailable,true);
+  damage=true;
+  await assert.rejects(reopened.change('ppt','update'));
+  assert.deepEqual(await reopened.rendererAsset('1.0.0','editor.js'),firstJs);
+  damage=false;
+  // A matching transport checksum must still fail if the signed component is modified.
+  const zip=await JSZip.loadAsync(await fs.readFile(path.join(output,second.name)));
+  zip.file('editor.js','invalid');
+  const tampered=await zip.generateAsync({type:'nodebuffer'});
+  const badName='tampered.zip';await fs.writeFile(path.join(output,badName),tampered);
+  const separate=new StudioRegistry(path.join(root,'bad'),{...options,initial:{...second,bytes:tampered.length,sha256:createHash('sha256').update(tampered).digest('hex')},downloadUrl:()=>options.downloadUrl('1.1.0').replace(second.name,badName)});
+  await assert.rejects(separate.change('ppt','install'),/校验/);
+  await Promise.all([reopened.change('ppt','update'),reopened.change('ppt','install')]);
+  assert.equal((await reopened.list())[0].installedVersion,'1.1.0');
+  const folder=path.join(root,'studio-components','ppt','releases');
+  assert.deepEqual(await fs.readdir(folder),['1.1.0']);
+  assert.deepEqual((await catalog()).studios,[]);
+  await assert.rejects(reopened.rendererAsset('1.0.0','editor.js'));
+  await assert.rejects(reopened.rendererAsset('1.1.0','exporter.cjs'));
+  await reopened.change('ppt','uninstall');
+  assert.deepEqual(await fs.readdir(folder),[]);
+  assert.equal((await catalog()).total,24);
+  assert.deepEqual((await catalog()).studios,[]);
+  assert.equal((await new StudioRegistry(root,options).list())[0].registered,false);
+  assert.equal((await catalog()).commands.filter(c=>c.name==='ppt.create').length,1);
+
+});
+
+test('catalog retries respect GitHub deadlines and share one request', async t => {
+  const profile = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'studio-cooldown-'));
+  t.after(() => fs.rm(profile, {recursive:true, force:true}));
+  const registry = new StudioRegistry(profile);
+  let now = 1800000000000;
+  t.mock.method(Date, 'now', () => now);
+  let response;
+  const request = t.mock.method(globalThis, 'fetch', async () => response.clone());
+  const rateLimit = (status, headers, message) => new Response(JSON.stringify({message}), {status, headers});
+  response = rateLimit(403, {'x-ratelimit-remaining':'0', 'x-ratelimit-reset':String(now/1000+5)}, 'limit');
+  const first = registry.refresh();
+  assert.equal(first, registry.refresh());
+  await assert.rejects(first, error => error.retryAt === now+5000 && error.message.includes('已安装'));
+  await assert.rejects(registry.refresh(), /暂时限制/);
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal((await registry.list())[0].registered, false);
+  now += 5000;
+  response = rateLimit(429, {'retry-after':new Date(now+3000).toUTCString()}, '');
+  await assert.rejects(registry.refresh(), error => error.retryAt === now+3000);
+  now += 3000;
+  response = rateLimit(403, {}, 'secondary rate limit');
+  await assert.rejects(registry.refresh(), error => error.retryAt === now+60000);
+  now += 60000;
+  response = rateLimit(403, {}, 'forbidden');
+  await assert.rejects(registry.refresh(), error => !error.retryAt && error.message.includes('代理'));
+  response = new Response('[]');
+  assert.deepEqual(await registry.refresh(), await registry.list());
+  assert.equal(request.mock.callCount(), 5);
+});

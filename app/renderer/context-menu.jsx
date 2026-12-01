@@ -1,17 +1,18 @@
 import React,{useCallback,useEffect,useState} from 'react';
 import {Dropdown} from 'antd';
 import {createPortal} from 'react-dom';
+import './context-menu.css';
 
 export function useContextMenu(){
   const [context,setContext]=useState(null);
   const close=useCallback(()=>setContext(null),[]);
-  return {context,close,open:(event,target)=>{
-    if(event.defaultPrevented||event.target.closest('input,textarea,select,[contenteditable="true"]'))return;
+  return {context,close,open:(event,target,{allowEditable=false,anchor:trigger,point}={})=>{
+    if(event.defaultPrevented||(!allowEditable&&event.target.closest('input,textarea,select,[contenteditable="true"]')))return;
     event.preventDefault();event.stopPropagation();
-    const anchor=event.target.closest('button,[tabindex]')||event.target;
+    const anchor=trigger||event.target.closest('button,[tabindex]')||event.target;
     const rect=anchor.getBoundingClientRect();
-    const {clientX:x,clientY:y}=event;
-    setContext({...target,x:x||y?x:rect.left+8,y:x||y?y:rect.bottom,anchor});
+    const mouse=event.clientX||event.clientY;
+    setContext({...target,x:point?.x??(mouse?event.clientX:rect.left+8),y:point?.y??(mouse?event.clientY:rect.bottom),anchor});
   }};
 }
 

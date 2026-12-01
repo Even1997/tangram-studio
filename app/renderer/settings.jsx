@@ -39,7 +39,7 @@ export function SettingsWorkspace({openModels,modelsOpen}){
       {(failure||error)&&<div role="alert" className="settings-error">{failure||t('saveFailed')}</div>}{notice&&<p role="status" className="settings-success">{t(notice)}</p>}
       {tab==='general'&&<>
         <Group icon="text" title={t('languageGroup')}>{dropdown('language',Object.entries(languages),'languageHint',value.followSystemLanguage)}{toggle('followSystemLanguage')}</Group>
-        <Group icon="home" title={t('startupGroup')}>{toggle('restoreProject','restoreHint')}{dropdown('startupWorkspace',['home','canvas','layers','prompts'].map(id=>[id,t(id)]),'startupWorkspaceHint',!value.restoreProject)}</Group>
+        <Group icon="home" title={t('startupGroup')}>{toggle('restoreProject','restoreHint')}{dropdown('startupWorkspace',['home','directory','canvas','layers','prompts','ppt','word','excel'].map(id=>[id,t(id)]),'startupWorkspaceHint',!value.restoreProject)}</Group>
       </>}
       {tab==='notifications'&&<Group icon="tasks" title={t('notificationGroup')}>{toggle('notifyTasks')}{toggle('sounds','soundsHint',!value.notifyTasks)}</Group>}
       {tab==='canvas'&&<><Group icon="canvas" title={t('canvasGridGroup')}>{dropdown('grid',['dots','lines','none'].map(id=>[id,t(id)]),'gridHint')}{dropdown('canvasGridSize',[16,24,32,48,64].map(v=>[v,v+' px']))}</Group><Group icon="action" title={t('canvasInteractionGroup')}>{toggle('canvasSnap','canvasSnapHint')}{dropdown('canvasWheel',[['pan',t('wheelPan')],['zoom',t('wheelZoom')]],'canvasWheelHint')}{toggle('canvasMinimap','canvasMinimapHint')}</Group></>}

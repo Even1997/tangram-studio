@@ -76,15 +76,16 @@ function Player({deck,assets,index,setIndex,full,onClose}){
   </div>;
 }
 
-export function PresentationsWorkspace({record,change,disabled,createProject,save,undo,redo,canUndo,canRedo,focusTarget}){
+export function PresentationsWorkspace({record,change,disabled,createProject,save,undo,redo,canUndo,canRedo,focusTarget,onDeckChange}){
   const doc=record?.document,decks=doc?.presentations||[],assets=doc?.assets||[];
-  const [active,setActive]=useState(null),[pageId,setPageId]=useState(null),[selection,setSelection]=useState(null),[dialog,setDialog]=useState(null),[query,setQuery]=useState(''),[listPage,setListPage]=useState(0),[player,setPlayer]=useState(null),[failure,setFailure]=useState(''),[notice,setNotice]=useState(''),[working,setWorking]=useState(false),[preview,setPreview]=useState(null),[picker,setPicker]=useState(false);
+  const [active,setActive]=useState(focusTarget?.deckId || null),[pageId,setPageId]=useState(null),[selection,setSelection]=useState(null),[dialog,setDialog]=useState(null),[query,setQuery]=useState(''),[listPage,setListPage]=useState(0),[player,setPlayer]=useState(null),[failure,setFailure]=useState(''),[notice,setNotice]=useState(''),[working,setWorking]=useState(false),[preview,setPreview]=useState(null),[picker,setPicker]=useState(false);
   const gesture=useRef(null),latest=useRef(null),mounted=useRef(true);
   const [sidebar,setSidebar]=useState('pages'),[panel,setPanel]=useState('design'),dragPage=useRef(null),contentHistory=useRef(null);
   const [editingText,setEditingText]=useState(null);
   const [drawLine,setDrawLine]=useState(false),[dockOpen,setDockOpen]=useState(false),[designTab,setDesignTab]=useState('properties');
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const deck=decks.find(d=>d.id===active),current=deck?.slides.find(s=>s.id===pageId)||deck?.slides[0],chosen=current?.elements.find(e=>e.id===selection),busy=disabled||working;
+  useEffect(()=>{onDeckChange?.(deck?.id || null);},[deck?.id,onDeckChange]);
   const zoom=usePptZoom(deck,sidebar==='pages',gesture);
   const dockTab=panel==='design'?designTab:panel;
   const textChosen=chosen?.kind==='text'?chosen:null,textDisabled=busy||!textChosen||!!chosen.locked;
@@ -93,7 +94,8 @@ export function PresentationsWorkspace({record,change,disabled,createProject,sav
   latest.current={doc,deck,current,busy};
   useEffect(()=>{if(player&&!deck)setPlayer(null);else if(player&&player.start>=deck.slides.length)setPlayer(p=>p?{...p,start:deck.slides.length-1}:null);},[deck,player]);
   useEffect(()=>{
-    if(!focusTarget?.deckId)return;
+    if(!focusTarget)return;
+    if(!focusTarget.deckId){setActive(null);setPageId(null);setPlayer(null);return;}
     const targetDeck=decks.find(d=>d.id===focusTarget.deckId);
     if(!targetDeck)return;
     setActive(targetDeck.id);

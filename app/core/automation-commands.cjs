@@ -234,7 +234,7 @@ define('project.open','打开已保存工程；有未保存修改时拒绝',{id:
 define('project.save','保存当前实时文档，使用磁盘版本检查',{},[],'session');
 define('history.undo','撤销一次编辑或整个批次',{},[],'session');
 define('history.redo','重做一次编辑或整个批次',{},[],'session');
-define('workspace.show','切换工作区',{workspace:enumeration('home','canvas','layers','prompts','assets','tools','fonts','ppt'),layerIds:ids},['workspace'],'session');
+define('workspace.show','切换工作区',{workspace:enumeration('home','canvas','layers','prompts','assets','tools','fonts','ppt','word','excel'),layerIds:ids},['workspace'],'session');
 define('models.status','读取供应商及模型可用状态；不返回 Key',{},[],'read');
 define('models.imageCapabilities','读取生图模型的合法比例、分辨率、尺寸与质量；省略 model 时使用共享生图模型。规则不代表供应商已验证',{model:string},[],'read');
 define('tools.status','读取本地图像工具与主体识别组件状态',{},[],'read');
@@ -273,13 +273,13 @@ define('image.metadata','查看素材中的可清理元数据；保留色彩配�
 define('image.processNode','运行画布工具台；结果在右侧生成并保留原图。cloudExtend 调用已配置的模型，可能收费；GIF 按 inputOrder 合并；本地 AI 工具需先安装组件',{nodeId:string,requestId:string},['nodeId','requestId'],'network');
 define('image.process','异步执行本地图像处理；返回任务 ID，结果进入素材库。抠图/超分需已安装模型；cutout.model 可选 u2netp（轻量 CPU）或 birefnet（精细，默认）。watermark 支持 auto/region/mask 本地可见水印修复；metadata 清理元数据并保留显示信息，均需手动下载组件。先查 tools.status',{ids,requestId:string,settings:{oneOf:Object.entries(imageDefaults).map(([operation,defaults])=>object({operation:{const:operation},...Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,operation==='watermark'&&k==='mode'?enumeration('auto','region','mask'):operation==='watermark'&&k==='radius'?{type:'integer',minimum:1,maximum:20}:operation==='metadata'&&k==='preserveDisplay'?{const:true}:operation==='cutout'&&k==='model'?enumeration('birefnet','u2netp'):operation==='cutout'&&k==='edgeShrink'?{type:'integer',minimum:0,maximum:4,description:'按原图像素收缩边缘，默认 0；可能损失细发丝'}:operation==='cutout'&&k==='edgeFeather'?{type:'number',minimum:0,maximum:4,description:'按原图像素向内羽化，默认 0；不会扩大透明区域的可见范围'}:typeof v==='number'?number:typeof v==='boolean'?bool:{type:'string',maxLength:512}])),...(operation==='resize'?{scale:{type:'number',minimum:.01,maximum:16}}:{}),...(operation==='extend'?{padding:{type:'number',minimum:0,maximum:10000}}:{})},['operation']))}},['ids','settings','requestId'],'localTask');
 
-function validate(name,args) {
-  const c=catalog.get(name);if(!c)fail('UNKNOWN_COMMAND',`未知命令：${name}`);
+function validate(name,args, entries=catalog) {
+  const c=entries.get(name);if(!c)fail('UNKNOWN_COMMAND',`未知命令：${name}`);
   if(!c.validate(args))fail('INVALID_ARGUMENT',`${name}: ${ajv.errorsText(c.validate.errors)}`);
   if(name==='paint.retouch'&&args.liquifyMode&&args.tool!=='liquify')fail('INVALID_ARGUMENT','liquifyMode 仅用于液化工具');
   return c;
 }
-function listCommands(domain,schemas=true){return [...catalog.values()].filter(c=>!domain||c.name.startsWith(domain+'.')).map(({validate,apply,inputSchema,...c})=>schemas?{...c,inputSchema}:{...c,required:inputSchema.required});}
+function listCommands(domain,schemas=true, entries=catalog){return [...entries.values()].filter(c=>!domain||c.name.startsWith(domain+'.')).map(({validate,apply,inputSchema,...c})=>schemas?{...c,inputSchema}:{...c,required:inputSchema.required});}
 function resolveRefs(value,results) {
   if(Array.isArray(value))return value.map(v=>resolveRefs(v,results));
   if(value&&typeof value==='object'){
@@ -292,7 +292,7 @@ function resolveRefs(value,results) {
   }
   return value;
 }
-function batch(document,steps,measureLayout) {
+function batch(document,steps,measureLayout, entries=catalog) {
   if(!Array.isArray(steps)||!steps.length||steps.length>100)fail('INVALID_ARGUMENT','批次需要 1–100 步');
   let draft=structuredClone(document);const results=Object.create(null);
   function runStep(i){
@@ -300,7 +300,7 @@ function batch(document,steps,measureLayout) {
     if(!step||Object.keys(step).some(k=>!['name','command','args'].includes(k))||!/^[a-zA-Z][\w-]{0,63}$/.test(step.name)||Object.hasOwn(results,step.name))fail('INVALID_ARGUMENT','步骤名称无效或重复');
     const stepError=e=>{e.message=`步骤 ${i+1} (${step.name}): ${e.message}`;throw e;};
     try {
-      const args=resolveRefs(step.args||{},results),c=validate(step.command,args);
+      const args=resolveRefs(step.args||{},results),c=validate(step.command,args,entries);
       if(c.effect!=='document')fail('NON_TRANSACTIONAL','批次仅允许可撤销文档编辑');
       const record=(result={})=>{
         draft=result.document||draft;
@@ -334,5 +334,34 @@ define('analysis.review','保存分析草稿的人工审阅文本、选用和全
 require('./automation-editing.cjs').register(define,{string,object,enumeration,ids,find,fail,editable,adjustmentSchema});
 require('./automation-ui.cjs').register({define,object,string,enumeration});
 require('./automation-pages.cjs').register({define,string,enumeration});
-require('./automation-presentations.cjs').register({define,string,object,enumeration,find,fail});
-module.exports={listCommands,validate,batch,fail,find,editable,object,string,ids,enumeration};
+require('./automation-office.cjs').register({define,string,object,find,fail});
+// Each installed version has its own immutable command set. Core definitions are never mutated.
+function studioCommands(id, register) {
+  const entries = new Map(catalog);
+  const compiler = new Ajv({allErrors:true});
+  const declared = [];
+  function define(name, description, properties, required, effect, apply) {
+    if (!name.startsWith(id + '.') || !/^[a-z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)+$/.test(name) ||
+        entries.has(name) || typeof description !== 'string' || !description ||
+        !['read','document','view','file'].includes(effect) || typeof apply !== 'function') throw Error('组件 MCP 命令声明无效：' + name);
+    const inputSchema = object(properties, required);
+    entries.set(name, {name,description,effect,inputSchema,validate:compiler.compile(inputSchema),apply});
+    declared.push({name,description,effect});
+  }
+  register({define,string,object,enumeration,find,fail});
+  return {declared, definitions:declared.map(({name})=>entries.get(name)), editable, validate:(name,args)=>validate(name,args,entries),
+    listCommands:(domain,schemas)=>listCommands(domain,schemas,entries),
+    batch:(document,steps,measure)=>batch(document,steps,measure,entries)};
+}
+const builtin = studioCommands('ppt', require('./automation-presentations.cjs').register);
+function withStudios(snapshots) {
+  const entries=new Map(catalog);
+  for(const definition of builtin.definitions)entries.set(definition.name,definition);
+  for(const {id,commands} of snapshots)for(const def of commands?.definitions || []) {
+    if(!def.name.startsWith(id+'.') || entries.has(def.name))throw Error('组件命令与内置能力冲突');
+    entries.set(def.name,def);
+  }
+  return {validate:(name,args)=>validate(name,args,entries),listCommands:(domain,schemas)=>listCommands(domain,schemas,entries),
+    batch:(document,steps,measure)=>batch(document,steps,measure,entries)};
+}
+module.exports={...builtin,studioCommands,withStudios,fail,find,editable,object,string,ids,enumeration};

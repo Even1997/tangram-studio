@@ -8,10 +8,12 @@ import './home.css';
 
 const verifyPrompt='请连接土狗，先调用 get_state 查看当前工程，再调用 list_commands 查看画布可用命令。只读取信息，暂不修改工程或生成图片。';
 const pageSize=6;
-export const workspaceNames={prompts:'提示词工作台',canvas:'无限画布',layers:'图层编辑器',ppt:'PPT',tools:'图像工具',assets:'素材库',fonts:'字体'};
+export const workspaceNames={directory:'目录',prompts:'提示词工作台',canvas:'无限画布',layers:'图层编辑器',ppt:'PPT',word:'Word 文档',excel:'Excel 工作簿',tools:'图像工具',assets:'素材库',fonts:'字体'};
 const moduleCards=[
   ['canvas','无限画布','节点串联生图与工具',true],
   ['layers','图层编辑器','多画板排版与蒙版',true],
+  ['word','Word 文档','撰写正文、设置标题并导出 DOCX',false],
+  ['excel','Excel 工作簿','编辑表格、计算数据并导出 XLSX',false],
   ['ppt','PPT','大纲、设计与讲稿',false],
   ['prompts','提示词','可复用模块与配方',true],
   ['tools','图像工具','抠图、超分与 GIF',true],
@@ -49,7 +51,7 @@ export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksRe
         <h1>首页</h1>
         <section className="home-stats" aria-label="创作统计">{stats.map(([label,value,hint])=><article key={label} title={hint}><strong aria-label={`${label}数量`}>{value===null?'—':value.toLocaleString(locale)}</strong><span>{label}</span></article>)}</section>
       </div>
-      <div className="home-actions"><Button type="default" icon="connect" onClick={()=>setGuideOpen(true)}>MCP 连接</Button><Button primary className="home-create" icon="add" disabled={busy} onClick={create}>新建工程</Button></div>
+      <div className="home-actions"><Button type="default" icon="studio" onClick={()=>navigate('studio')}>工作室</Button><Button type="default" icon="connect" onClick={()=>setGuideOpen(true)}>MCP 连接</Button><Button primary className="home-create" icon="add" disabled={busy} onClick={create}>新建工程</Button></div>
     </header>
 
     <section className="home-section home-current">
@@ -73,7 +75,7 @@ export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksRe
         {[0,1,2].map(index=>{
           const item=thumbs[index];
           const [fallbackId,fallbackLabel]=quickCards[index];
-          const unavailable=!record&&!item&&fallbackId!=='ppt';
+          const unavailable=!record&&!item&&!['ppt','studio'].includes(fallbackId);
           return <button key={index} type="button" data-unavailable={unavailable||undefined} disabled={busy||unavailable} className="home-art-slot" onClick={()=>navigate(item?'assets':fallbackId)} title={item?`在素材库查看 ${item.name||'素材'}`:`打开${fallbackLabel}`}>
             {item?<><img src={item.src} alt={item.name||''} draggable={false}/><span>{item.name||'工程素材'}</span></>:<div className="home-art-empty"><Icon name={fallbackId}/><span>{fallbackLabel}</span></div>}
           </button>;

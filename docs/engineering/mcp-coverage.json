@@ -1,6 +1,9 @@
 {
   "scope": "独立桌面 app 的业务 IPC 与主要编辑动作；不包含历史 web 项目、第三方模型内部功能和每个视觉控件",
   "ipc": [
+    {"area":"工作室组件管理","status":"uiOnly","handlers":["listStudios","studioAction"],"commands":[],"note":"在工作室检查版本、安装、升级和卸载签名组件。PPT、Word 和 Excel 随主程序提供。"},
+    {"area":"工程目录导入","status":"uiOnly","handlers":["importDirectoryFiles","cancelDirectoryImport"],"commands":[],"note":"通过系统文件选择器导入，多文件任务可取消。"},
+    {"area":"Word 与 Excel 文件交换","status":"partial","handlers":["importOffice","exportOffice"],"commands":["word.export","excel.export"],"note":"在编辑器中使用系统文件对话框，导入为工程副本。MCP 使用 filesRoot 导出 .docx、.xlsx，word 和 excel 命令可读写工程内容。"},
     {"area":"PPT 文件导出","status":"covered","handlers":["presentationExport"],"commands":["ppt.export"],"note":"界面使用一次性保存令牌；MCP 使用受限 filesRoot 相对路径，拒绝覆盖与越界，导出前后校验实时 revision；均使用相同原生 PPTX 导出器"},
     {"area":"矢量路径 SVG 导出","status":"covered","handlers":["exportPathSvg"],"commands":["layer.exportSvg"],"note":"可导出单个路径或纯路径分组"},
     {"area":"PSD 文件互通","status":"uiOnly","handlers":["psdRead","psdWrite","psdCancel"],"commands":[],"note":"当前经图层界面选择本机文件，导入前审阅转换报告；PSD 文件读写尚未新增 MCP 命令，导入后的像素图层可沿用 layer/paint/mask 命令编辑"},

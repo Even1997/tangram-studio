@@ -76,13 +76,17 @@ export function ShortcutsDialog({ close }) {
 
 const WORKSPACES = [
   ["home", "首页", "home", "home shouye 概览"],
+  ["directory", "目录", "directory", "directory mulu 工程内容"],
   ["prompts", "提示词工作台", "prompts", "prompts tishici 配方 模块"],
   ["canvas", "无限画布", "canvas", "canvas huabu 节点 生成"],
   ["layers", "图层编辑器", "layers", "layers tuceng 画板 修图"],
+  ["word", "Word 文档", "word", "word docx 文字 文档"],
+  ["excel", "Excel 工作簿", "excel", "excel xlsx 电子表格 工作表"],
   ["ppt", "PPT 演示", "ppt", "ppt slides 演示文稿"],
   ["tools", "图像工具", "tools", "tools gongju 裁剪 抠图 超分"],
   ["assets", "素材库", "assets", "assets sucai 图片"],
   ["fonts", "字体", "fonts", "fonts ziti"],
+  ["studio", "工作室", "studio", "studio gongzuoshi 工作室 组件 可选 官方"],
   ["settings", "设置", "settings", "settings shezhi 偏好 快捷键"],
 ];
 

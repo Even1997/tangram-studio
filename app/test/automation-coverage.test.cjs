@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const {ConnectionStore}=require('../core/connection.cjs');
 const {createDispatcher}=require('../core/automation-host.cjs');
-const {batch,validate,listCommands}=require('../core/automation-commands.cjs');
+const {batch,validate,listCommands}=require('./ppt-command-fixture.cjs');
 async function fixture(t,services={}){
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'tugou-mcp-coverage-'));
   t.after(async()=>{assert.equal(path.dirname(await fs.realpath(root)),await fs.realpath(os.tmpdir()));assert.ok(path.basename(root).startsWith('tugou-mcp-coverage-'));await fs.rm(root,{recursive:true,force:true});});
@@ -77,7 +77,7 @@ test('MCP unused asset deletion is undoable document data; referenced assets rej
   const result=batch(d,[{name:'remove',command:'asset.delete',args:{ids:['b']}}]);assert.deepEqual(result.document.assets,[{id:'a'}]);assert.equal(d.assets.length,2);
 });
 test('new commands have strict schemas and shared workflow fields are writable',()=>{
-  assert.equal(listCommands().length,217);
+  assert.equal(listCommands().length,227);
   validate('image.processNode',{nodeId:'tool',requestId:'once'});
   validate('canvas.update',{id:'tool',properties:{parameters:{model:'anime',scale:2}}});
   assert.ok(!listCommands().some(c=>c.name==='models.cli.save'));
