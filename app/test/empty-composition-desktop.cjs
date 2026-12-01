@@ -13,16 +13,18 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
  const input=async(label,value)=>{await js(`(()=>{const e=document.querySelector('[aria-label="${label}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(String(value))});e.dispatchEvent(new Event('input',{bubbles:true}))})()`);await delay(80);};
 
  await wait(`!!document.querySelector('.studio-header')`);await run('project.create',{name:'空白合成验收'});await run('workspace.show',{workspace:'layers'});await wait(`!!document.querySelector('.composite-empty')`);
- check('layer navigation and editor title use distinct descriptive names',await js(`document.querySelector('.workspace-rail [aria-current=page]').textContent==='图层'&&document.querySelector('.workspace-title').textContent==='图层编辑器'`));
- check('new layer page and empty state use editor terminology',await js(`document.querySelector('.page-tabs').textContent.includes('图层页 1')&&!!document.querySelector('[aria-label="新建图层页"]')&&document.querySelector('.composite-empty').textContent.includes('开始创作')`));
+ check('active document tab identifies the layer page',await js(`document.querySelector('.studio-tab-trigger[aria-selected="true"]')?.title==='图层页 1'`));
+ await js(`document.querySelector('[aria-label="新建或打开标签"]').click()`);await wait(`[...document.querySelectorAll('.studio-new-tab-menu button')].some(b=>b.textContent.trim()==='新建图层页')`);
+ check('new layer entry and empty workspace use editor terminology',await js(`document.querySelector('.composite-empty').textContent.includes('开始创作')`));
+ await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));`);
  const state=()=>call('get_state'),count=async()=>(await state()).counts.artboards;
  check('new project has zero artboards',await count()===0);
  check('empty workspace renders no canvas or board inspector',await js(`!document.querySelector('.layer-stage')&&!document.querySelector('.board-properties')`));
  await click('新建画板');await wait(`!!document.querySelector('.board-size-panel')`);await click('取消','.board-dialog-actions button');check('cancel leaves document clean and empty',await count()===0&&!(await state()).dirty);
  await run('project.save');const projectId=(await state()).projectId;
- await js(`sessionStorage.setItem('tugou-reload-view',JSON.stringify({id:${JSON.stringify(projectId)},workspace:'layers'}))`);w.webContents.reload();await wait(`!!document.querySelector('.composite-empty')`);
+ await js(`sessionStorage.setItem('tugou-reload-view',JSON.stringify({id:${JSON.stringify(projectId)},workspace:'layers'}))`);const loaded=new Promise(resolve=>w.webContents.once('did-finish-load',resolve));w.webContents.reload();await loaded;w.showInactive();await wait(`!!document.querySelector('.composite-empty')`);
  check('save and reload keep empty composition',await count()===0);
- for(const theme of ['light','dark']){w.setSize(940,680);await require('./system-menu.cjs')(js,theme==='light'?'切换浅色主题':'切换深色主题');await delay(150);w.showInactive();await delay(100);fs.writeFileSync(path.join(out,theme+'.png'),(await w.webContents.capturePage()).toPNG());w.hide();check(theme+' empty workspace fits narrow window',await js(`document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.composite-empty').getBoundingClientRect().bottom<=innerHeight`));}
+ for(const theme of ['light','dark']){w.setSize(940,680);await require('./system-menu.cjs')(js,theme==='light'?'切换浅色主题':'切换深色主题');await delay(150);w.showInactive();await delay(100);fs.writeFileSync(path.join(out,theme+'.png'),(await w.webContents.capturePage()).toPNG());check(theme+' empty workspace fits narrow window',await js(`document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.composite-empty').getBoundingClientRect().bottom<=innerHeight`));}
  await click('新建画板');await input('画板宽度',800);await input('画板高度',600);await click('创建画板');await wait(`!!document.querySelector('.layer-stage')`);
  check('explicit create makes exactly one board',await count()===1);
  await click('撤销');await wait(`!!document.querySelector('.composite-empty')`);check('undo returns to empty',await count()===0);

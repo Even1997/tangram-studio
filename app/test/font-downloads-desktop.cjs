@@ -18,7 +18,7 @@ setTimeout(()=>{report.failure='timeout';finish(1);},240000);
   app.on('browser-window-created',(_,w)=>{
     w.webContents.setBackgroundThrottling(false);w.webContents.on('console-message',e=>{if(e.level==='error'&&!e.message.includes('Offline test'))report.errors.push(e.message);});
     w.webContents.once('did-finish-load',async()=>{
-      const js=s=>w.webContents.executeJavaScript(s,true),delay=ms=>new Promise(r=>setTimeout(r,ms)),wait=async s=>{for(let i=0;i<300;i++){if(await js(s))return;await delay(60);}throw Error('Timeout '+s);};
+      const js=s=>w.webContents.executeJavaScript(s,true).catch(cause=>{throw Error('字体界面检查失败 '+s.slice(0,180),{cause});}),delay=ms=>new Promise(r=>setTimeout(r,ms)),wait=async s=>{for(let i=0;i<300;i++){if(await js(s))return;await delay(60);}throw Error('Timeout '+s);};
       const shot=async name=>{await delay(80);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
       const {bridge}=require(path.join(source,'core/mcp.cjs')),call=async(method,args={})=>{const r=await bridge(path.join(profile,'mcp-session.json'),method,args);if(!r.ok)throw Error(JSON.stringify(r.error));return r.value;},state=()=>call('get_state'),run=async(command,args={})=>call('run_command',{command,args,expectedRevision:(await state()).revision});
       const object=async id=>(await call('get_object',{kind:'layer',id})).object;
@@ -37,7 +37,20 @@ setTimeout(()=>{report.failure='timeout';finish(1);},240000);
         await wait(`Number(document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [role="progressbar"]')?.getAttribute('aria-valuenow'))>10`);check('cloud click displays circular download progress',true);await shot('progress');
         await wait(`!document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [data-font-id="lxgw-wenkai-regular"],.ant-select-dropdown:not(.ant-select-dropdown-hidden) [role="progressbar"]')`);
         check('cloud download leaves the selected font and document unchanged',(await object(id)).fontFamily===system.fontFamily&&(await object(id)).fontWeight===400);
-        await js(`document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [title="霞鹜文楷"]').click()`);
+        const chooseDownloaded=async(index,title)=>{
+          const option=`document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [title="'+${JSON.stringify(title)}+'"]')`;
+          const until=Date.now()+10000;
+          while(Date.now()<until){
+            if(await js(`(()=>{const el=${option};if(!el||el.querySelector('.font-cloud,[role=progressbar]'))return false;el.click();return true;})()`))return;
+            if(!await js(`document.querySelectorAll('.font-picker .ant-select')[${index}].querySelector('[aria-expanded]')?.getAttribute('aria-expanded')==='true'`)){
+              const point=await js(`(()=>{const e=document.querySelectorAll('.font-picker .ant-select')[${index}];e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);
+              for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,button:'left',clickCount:1,...point});
+            }
+            await delay(100);
+          }
+          throw Error('未找到可用字体选项 '+title);
+        };
+        await chooseDownloaded(0,'霞鹜文楷');
         for(let i=0;i<60&&(await object(id)).fontFamily!=='LXGW WenKai';i++)await delay(50);
         check('clicking the downloaded family applies it',(await object(id)).fontFamily==='LXGW WenKai');
         check('downloaded face loses its cloud icon',await js(`!document.querySelector('.font-picker [data-font-id="lxgw-wenkai-regular"]')`));
@@ -48,7 +61,7 @@ setTimeout(()=>{report.failure='timeout';finish(1);},240000);
         await js(`document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [data-font-id="lxgw-wenkai-500"]').click()`);
         await wait(`!!document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [role="progressbar"]')`);await wait(`!document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [role="progressbar"]')`);
         check('downloading a weight leaves the current weight unchanged',(await object(id)).fontWeight===400);
-        await js(`document.querySelector('.ant-select-dropdown:not(.ant-select-dropdown-hidden) [title="中等 · 500"]').click()`);
+        await chooseDownloaded(1,'中等 · 500');
         for(let i=0;i<100&&(await object(id)).fontWeight!==500;i++)await delay(50);report.downloadRequests=requests;
         check('second weight is a separate verified download',(await object(id)).fontWeight===500&&requests===2);const medium=await preview();check('genuine weight changes rendered glyph pixels',!normal.equals(medium));
         await run('history.undo');check('font change remains undoable',(await object(id)).fontWeight===400);await run('history.redo');await run('project.save');

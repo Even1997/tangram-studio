@@ -8,11 +8,11 @@
 
 <h1 align="center">七巧·Tangram Studio</h1>
 
-**AI image generation, image tools, layer editing, presentations, and font creation in one local project.**
+**Generate images and videos, edit layers, and work on presentations, documents and spreadsheets in a local project folder.**
 
 Tangram Studio is a creative workspace for everyone. Use each module independently, in any order. Work manually or connect an MCP-compatible AI client to use its canvas, image generation, image tools, and presentation features. Projects and assets stay on your computer; cloud generation and analysis use the model providers you configure.
 
-**Current stable release: v0.8.27 (published as Tugou)** · [Download](https://github.com/Even1997/tangram-studio/releases/latest) · [Release notes](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.27) · [Changelog](CHANGELOG.md) · [Developer guide](app/README.md)
+[Download the latest stable release](https://github.com/Even1997/tangram-studio/releases/latest) · [Changelog](CHANGELOG.md) · [Development guide](app/README.md)
 
 This page is available in English; the guides linked below are in Chinese. Some application labels remain in Chinese, so the instructions include the original menu names where useful.
 
@@ -25,6 +25,8 @@ This page is available in English; the guides linked below are in Chinese. Some 
 | Canvas | Connect text, references, generation workbenches, and image tools; results appear as separate image nodes to the right, ready for further processing or branches; select multiple images for side-by-side comparison |
 | Layers | Multiple artboards, a vertical tool rail and persistent layer list; inline text editing, selection formatting, lines, groups, masks, adjustments, effects, and basic PSD import/export |
 | PPT | A top formatting ribbon, inline text editing and selection formatting; multiple decks, outlines, speaker notes, lines, shapes, presentation mode, and editable `.pptx` export |
+| Directory | Browse real project folders, create and organize files, preview documents, and restore items from project trash |
+| Word and Excel | Edit rich text and worksheets, format selected content, and import or export DOCX and XLSX files |
 | Tools | Remove backgrounds, upscale, resize, crop, rotate, extend, and adjust images; combine images into GIFs, and connect supported image tools as canvas workbenches |
 | Assets | Import, search, preview, and reuse images and GIFs; inspect sources and generation details, and manage unused assets |
 | Fonts | Create font projects, import glyph sheets, recognize and review character mappings, adjust outlines, export TTF / WOFF2, and use the fonts in Tangram Studio |
@@ -38,13 +40,13 @@ Download an installer to get started. You do not need to clone the repository or
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | [Download EXE](https://github.com/Even1997/tangram-studio/releases/download/v0.8.27/tugou-0.8.27-win-x64.exe) |
-| macOS 13+ · Apple Silicon (M series) | [Download arm64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.27/tugou-0.8.27-mac-arm64.dmg) |
-| macOS 13+ · Intel | [Download x64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.27/tugou-0.8.27-mac-x64.dmg) |
+| Windows x64 | [Download EXE](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-win-x64.exe) |
+| macOS 13+ · Apple Silicon (M series) | [Download arm64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-mac-arm64.dmg) |
+| macOS 13+ · Intel | [Download x64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-mac-x64.dmg) |
 
-Mac ZIP packages are also available among the [release assets and SHA256 checksums](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.27). There is currently no official Linux installer.
+Mac ZIP packages are also available among the [release assets and SHA256 checksums](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.29). There is currently no official Linux installer.
 
-The Mac packages include a reduced-motion layout fix. [Mac source revision](https://github.com/Even1997/tangram-studio/tree/v0.8.27-mac.1)
+All three platform packages use the same version of the source. The macOS packages are ad-hoc signed and have not been notarized by Apple.
 
 - **Windows:** Run the EXE and follow the installer. The package has no commercial code signature, so Windows may show an unknown-publisher warning. Verify the download source and checksum.
 - **Mac:** Open the DMG for your processor and drag `Tugou.app` into Applications. The app currently uses ad-hoc signing and is not notarized by Apple. If macOS blocks the first launch, verify the source and follow the system's Privacy & Security instructions.
@@ -126,7 +128,7 @@ Development previews support UI hot reload. Changes to the main process, preload
 
 ## Documentation, license, and feedback
 
-- [Release notes](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.27) · [Changelog](CHANGELOG.md) · [Release verification](docs/engineering/release-v0.8.27-mac.md)
+- [Release notes](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.29) · [Changelog](CHANGELOG.md)
 - [PPT design and MCP workflow](docs/engineering/ppt-design-standard.md) · [Font catalog](app/assets/fonts/CATALOG.md)
 - [Developer guide](app/README.md) · [Documentation index](docs/index.md) · [Pending verification](docs/progress/pending-test.md) · [Roadmap](docs/progress/todo.md)
 

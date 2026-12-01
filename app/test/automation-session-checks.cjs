@@ -4,13 +4,14 @@ const {bridge}=require('../core/mcp.cjs');
 async function prepare({profile,js,check,sleep}){
  const descriptor=path.join(profile,'mcp-session.json');await sleep(300);check('ordinary launch leaves MCP disabled',!fs.existsSync(descriptor));
  assert.ok(await js(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='新建工程');b?.click();return !!b;})()`));
- await js(`document.querySelector('[aria-label="工程操作"]').click()`);await sleep(100);
+ for(let i=0;i<100&&!await js(`!!document.querySelector('[aria-label="切换项目"]')`);i++)await sleep(50);
+ await js(`document.querySelector('[aria-label="切换项目"]').click()`);await sleep(100);
  await js(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='重命名工程').click()`);
  for(let i=0;i<100&&!await js(`!!document.querySelector('input[aria-label="新工程名称"]')`);i++)await sleep(50);
  await js(`(()=>{const input=document.querySelector('input[aria-label="新工程名称"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'启用前编辑的工程');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await sleep(100);
  await js(`document.querySelector('[role="dialog"] form').requestSubmit()`);
- for(let i=0;i<100&&!await js(`document.querySelector('.project-menu').textContent.includes('启用前编辑的工程')`);i++)await sleep(50);
- assert.ok(await js(`document.querySelector('.project-menu').textContent.includes('启用前编辑的工程')`),'edit committed before enabling second process');
+ for(let i=0;i<100&&!await js(`document.querySelector('.studio-project-tab').textContent.includes('启用前编辑的工程')`);i++)await sleep(50);
+ assert.ok(await js(`document.querySelector('.studio-project-tab').textContent.includes('启用前编辑的工程')`),'edit committed before enabling second process');
  const enable=()=>new Promise((resolve,reject)=>{
   const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
   const child=spawn(process.env.TUGOU_MCP_BINARY||process.execPath,process.env.TUGOU_TEST_APP?['--mcp-enable']:[path.resolve('main.cjs'),'--mcp-enable'],{env,stdio:'ignore',windowsHide:true});

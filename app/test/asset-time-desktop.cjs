@@ -49,7 +49,7 @@ app.on('browser-window-created',(_,w)=>{
    await run('ui.navigate',{workspace:'canvas',nodeId:'panorama-node'});await wait(`!!document.querySelector('[data-id="panorama-node"] .node-result-caption time')`);
    check('panorama result displays its own name and completion time',await js(`document.querySelector('[data-id="panorama-node"] .node-result-caption time').dateTime===${JSON.stringify(generated.createdAt)}`));
    w.setSize(1380,900);await run('ui.navigate',{workspace:'assets'});await wait(`!!document.querySelector('.asset-card time')`);
-   check('library displays upload and completion dates under names',await js(`document.querySelectorAll('.asset-card time').length===2&&[...document.querySelectorAll('.asset-card time')].every(e=>e.previousElementSibling.tagName==='STRONG')`));
+   check('library displays upload and completion dates under names',await js(`document.querySelectorAll('.asset-card time').length===2&&[...document.querySelectorAll('.asset-card time')].every(time=>{const name=time.closest('.asset-caption')?.querySelector('strong');return name&&name.getBoundingClientRect().bottom<=time.getBoundingClientRect().top+1})`));
    await click('.asset-preview[aria-label="预览 上传的婚礼照片"]');
    check('library details include date',await js(`!!document.querySelector('.library-details .asset-time')`));await capture('library');
    await click('.library-details button','查看完整详情');await wait(`!!document.querySelector('#dialogs .asset-time')`);

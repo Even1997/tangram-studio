@@ -8,11 +8,11 @@
 
 <h1 align="center">七巧·Tangram Studio</h1>
 
-**把 AI 生图、图片处理、图层编辑、PPT 和字体创作放进同一个本地工程。**
+**在本地项目里编排画布、生成图片和视频、编辑图层，以及制作 PPT、Word 和 Excel 文件。**
 
 七巧是一款面向所有人的自由创作工作台，各模块可独立使用，没有必须遵循的创作顺序。你可以手动编辑，也可以把它连接到支持 MCP 的 AI 客户端，让 AI 使用画布、生图、图片工具和 PPT 等能力。工程与素材保存在本机；云端生成和分析使用你自己配置的模型服务。
 
-**当前稳定版：v0.8.27（以原名「土狗」发布）** · [下载安装](https://github.com/Even1997/tangram-studio/releases/latest) · [本版更新](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.27) · [更新日志](CHANGELOG.md) · [开发说明](app/README.md)
+[下载最新稳定版](https://github.com/Even1997/tangram-studio/releases/latest) · [更新日志](CHANGELOG.md) · [开发说明](app/README.md)
 
 ## 可以做什么
 
@@ -23,6 +23,8 @@
 | 画布 | 连接文字、参考图、生成台和图片工具台；结果在右侧生成独立图片节点，可继续串联或分支处理；选中多张图片可并排对比 |
 | 图层 | 多画板排版，左侧工具栏与常驻图层列表；文字原位编辑与选区格式、直线绘制、分组、蒙版、调色、特效及基础 PSD 导入导出 |
 | PPT | 顶部常用工具带，画布文字原位编辑与选区格式；支持多份文稿、大纲、讲稿、直线与形状、演示和可编辑 `.pptx` 导出 |
+| 目录 | 浏览真实项目文件夹，创建和整理文件，预览作品，恢复回收站中的文件 |
+| Word 与 Excel | 编辑富文本和工作表，设置局部格式，导入或导出 DOCX、XLSX |
 | 工具 | 抠图、超分、缩放、裁剪、旋转、扩边、调色等图片处理，以及多图合成 GIF；支持的图片工具也可作为画布工具台连接使用 |
 | 素材 | 导入、搜索、预览与复用图片和 GIF，查看来源、生成信息，管理未引用素材 |
 | 字体 | 创建字体项目，导入字形图集、识别与复核字符映射、调整轮廓、导出 TTF / WOFF2，并在七巧中使用 |
@@ -36,13 +38,13 @@
 
 | 平台 | 安装包 |
 | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/Even1997/tangram-studio/releases/download/v0.8.27/tugou-0.8.27-win-x64.exe) |
-| macOS 13+ · Apple Silicon（M 系列） | [下载 arm64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.27/tugou-0.8.27-mac-arm64.dmg) |
-| macOS 13+ · Intel | [下载 x64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.27/tugou-0.8.27-mac-x64.dmg) |
+| Windows x64 | [下载 EXE](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-win-x64.exe) |
+| macOS 13+ · Apple Silicon（M 系列） | [下载 arm64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-mac-arm64.dmg) |
+| macOS 13+ · Intel | [下载 x64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-mac-x64.dmg) |
 
-[完整附件与 SHA256 校验文件](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.27)中另有 Mac ZIP。当前没有正式 Linux 安装包。
+[完整附件与 SHA256 校验文件](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.29)中另有 Mac ZIP。当前没有正式 Linux 安装包。
 
-Mac 安装包包含减少动态效果模式下的界面修复，对应 [v0.8.27-mac.1 源码](https://github.com/Even1997/tangram-studio/tree/v0.8.27-mac.1)。
+三个平台的安装包使用同一版本源码。Mac 包使用临时签名，尚未经过 Apple 公证。
 
 - **Windows：**运行 EXE，按安装向导操作。当前安装包没有商业代码签名，系统可能提示未知发布者，请核对下载来源和校验值。
 - **Mac：**打开对应芯片的 DMG，将 `Tugou.app` 拖入 Applications 后运行。当前为 ad-hoc 签名，尚未完成 Apple 公证；首次打开若被拦截，请在确认来源后按系统「隐私与安全性」提示处理。
@@ -124,7 +126,7 @@ npm run dev
 
 ## 文档、许可与反馈
 
-- [版本说明](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.27) · [更新日志](CHANGELOG.md) · [发布验收](docs/engineering/release-v0.8.27-mac.md)
+- [版本说明](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.29) · [更新日志](CHANGELOG.md)
 - [PPT 设计与 MCP 流程](docs/engineering/ppt-design-standard.md) · [字体目录](app/assets/fonts/CATALOG.md)
 - [开发文档](app/README.md) · [文档索引](docs/index.md) · [待测试事项](docs/progress/pending-test.md) · [后续计划](docs/progress/todo.md)
 

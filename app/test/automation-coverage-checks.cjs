@@ -14,7 +14,7 @@ module.exports=async({run,state,query,object,check,js,shot,sleep,fixtureUrl,setF
  check('MCP responses and request journal omit written credentials',!JSON.stringify(configured).includes('coverage-secret')&&!fs.readFileSync(path.join(profile,'workspace/mcp-requests.json'),'utf8').includes('coverage-secret'));
  await assert.rejects(()=>run('models.key.delete',{id:a.id,settingsRevision:beforeFetch}),/CONFIG_CONFLICT/);check('stale settings cannot delete a Key',(await run('models.status')).connections.some(c=>c.id===a.id));
  check('configuration commits notify existing UI',await js('window.mcpConnectionUpdates>=7'));
- await js(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='模型连接');b.click();})()`);await sleep(250);
+ await js(`document.querySelector('[aria-label="模型连接"]').click()`);await sleep(250);
  check('existing model dialog displays MCP-created provider',await js(`!!document.querySelector('[aria-label="供应商 MCP 测试供应商"]')`));await shot('models');
  await js(`(()=>{const b=[...document.querySelectorAll('[role="dialog"] button')].find(b=>b.textContent.trim()==='取消');if(!b)throw Error('missing cancel');b.click();})()`);await sleep(150);
  const imported=await run('asset.import',{path:'result.png'}),imageId=imported.ids[0],other=(await run('asset.import',{path:'result.png'})).ids[0];
