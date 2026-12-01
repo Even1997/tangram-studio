@@ -10,6 +10,7 @@ import {
 } from "./components.jsx";
 import { originalUrl } from "./image-processing.js";
 import {MediaPreview} from './media-preview.jsx';
+import {toggleMaterialFavorite} from '../core/materials.cjs';
 
 const clampZoom = (s) => Math.max(0.25, Math.min(8, s));
 
@@ -174,6 +175,9 @@ export function MaterialDetails({
         </div>
         <div className="material-details-side">
           <div className="material-details-actions">
+            <Button icon="bookmark" aria-pressed={!!asset.favorite} onClick={()=>change(toggleMaterialFavorite(document,asset.id))}>
+              {asset.favorite?'取消收藏':'收藏素材'}
+            </Button>
             <Button iconOnly
               icon="copy"
               disabled={!details?.prompt}

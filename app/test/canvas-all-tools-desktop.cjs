@@ -41,9 +41,13 @@ app.on('browser-window-created',(_,w)=>{
    await js(`tugou.open('${project}').then(r=>tugou.save(r.id,{...r.document,assets:${JSON.stringify([original,second])},imageToolLuts:[${JSON.stringify(lut)}]},r.revision))`);await run('project.open',{id:project});
    const source=(await run('canvas.create',{type:'asset',sourceId:original.id,position:{x:0,y:0}})).id,secondary=(await run('canvas.create',{type:'asset',sourceId:second.id,position:{x:0,y:300}})).id;
    await run('ui.navigate',{workspace:'canvas'});await click('添加节点');
-   const names=require(path.join(appRoot,'core/canvas-tools.cjs')).names;
-   check('all 20 current tools appear in add-node menu',await js(`${JSON.stringify(Object.values(names))}.every(name=>[...document.querySelectorAll('.canvas-node-picker [role=menuitem]')].some(e=>e.textContent===name))`));
+   const {names,groups}=require(path.join(appRoot,'core/canvas-tools.cjs'));
+   for(const [group,tools] of groups){
+     await click(group,`document.querySelector('.canvas-node-picker')`);
+     check(group+' exposes its tools',await js(`${JSON.stringify(Object.values(tools))}.every(name=>[...document.querySelectorAll('.canvas-node-picker [role=menuitem]')].some(e=>e.textContent===name))`));
+   }
    check('removed tools are absent from canvas menu',await js(`!['AI 局部修改','框选提取','选区替换'].some(name=>[...document.querySelectorAll('.canvas-node-picker [role=menuitem]')].some(e=>e.textContent===name))`));
+   await click('基础处理',`document.querySelector('.canvas-node-picker')`);
    await click('水平镜像',`document.querySelector('.canvas-node-picker')`);
    const created=(await call('query_objects',{kind:'canvasNode',limit:100})).objects.find(n=>n.type==='imageTool');check('menu creates a real mirror workbench',(await node(created.id)).data.operation==='mirror');
    const options={upscale:{model:'anime',scale:2},cutout:{model:'u2netp'},crop:{left:1,top:1,width:4,height:3},resize:{scale:2},extend:{padding:2},tile:{width:12,height:8},pattern:{width:12,height:8},lut:{lutId:'identity'},split:{splitMode:'grid',rows:2,columns:2},cloudExtend:{width:16,height:14,left:4,top:4},gif:{width:8,height:6,delay:100,frameDelays:{[secondary]:200}}};

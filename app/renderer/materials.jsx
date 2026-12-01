@@ -7,7 +7,7 @@ import { useClipboardImagePaste } from "./image-clipboard.js";
 import { CanvasImageViewer } from "./canvas-image-viewer.jsx";
 import { exportContactSheet } from "./contact-sheet.js";
 import { originalUrl } from "./image-processing.js";
-import {filterMaterials,materialSource,materialWorkspaces} from '../core/materials.cjs';
+import {filterMaterials,materialSource,materialWorkspaces,toggleMaterialFavorite} from '../core/materials.cjs';
 import {dragMaterial} from './material-drag.js';
 import {useImageImport,hasImageFiles} from './use-image-import.js';
 import { MaterialDetails } from "./material-details.jsx";
@@ -33,6 +33,7 @@ const workspaceLabels = { canvas: "画布", layers: "图层", ppt: "PPT", unused
 export function AssetLibrary({ projectId, document, change, addToCanvas, addToLayers, addToPpt, pinAsset, rateAsset, extractPalette, editImages, analyzeImage, replaceLayer, replacementTarget, disabled }) {
   const theme = useTheme();
   const [workspaceFilter,setWorkspaceFilter]=useState('all'),[source,setSource]=useState('all'),[minRating,setMinRating]=useState(0),[shape,setShape]=useState('all'),[sort,setSort]=useState('newest');
+  const [favoritesOnly,setFavoritesOnly]=useState(false);
   const [scopeDoc,setScopeDoc]=useState(document);
   useEffect(()=>{
     setScopeDoc(document);
@@ -60,14 +61,16 @@ export function AssetLibrary({ projectId, document, change, addToCanvas, addToLa
     [quickLookId, setQuickLookId] = useState(null);
   const latest = useRef(document);
   const [notice,setNotice]=useState('');
-  useUiView('assets',{get:()=>({workspaceFilter,source,shape,sort,query,focused,selected,density}),restore:v=>{if(v.workspaceFilter)setWorkspaceFilter(v.workspaceFilter);setSource(v.source);setShape(v.shape);setSort(v.sort);setQuery(v.query);setFocused(v.focused);setSelected(v.selected);setDensity(v.density);}});
+  useUiView('assets',{get:()=>({favoritesOnly,workspaceFilter,source,shape,sort,query,focused,selected,density}),restore:v=>{setFavoritesOnly(!!v.favoritesOnly);if(v.workspaceFilter)setWorkspaceFilter(v.workspaceFilter);setSource(v.source);setShape(v.shape);setSort(v.sort);setQuery(v.query);setFocused(v.focused);setSelected(v.selected);setDensity(v.density);}});
   latest.current = document;
   const run = async (operation) => {
     setError('');
     try { await operation(); } catch(e) { setError(e.message); }
   };
   const saveImage=id=>run(async()=>{setNotice('');const kind=latest.current.assets.find(a=>a.id===id)?.kind;if(await window.tugou.exportAsset(projectId,latest.current,id))setNotice(kind&&kind!=='image'?'已导出素材':'已保存图片');});
+  const toggleFavorite=id=>change(toggleMaterialFavorite(latest.current,id));
   const menuItems=asset=>[
+    item('favorite',asset.favorite?'取消收藏':'收藏素材',()=>toggleFavorite(asset.id),{disabled}),
     item('preview','查看素材详情',()=>setPreview(asset.id)),
     ...(rateAsset?[{key:'rate',label:`星级评分${asset.rating?`（${asset.rating}星）`:''}`,children:[5,4,3,2,1,0].map(n=>item(`rate-${n}`,n?`${'★'.repeat(n)} ${n} 星`:'清除评分',()=>rateAsset(asset.id,n)))}]:[]),
     item('canvas','添加到画布',()=>addToCanvas('asset',asset.id),{disabled}),
@@ -80,7 +83,9 @@ export function AssetLibrary({ projectId, document, change, addToCanvas, addToLa
     ]:[]),
     ...(asset.kind==='text'?[item('text','复制文字',()=>run(()=>window.tugou.copyText(asset.text||'')))]:[]),
   ];
-  const assets = useMemo(()=>filterMaterials(document.assets,{query,source,workspace:workspaceFilter,workspaces,shape,sort,minRating}),[document.assets,query,source,workspaceFilter,workspaces,shape,sort,minRating]);
+  const assets = useMemo(()=>filterMaterials(document.assets,{query,source,workspace:workspaceFilter,workspaces,shape,sort,minRating,favoritesOnly}),[favoritesOnly,document.assets,query,source,workspaceFilter,workspaces,shape,sort,minRating]);
+  const noFavorites = favoritesOnly && !assets.length && !document.assets.some(asset=>asset.favorite);
+  const filtered = query || favoritesOnly || workspaceFilter!=='all' || source!=='all' || shape!=='all' || minRating>0;
   const detail=assets.find(a=>a.id===focused)||assets[0];
   const assetIds=useMemo(()=>new Set(document.assets.map(a=>a.id)),[document.assets]);
   const chosen=selected.filter(id=>assetIds.has(id));
@@ -164,8 +169,10 @@ export function AssetLibrary({ projectId, document, change, addToCanvas, addToLa
     <section className={`asset-library density-${density}`} data-selecting={chosen.length ? 'true' : undefined} onDragOver={imageImport.over} onDrop={e=>{if(hasImageFiles(e))imageImport.drop(e);}}>
       <div className="library-toolbar">
         <PanelHeader title="素材库" count={document.assets.length} />
-        <div className="library-filters" role="group" aria-label="素材工作区筛选">
-          {[["all","全部"],["canvas","画布"],["layers","图层"],["ppt","PPT"],["unused","未使用"]].map(([id,label])=><Button key={id} aria-pressed={workspaceFilter===id} onClick={()=>setWorkspaceFilter(id)}>{label}</Button>)}
+        <div className="library-filters" role="group" aria-label="素材快捷筛选">
+          <Button aria-pressed={!favoritesOnly && source!=='generated'} onClick={()=>{setFavoritesOnly(false);setSource('all');}}>全部</Button>
+          <Button aria-pressed={!favoritesOnly && source==='generated'} onClick={()=>{setFavoritesOnly(false);setSource('generated');}}>生成结果</Button>
+          <Button icon="bookmark" aria-pressed={favoritesOnly} onClick={()=>{setFavoritesOnly(true);setSource('all');}}>收藏</Button>
         </div>
         <Select
           aria-label="按星级筛选"
@@ -183,10 +190,13 @@ export function AssetLibrary({ projectId, document, change, addToCanvas, addToLa
         <SearchField label="搜索素材" value={query} onChange={setQuery} />
         <ToolPopover label={workspaceFilter!=='all'||source!=='all'||shape!=='all'||minRating>0?'筛选 · 已启用':'筛选与排序'} icon="filter">
           <div className="image-tool-detail">
+            <label>工作区<Select aria-label="素材工作区" value={workspaceFilter} onChange={e=>setWorkspaceFilter(e.target.value)}>
+              <option value="all">全部工作区</option>{Object.entries(workspaceLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            </Select></label>
             <label>来源<Select aria-label="素材来源" value={source} onChange={e=>setSource(e.target.value)}><option value="all">全部来源</option><option value="imported">导入素材</option><option value="generated">生成结果</option><option value="processed">处理结果</option></Select></label>
             <label>比例<Select aria-label="素材比例" value={shape} onChange={e=>setShape(e.target.value)}><option value="all">全部比例</option><option value="portrait">竖图</option><option value="landscape">横图</option><option value="square">方图</option></Select></label>
             <label>排序<Select aria-label="素材排序" value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">最近加入</option><option value="oldest">最早加入</option><option value="rating">评分从高到低</option><option value="name">名称</option><option value="pixels">像素从大到小</option></Select></label>
-            <Button onClick={()=>{setWorkspaceFilter('all');setSource('all');setMinRating(0);setShape('all');setQuery('');setSort('newest');}}>重置筛选</Button>
+            <Button onClick={()=>{setFavoritesOnly(false);setWorkspaceFilter('all');setSource('all');setMinRating(0);setShape('all');setQuery('');setSort('newest');}}>重置筛选</Button>
             <Button onClick={()=>setSelected(assets.map(a=>a.id))}>选择当前结果</Button>
             <Button disabled={!chosen.length} onClick={()=>setSelected([])}>清空选择</Button>
           </div>
@@ -273,6 +283,8 @@ export function AssetLibrary({ projectId, document, change, addToCanvas, addToLa
               </div>
               <div className="asset-caption">
                 <strong title={asset.name}>{asset.name}</strong>
+                <Button className="asset-favorite" iconOnly icon="bookmark" size="small" disabled={disabled}
+                  aria-label={asset.favorite?'取消收藏':'收藏素材'} aria-pressed={!!asset.favorite} onClick={()=>toggleFavorite(asset.id)}/>
                 <AssetTime asset={asset}/>
                 <div className="asset-caption-foot">
                   <span className="asset-dims">
@@ -298,14 +310,12 @@ export function AssetLibrary({ projectId, document, change, addToCanvas, addToLa
         </MaterialGrid>
       ) : (
         <EmptyState
-          title={query||workspaceFilter!=='all'||source!=='all'||shape!=='all'||minRating>0 ? "没有匹配的素材" : "暂无素材"}
-          description={
-            query||workspaceFilter!=='all'||source!=='all'||shape!=='all'||minRating>0 ? "调整关键词或顶部筛选条件。" : "支持拖入图片"
-          }
+          title={noFavorites ? "暂无收藏" : filtered ? "没有匹配的素材" : "暂无素材"}
+          description={noFavorites ? "点击素材名称旁的书签即可收藏。" : filtered ? "调整关键词或顶部筛选条件。" : "支持拖入图片"}
         >
-          <Button primary icon="import" loading={imageImport.importing} disabled={imageImport.importing||disabled} onClick={imageImport.open}>
+          {!favoritesOnly && <Button primary icon="import" loading={imageImport.importing} disabled={imageImport.importing||disabled} onClick={imageImport.open}>
             {imageImport.importing?'导入中…':'导入图片'}
-          </Button>
+          </Button>}
         </EmptyState>
       )}
       {detail&&<aside className="library-details" aria-label="素材详情"><div className="panel-heading"><h2>素材详情</h2><Button iconOnly icon="maximize" aria-label="放大预览" onClick={()=>setPreview(detail.id)}/></div><MediaPreview asset={detail} className="material-preview"/><div className="material-identity"><h3>{detail.name}</h3><div className="material-identity-meta"><AssetTime asset={detail}/>{rateAsset&&<StarRating compact value={detail.rating||0} disabled={disabled} onChange={r=>rateAsset(detail.id,r)} aria-label="当前素材星级评分"/>}</div></div><dl><dt>归属</dt><dd>{(() => { const tags = workspaces.get(detail.id) || []; return tags.length ? tags.map((s) => workspaceLabels[s]).join(" · ") : "未使用"; })()}</dd><dt>尺寸</dt><dd>{detail.width&&detail.height?detail.width+' × '+detail.height:detail.kind}</dd><dt>来源</dt><dd>{({processed:'处理结果',generated:'生成结果',imported:'导入素材'})[materialSource(detail)]}</dd></dl><div className="detail-actions"><Button primary icon="canvas" onClick={()=>addToCanvas('asset',detail.id)}>添加到画布</Button><Button icon="layers" disabled={!!detail.kind&&detail.kind!=='image'} onClick={()=>addToLayers(detail)}>添加到图层</Button>{addToPpt&&<Button icon="ppt" disabled={!!detail.kind&&detail.kind!=='image'} onClick={()=>addToPpt(detail)}>发送到 PPT</Button>}{pinAsset&&(!detail.kind||detail.kind==='image')&&<Button icon="pin" onClick={()=>pinAsset(detail.id)}>钉住参考</Button>}<Button icon="tools" disabled={!!detail.kind&&detail.kind!=='image'} onClick={()=>editImages([detail.id])}>处理图片</Button>{(!detail.kind||detail.kind==='image')&&<Button icon="export" onClick={()=>saveImage(detail.id)}>保存图片</Button>}<Button onClick={()=>setPreview(detail.id)}>查看完整详情</Button></div></aside>}

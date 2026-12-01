@@ -136,15 +136,16 @@ export function StudioHeader({
                 <span>{record.document.name}</span>
               </button>
               <ToolPopover
-                label="切换或管理工程"
+                label="切换项目"
+                showLabel
                 icon="collapse"
                 triggerClassName="studio-project-caret"
                 className="project-actions-menu"
               >
                 {projects.length > 0 && (
-                  <div className="project-switcher-list" role="menu" aria-label="切换工程">
-                    <div className="popover-section-label">切换工程</div>
-                    {projects.slice(0, 12).map((p) => (
+                  <div className="project-switcher-list" role="menu" aria-label="项目列表">
+                    <div className="popover-section-label">切换项目</div>
+                    {projects.map((p) => (
                       <Button
                         key={p.id}
                         icon={p.id === record.id ? "check" : "directory"}

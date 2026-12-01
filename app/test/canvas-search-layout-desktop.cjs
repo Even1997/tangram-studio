@@ -37,7 +37,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     const initial={version:1,nodes,edges:[{id:'keep-edge',source:'a',target:'outside',userNote:'保留连线'}],viewport:{x:30,y:30,zoom:.6}};
     report.id=await js(`(async()=>{const r=await tugou.create('搜索与整理验收');await tugou.save(r.id,{...r.document,tugouCanvas:${JSON.stringify(initial)}},r.revision);return r.id})()`);await reload();
     await click('添加节点');await wait('document.activeElement.getAttribute("aria-label")==="搜索节点类型"');
-    check('common node types lead the searchable menu',JSON.stringify((await labels()).slice(0,3))===JSON.stringify(['文字提示词','图片节点','生成台']));
+    check('common node types lead the searchable menu',JSON.stringify((await labels()).slice(0,3))===JSON.stringify(['图片节点','文字提示词','生成台']));
     check('removed panorama stays absent',!(await labels()).some(s=>s.includes('全景')));
     await search('生图');check('Chinese keyword filters node types',JSON.stringify(await labels())===JSON.stringify(['生成台']));
     await search('TEXT');check('English search is case insensitive',JSON.stringify(await labels())===JSON.stringify(['文字提示词']));
@@ -48,9 +48,9 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     check('IME confirmation does not add a node',(await graph()).nodes.length===4&&await js('Boolean(document.querySelector(".canvas-node-picker"))'));
     await js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",isComposing:true,bubbles:true}))');await key('g',['control']);await key('Delete');
     check('search input shields selected nodes from canvas shortcuts',await js('Boolean(document.querySelector(".canvas-node-picker"))')&&(await graph()).nodes.length===4&&!(await graph()).nodes.some(n=>n.type==='group'));
-    await search('');await key('Up');check('Up focuses the last remaining result',await js('document.activeElement.textContent.trim()==="生成台"'));
-    await search('');await key('Down');check('Down moves from search to the first result',await js('document.activeElement.getAttribute("role")==="menuitem"&&document.activeElement.textContent.trim()==="文字提示词"'));
-    await key('Down');await snapshot('search-keyboard');await key('Enter');await wait('!document.querySelector(".canvas-node-picker")');
+    await search('');await key('Up');check('Up focuses the last group',await js('document.activeElement.textContent.trim()==="动图"'));
+    await search('');await key('Down');check('Down moves from search to the first result',await js('document.activeElement.getAttribute("role")==="menuitem"&&document.activeElement.textContent.trim()==="图片节点"'));
+    await snapshot('search-keyboard');await key('Enter');await wait('!document.querySelector(".canvas-node-picker")');
     check('keyboard result navigation creates the highlighted image node',(await graph()).nodes.at(-1).type==='asset');await click('撤销');check('one undo removes the newly created node',(await graph()).nodes.length===4);
     await js('document.querySelector(".canvas-palette input").focus()');await key('Tab');check('Tab in an editor retains normal focus traversal',!await js('Boolean(document.querySelector(".canvas-node-picker"))'));
     await js('(()=>{const e=document.querySelector(".react-flow__pane"),r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent("dblclick",{bubbles:true,clientX:r.right-10,clientY:r.bottom-10}))})()');await wait('document.querySelector(".canvas-node-picker")');await delay(250);

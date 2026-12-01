@@ -424,6 +424,7 @@ function App() {
     const { type, entityId, slideId } = item;
     if (pages.kinds.includes(type)) return activatePage(type, entityId);
     if (type === 'ppt') {
+      setViewedPptId(entityId);
       setPptFocus({deckId:entityId,slideId,nonce:Date.now()});
       setWorkspace('ppt');
     } else if (Object.hasOwn(officeSpecs,type)) {
@@ -441,9 +442,15 @@ function App() {
   const openDiskItem=(item,fromDrawer=false)=>run(async()=>{
     if(!item.relative && !item.id?.startsWith('disk:'))return openDirectoryItem(item);
     const editable=['canvas','layers','ppt','word','excel'].includes(item.type);
-    if(!editable && fromDrawer){setDirectoryFocus({id:item.id});setDrawerOpen(false);setWorkspace('directory');return;}
+    if(fromDrawer&&(!editable||['ppt','word','excel'].includes(item.type))){setDirectoryFocus({id:item.id});setDrawerOpen(false);setWorkspace('directory');return;}
     if(item.type==='file')return folder.reveal(item.id);
     const opened=await folder.perform('open',{id:item.id});
+    if(item.type==='image'&&opened?.item){
+      if(!item.entityId){setNotice('已加入素材库');return;}
+      setWorkspace('assets');
+      setDetailsSession({assetId:opened.item.entityId,library:true});
+      return;
+    }
     if(opened?.item)await openDirectoryItem(opened.item);
   });
   const editPage=async(action,kind,id,name)=>{
@@ -572,6 +579,7 @@ function App() {
       ? decks.map((d) => (d.id === updatedDeck.id ? updatedDeck : d))
       : [updatedDeck];
     if (change({ ...doc, presentations: nextDecks }) === false) return;
+    setViewedPptId(updatedDeck.id);
     setPptFocus({ deckId: updatedDeck.id, slideId: targetSlide.id, elementId: imgEl.id, nonce: Date.now() });
     setWorkspace("ppt");
     setNotice(`已发送「${asset.name}」到 PPT`);
@@ -860,7 +868,7 @@ function App() {
             ? { key: activePptId ? `ppt:${activePptId}` : "ppt", kind: "ppt", entityId: activePptId }
             : { key: workspace, kind: workspace };
     setOpenTabs(prev => {
-      const tabs=officeItem ? prev.filter(t=>t.key!==workspace) : prev;
+      const tabs=officeItem || (workspace==='ppt'&&activePptId) ? prev.filter(t=>t.key!==workspace) : prev;
       return tabs.some(t=>t.key===entry.key) ? tabs : [...tabs,entry];
     });
   }, [workspace, record?.id, activeCanvasId, activeLayerId, activePptId, officeItem?.id]);
@@ -917,6 +925,7 @@ function App() {
       return;
     }
     if (tab.kind === "ppt") {
+      setViewedPptId(tab.entityId||null);
       setPptFocus({ deckId: tab.entityId || null, nonce: Date.now() });
       setWorkspace("ppt");
       return;
@@ -959,6 +968,7 @@ function App() {
       const decks = doc.presentations || [];
       const nextDeck = createDeck(`演示文稿 ${decks.length + 1}`, "16:9", "#1765d1");
       if (change({ ...doc, presentations: [...decks, nextDeck] }) === false) return;
+      setViewedPptId(nextDeck.id);
       setPptFocus({ deckId: nextDeck.id, slideId: nextDeck.slides[0]?.id, nonce: Date.now() });
       setWorkspace("ppt");
     }
@@ -1059,7 +1069,7 @@ function App() {
             <DirectoryDrawer
               record={record}
               entries={folder.entries} rootPath={folder.root} activeEntryId={activeDrawerEntryId}
-              onOpen={item=>openDiskItem(item,true)} onReveal={folder.reveal} onOpenFolder={openFolder}
+              onOpen={item=>openDiskItem(item,true)} onEdit={item=>openDiskItem(item)} onReveal={folder.reveal} onOpenFolder={openFolder}
               onOpenFullDirectory={() => {
                 setDrawerOpen(false);
                 setWorkspace("directory");
@@ -1235,7 +1245,7 @@ function App() {
         openTasks={() => setTasksOpen(true)}
         connection={() => setConnectionOpen(true)}
       />
-      {detailsSession&&record&&(()=>{const asset=record.document.assets.find(a=>a.id===detailsSession.assetId);return asset&&(!asset.kind||asset.kind==='image')?<CanvasImageViewer key={asset.id} asset={asset} assets={record.document.assets.filter(a=>!a.kind||a.kind==='image')} onRate={rateAsset} onPin={setPinnedAssetId} onSave={a=>run(async()=>{if(await api.exportAsset(record.id,present.current.document,a.id))setNotice('已保存图片');})} close={()=>setDetailsSession(null)}/>:<MaterialDetails {...detailsSession} projectId={record.id} document={record.document} change={change} close={()=>setDetailsSession(null)} editImages={openImageTools} analyzeImage={analyzeImage} addToLayers={addAssetLayer} addToCanvas={addToCanvas} rateAsset={rateAsset}/>;})()}
+      {detailsSession&&record&&(()=>{const asset=record.document.assets.find(a=>a.id===detailsSession.assetId);return !detailsSession.library&&asset&&(!asset.kind||asset.kind==='image')?<CanvasImageViewer key={asset.id} asset={asset} assets={record.document.assets.filter(a=>!a.kind||a.kind==='image')} onRate={rateAsset} onPin={setPinnedAssetId} onSave={a=>run(async()=>{if(await api.exportAsset(record.id,present.current.document,a.id))setNotice('已保存图片');})} close={()=>setDetailsSession(null)}/>:<MaterialDetails {...detailsSession} projectId={record.id} document={record.document} change={change} close={()=>setDetailsSession(null)} editImages={openImageTools} analyzeImage={analyzeImage} addToLayers={addAssetLayer} addToCanvas={addToCanvas} rateAsset={rateAsset}/>;})()}
       {analysisOpen && record && <AnalysisDialog key={record.id+":"+(analysisSource?.assetId||"")} initialAssetId={analysisSource?.assetId} sendToCanvas={sendAnalysisToCanvas} projectId={record.id} document={record.document} change={change} tasks={tasks} refreshTasks={refreshTasks} close={() => setAnalysisOpen(false)} onSelect={setModuleId} />}
       {tasksOpen && (
         <TaskPanel

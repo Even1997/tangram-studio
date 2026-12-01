@@ -1,5 +1,5 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Schema} from '@tiptap/pm/model';
+import {DOMSerializer,Schema} from '@tiptap/pm/model';
 import {EditorState,TextSelection,AllSelection,Plugin,PluginKey} from '@tiptap/pm/state';
 import {EditorView,Decoration,DecorationSet} from '@tiptap/pm/view';
 import {baseKeymap,setBlockType,toggleMark} from '@tiptap/pm/commands';
@@ -106,6 +106,15 @@ function insertTable(state,dispatch,rows,cols){
   tr.doc.nodesBetween(Math.max(0,near-1),tr.selection.to,(node,pos)=>{if(first===null&&node.type===nodes.table_cell)first=pos+2;});
   if(first!==null)tr.setSelection(TextSelection.near(tr.doc.resolve(first)));
   dispatch(tr.scrollIntoView());return true;
+}
+export function WordSnapshot({item}){
+  const page=useRef(null);
+  useOfficeFonts('word',item);
+  useLayoutEffect(()=>{
+    const doc=schema.nodeFromJSON(item.body);
+    page.current.replaceChildren(DOMSerializer.fromSchema(schema).serializeFragment(doc.content));
+  },[item]);
+  return <div className="directory-word-snapshot" ref={page}/>;
 }
 export function WordEditor({item,onChange,disabled,fileProperties}){
   const menu=useContextMenu(),[properties,setProperties]=useState(null);

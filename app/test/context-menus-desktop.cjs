@@ -24,7 +24,7 @@ app.on('browser-window-created',(_,w)=>{
       await wait(`!!document.querySelector(${quoted(selector)})`);
       await js(`(()=>{const e=document.querySelector(${quoted(selector)});const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{button:2,bubbles:true,cancelable:true,clientX:Math.min(innerWidth-12,Math.max(20,r.left+10)),clientY:Math.min(innerHeight-12,Math.max(20,r.top+10))}));})()`);
     };
-    const menuSelector='.studio-context-menu:not(.ant-dropdown-hidden) [role="menuitem"],.image-save-menu:not(.ant-dropdown-hidden) [role="menuitem"]';
+    const menuSelector='.studio-context-menu:not(.ant-dropdown-hidden) [role="menuitem"],.image-save-menu:not(.ant-dropdown-hidden) [role="menuitem"],.node-picker-actions button';
     const hit=label=>`[...document.querySelectorAll(${quoted(menuSelector)})].find(e=>e.textContent.trim()===${quoted(label)})`;
     const menu=async label=>{await wait(`!!(${hit(label)})`);await js(`${hit(label)}.click()`);await delay(75);};
     const native=async(expr,type,button)=>{

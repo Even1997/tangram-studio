@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import {createPortal} from "react-dom";
 import { Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { Button, FormDialog, Icon, Input, TextArea } from "./components.jsx";
+import {DirectoryOfficeSnapshot} from "./directory-office-snapshot.jsx";
+
+export const hasOfficeSnapshot=type=>['ppt','word','excel'].includes(type);
 
 export const EXPORTABLE_TYPES = new Set(["image","video","audio","text","model","file","ppt","canvas","layers","word","excel"]);
 
@@ -65,6 +69,9 @@ export function typeMetaOf(entryOrType) {
     icon: resolveIcon(type, "other"),
     openLabel: "打开",
   };
+  if(type==='image' && typeof entryOrType==='object'){
+    return {...base,openLabel:entryOrType.entityId?'在素材库中查看':'加入素材库'};
+  }
   if (typeof entryOrType === "object" && entryOrType?.type === "folder" && entryOrType?.system) {
     return { ...base, label: "自动分类", icon: entryIconOf(entryOrType) };
   }
@@ -1060,7 +1067,7 @@ function AudioPlayer({ entry, siblings, onStep, onSelectSibling }) {
 
 /* ── Main DirectoryReader (Slim Header + Specialized Stage + Collapsible Info Drawer) ── */
 export function DirectoryReader({
-  entry, projectId,
+  entry, projectId, assets, toolbarHost,
   siblings = [],
   trashed,
   restoreTarget,
@@ -1182,29 +1189,9 @@ export function DirectoryReader({
   const activeEntry = entries[safeSlideIndex] || null;
   const coverSrc = entry.thumbnail || (isWorkDoc ? entry.src : "");
 
-  return (
-    <article
-      ref={readerRef}
-      className={`directory-reader is-kind-${entry.type}`}
-      aria-label={`预览 ${title}`}
-      tabIndex={-1}
-      onKeyDown={(event) => {
-        if (editingText || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (event.target?.closest?.("input,textarea,select,[contenteditable='true']")) return;
-        if (hasMultiple && !isWorkDoc) {
-          if (event.key === "ArrowLeft") {
-            event.preventDefault();
-            stepSibling(-1);
-          } else if (event.key === "ArrowRight") {
-            event.preventDefault();
-            stepSibling(1);
-          }
-        }
-      }}
-      onContextMenu={(event) => onOpenMenu?.(event, { kind: "entry", id: entry.id, inReader: true })}
-    >
+  const header=(
       <header className="dv-topbar">
-        <div className="dv-topbar-left">
+        {!toolbarHost && <div className="dv-topbar-left">
           <span className="directory-type-tag" data-type={entry.type}>
             <Icon name={typeMeta.icon} />
             <span>{typeMeta.label}</span>
@@ -1222,7 +1209,7 @@ export function DirectoryReader({
               {siblingIndex + 1} / {siblings.length}
             </span>
           ) : null}
-        </div>
+        </div>}
 
         <div className="dv-topbar-actions">
           {isTextDoc && hasMultiple && !editingText ? (
@@ -1243,15 +1230,15 @@ export function DirectoryReader({
             </div>
           ) : null}
           {loadedText?.error && <span role="alert">{loadedText.error}</span>}
-          {isWorkDoc && !trashed ? (
+          {(isWorkDoc || entry.type==='image') && !trashed ? (
             <Button
               primary
               icon="open"
-              disabled={!onOpen}
+              disabled={busy||!onOpen}
               title={typeMeta.openLabel}
               onClick={() => onOpen?.(entry)}
             >
-              {typeMeta.openLabel}
+              {hasOfficeSnapshot(entry.type)?'打开编辑器':typeMeta.openLabel}
             </Button>
           ) : null}
           {canEditText && !editingText ? (
@@ -1297,6 +1284,29 @@ export function DirectoryReader({
           ) : null}
         </div>
       </header>
+  );
+  return (
+    <article
+      ref={readerRef}
+      className={`directory-reader is-kind-${entry.type}`}
+      aria-label={`预览 ${title}`}
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (editingText || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.target?.closest?.("input,textarea,select,[contenteditable='true']")) return;
+        if (hasMultiple && !isWorkDoc) {
+          if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            stepSibling(-1);
+          } else if (event.key === "ArrowRight") {
+            event.preventDefault();
+            stepSibling(1);
+          }
+        }
+      }}
+      onContextMenu={(event) => onOpenMenu?.(event, { kind: "entry", id: entry.id, inReader: true })}
+    >
+      {toolbarHost ? createPortal(header,toolbarHost) : header}
 
       {trashed ? (
         <div className="directory-readonly-note is-trashed is-inline-strip" role="status">
@@ -1385,6 +1395,9 @@ export function DirectoryReader({
                 )}
               </div>
             </div>
+          ) : hasOfficeSnapshot(entry.type)&&!trashed ? (
+            <DirectoryOfficeSnapshot key={JSON.stringify([projectId,entry.id,entry.stamp])} projectId={projectId} entry={entry}
+              assets={assets} onEdit={()=>{if(!busy)onOpen?.(entry);}}/>
           ) : isWorkDoc ? (
             <div className="dv-work-shell">
               <div className="dv-work-column">

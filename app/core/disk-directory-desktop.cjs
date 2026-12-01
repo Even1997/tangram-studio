@@ -44,6 +44,16 @@ function registerDiskDirectory({projects,window,handle,dialog,imports,shell,plat
       observer.on('error',()=>{stop();notify(id);});return;
     }
     const rel=disk.fromId(input.id||'root'),file=await disk.resolveFile(root,rel);
+    if(action==='snapshot'){
+      const type=disk.typeOf(rel);
+      if(!['ppt','word','excel'].includes(type))throw Error('此文件不支持文稿预览');
+      const item=await require('./project-work-files.cjs').readWork(projects,type,file);
+      if(type==='ppt'){
+        const {record}=await projects.readSnapshot(id);
+        require('./presentations.cjs').validate([item],record.document.assets);
+      }
+      return item;
+    }
     if(action==='details'){
       const link=Object.values(state.links).find(item=>!item.absent&&item.relative===rel);
       if(!link)return {};

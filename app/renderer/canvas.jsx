@@ -697,18 +697,19 @@ function CanvasWorkspace({
   });
   const openContext=(event,type,id)=>{
     if(disabled||event.target.closest('input,textarea,select,[contenteditable="true"]'))return;
-    setCreateMenu(null);pendingLink.current=null;setInsertPoint(null);
+    pendingLink.current=null;setInsertPoint(null);
+    if(type==='pane'){
+      event.preventDefault();event.stopPropagation();contextMenu.close();
+      const x=event.clientX,y=event.clientY;
+      setCreateMenu({x,y,point:flow.screenToFlowPosition({x,y}),pane:true});
+      return;
+    }
+    setCreateMenu(null);
     const ids=type==='node'&&selected.some(n=>n.id===id)?selected.map(n=>n.id):[id];
     contextMenu.open(event,{type,id,ids,assetId:event.target.closest('[data-preview-asset]')?.dataset.previewAsset});
   };
   const contextItems=()=>{
     const c=contextMenu.context;if(!c||disabled)return [];
-    if(c.type==='pane'){
-      const point=flow.screenToFlowPosition({x:c.x,y:c.y});
-      return [item('add','添加节点…',()=>setCreateMenu({x:c.x,y:c.y,point})),
-        item('paste','粘贴节点',()=>pasteNodes(clipboard,point),{disabled:!clipboard?.nodes.length}),
-        item('fit','查看全部节点',()=>flow.fitView({duration:200,maxZoom:1}),{disabled:!nodes.length})];
-    }
     if(c.type==='edge'){
       const edge=edges.find(e=>e.id===c.id);if(!edge)return [];
       return [item('delete','断开连接',()=>removeTargets([],[edge.id]),{danger:true,disabled:inputLocked(edge.target)})];
@@ -1192,7 +1193,11 @@ function CanvasWorkspace({
                 <span><kbd>Tab</kbd> 快速搜索节点</span>
               </div>
             </div>}
-            {createMenu&&<CanvasNodeMenu position={createMenu} close={()=>{setCreateMenu(null);pendingLink.current=null;}} choose={chooseNode} disabled={disabled} canChoose={pendingLink.current?canCreateLinked:undefined}/>}
+            {createMenu&&<CanvasNodeMenu position={createMenu} close={()=>{setCreateMenu(null);pendingLink.current=null;}} choose={chooseNode} disabled={disabled} canChoose={pendingLink.current?canCreateLinked:undefined}
+              actions={createMenu.pane?[
+                {key:'paste',icon:'paste',label:'粘贴节点',disabled:!clipboard?.nodes.length,onClick:()=>pasteNodes(clipboard,createMenu.point)},
+                {key:'fit',icon:'fit',label:'查看全部节点',disabled:!nodes.length,onClick:()=>flow.fitView({duration:200,maxZoom:1})},
+              ]:undefined}/>}
             <ContextMenu context={contextMenu.context} close={contextMenu.close} items={contextItems()} className="canvas-context-menu"/>
             {renameTarget&&<FormDialog title="重命名节点" close={()=>setRenameNodeId(null)} width={420}>
               <form onSubmit={e=>{e.preventDefault();const name=String(new FormData(e.currentTarget).get('name')).trim();if(!name||inputLocked(renameTarget.id))return;patchById(renameTarget.id,linkedNode?{displayName:name}:{name});setRenameNodeId(null);}}>

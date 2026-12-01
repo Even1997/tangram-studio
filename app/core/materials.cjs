@@ -58,7 +58,7 @@ function materialWorkspaces(document) {
 }
 function filterMaterials(
   assets,
-  { query = "", source = "all", workspace = "all", workspaces, shape = "all", sort = "newest", minRating = 0, rating } = {},
+  { query = "", source = "all", workspace = "all", workspaces, shape = "all", sort = "newest", minRating = 0, rating, favoritesOnly = false } = {},
 ) {
   const text = query.trim().toLocaleLowerCase();
   return assets
@@ -68,6 +68,7 @@ function filterMaterials(
         const stars = Number.isInteger(a.rating) ? a.rating : 0;
         const scopes = workspaces?.get(a.id) || [];
         return (
+          (!favoritesOnly || a.favorite === true) &&
           String(a.name || "")
             .toLocaleLowerCase()
             .includes(text) &&
@@ -148,4 +149,7 @@ function replaceLayerAsset(document, layerId, expectedAssetId, asset) {
     layers: document.layers.map((l) => (l.id === layerId ? next : l)),
   };
 }
-module.exports = { materialSource, materialWorkspaces, filterMaterials, replaceLayerAsset };
+function toggleMaterialFavorite(doc,id){
+  return {...doc,assets:doc.assets.map(asset=>asset.id===id?{...asset,favorite:!asset.favorite}:asset)};
+}
+module.exports = { materialSource, materialWorkspaces, filterMaterials, replaceLayerAsset, toggleMaterialFavorite };

@@ -11,7 +11,123 @@ async function fixture(t){
   return {base,root,store,rec,folders:store.folders};
 }
 const writeText=(doc,text)=>({...doc,body:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text}]}]}});
+test('autosave and initial folder binding keep rendered images in the project resource store',async t=>{
+  const {root,rec,store,folders}=await fixture(t);
+  const bytes=await fs.readFile(path.join(__dirname,'../assets/brand/logo.png'));
+  const resource=require('../core/storage.cjs').hash(bytes)+'.png';
+  await fs.writeFile(path.join(store.root,'resources',resource),bytes);
+  const assets=[
+    {id:'output',name:'画布结果',generation:{taskId:'task',nodeId:'node'}},
+    {id:'layer',name:'图层快照',layerSnapshot:{layerId:'one'}},
+    {id:'merge',name:'合并图层'},
+    {id:'retouch',name:'修图结果',toolResult:{tool:'retouch'}},
+  ].map(asset=>({...asset,resource,kind:'image'}));
+  const saved=await store.save(rec.id,{...rec.document,assets},rec.revision);
+  await folders.bind(rec.id,root,saved.revision);
+  assert.deepEqual((await folders.list(rec.id)).entries.filter(e=>e.type==='image'),[]);
+  await store.save(rec.id,{...saved.document,assets:[...assets,{...assets[0],id:'new',name:'第二张'}]},saved.revision);
+  const reopened=await store.readEditor(rec.id);
+  assert.equal(reopened.document.assets.length,5);
+  assert.deepEqual(await fs.readFile(path.join(store.root,'resources',resource)),bytes);
+  assert.deepEqual((await folders.list(rec.id)).entries.filter(e=>e.type==='image'),[]);
+});
+test('removing a library image releases the link and preserves the directory original',async t=>{
+  const {root,rec,store,folders}=await fixture(t);
+  await folders.bind(rec.id,root,rec.revision);
+  const bytes=await fs.readFile(path.join(__dirname,'../assets/brand/logo.png'));
+  const file=path.join(root,'原图.png');
+  await fs.writeFile(file,bytes);
+  const selected=await folders.refresh(rec.id,'原图.png');
+  const opened=await store.readEditor(rec.id);
+  assert.ok(opened.document.assets.some(a=>a.id===selected.item.entityId));
+  await store.save(rec.id,{...opened.document,assets:[]},opened.revision);
+  assert.deepEqual(await fs.readFile(file),bytes);
+  const row=(await folders.list(rec.id)).entries.find(e=>e.relative==='原图.png');
+  assert.ok(row && !row.entityId && !row.trashed);
+  assert.deepEqual((await store.readEditor(rec.id)).document.assets,[]);
+});
+test('new works use real category folders and respect explicit subfolders',async t=>{
+  const {root,store,rec,folders}=await fixture(t);
+  await folders.bind(rec.id,root,rec.revision);
+  const create=(type,name,parentId='root')=>folders.manage(rec.id,'createFile',{type,name,parentId,text:'正文'});
+  assert.deepEqual((await folders.list(rec.id)).entries,[]);
+  const kinds=require('../core/work-categories.cjs').workCategories;
+  for(const [type,category] of Object.entries(kinds)){
+    const ext=disk.workExtensions[type]||'.txt',relative=category+'/首稿'+ext;
+    const result=await create(type,'首稿');
+    assert.equal(result.id,disk.diskId(relative));
+    if(type!=='text')assert.equal(result.item.type,type);
+    await assert.rejects(create(type,'首稿'),/同名/);
+    assert.ok((await fs.stat(path.join(root,relative))).size>0);
+  }
+  await fs.mkdir(path.join(root,'Word','子目录'));
+  await assert.rejects(create('excel','预算','disk:Word/子目录'),/分类/);
+  assert.equal((await create('word','二稿','disk:Word/子目录')).id,'disk:Word/子目录/二稿.docx');
+  await fs.mkdir(path.join(root,'客户'));
+  assert.equal((await create('ppt','汇报','disk:客户')).id,'disk:客户/汇报.tugou-ppt');
+  const doc=await store.readEditor(rec.id),book=createOffice('excel','全局新建');
+  await store.save(rec.id,{...doc.document,workbooks:[...doc.document.workbooks,book]},doc.revision);
+  assert.ok((await folders.list(rec.id)).entries.some(e=>e.relative==='Excel/全局新建.xlsx'&&e.entityId===book.id));
+});
+test('automatic folders isolate names, backfill on open, and keep explicit bindings',async t=>{
+  const {base,root,store:old,rec}=await fixture(t);
+  const store=new ProjectStore(old.root,[base]),parent=path.join(base,'七巧项目');
+  const word=writeText(createOffice('word','设计说明'),'旧工程内容');
+  await old.save(rec.id,{...rec.document,wordDocuments:[word]},rec.revision);
+  await fs.mkdir(path.join(parent,'项目'),{recursive:true});
+  await store.list();
+  assert.equal(await store.folders.state(rec.id),null);
+  const opened=await Promise.all([store.readEditor(rec.id),store.readEditor(rec.id)]);
+  const expected=path.join(parent,'项目 (2)');
+  assert.ok(opened.every(record=>record.diskFolder===expected));
+  assert.equal((await importOffice('word',path.join(expected,'Word','设计说明.docx'))).body.content[0].content[0].text,'旧工程内容');
+  const newProject=await store.create('项目');
+  assert.equal(newProject.diskFolder,path.join(parent,'项目 (3)'));
+  assert.deepEqual(await fs.readdir(path.join(parent,'项目')),[]);
+  await store.folders.bind(newProject.id,root,newProject.revision);
+  assert.equal((await new ProjectStore(old.root,[base]).readEditor(newProject.id)).diskFolder,root);
+  await fs.rename(root,root+' moved');
+  const missing=await store.readEditor(newProject.id);
+  assert.equal(missing.diskFolder,root);assert.ok(missing.diskNotice);
+  const blocked=path.join(base,'blocked');await fs.mkdir(blocked);await fs.writeFile(path.join(blocked,'七巧项目'),'保留');
+  assert.equal((await new ProjectStore(old.root,[blocked,base]).create('后备目录')).diskFolder,path.join(parent,'后备目录'));
+});
+test('desktop project roots stay outside the installed executable and app bundle',()=>{
+  const {defaultProjectParents:parents}=require('../core/desktop-platform.cjs');
+  assert.deepEqual(parents({packaged:true,platform:'win32',executable:'F:/Tugou/Tugou.exe',documents:'D:/Docs'}),['F:\\','D:/Docs']);
+  assert.deepEqual(parents({packaged:false,platform:'win32',source:'F:/Tangram-Studio/app',documents:'D:/Docs'}),['F:\\','D:/Docs']);
+  assert.deepEqual(parents({packaged:true,platform:'darwin',executable:'/Applications/Tugou.app/Contents/MacOS/Tugou',documents:'/Users/me/Documents'}),['/Users/me/Documents']);
+});
 const value=doc=>doc.body.content[0].content[0].text;
+test('opening a legacy project files loose works once, keeps conflicts, and resumes an interrupted move',async t=>{
+  const {base,store,rec}=await fixture(t);
+  const root=path.join(base,'七巧项目','旧工程'),sub=path.join(root,'客户');
+  await fs.mkdir(sub,{recursive:true});await fs.mkdir(path.join(root,'Word'));
+  const word=writeText(createOffice('word','手记'),'原稿');
+  const saved=await store.save(rec.id,{...rec.document,wordDocuments:[word]},rec.revision);
+  await store.folders.bind(rec.id,root,saved.revision);
+  await fs.writeFile(path.join(root,'Word','手记.docx'),'同名原件');
+  await fs.writeFile(path.join(root,'清单.txt'),'目录创建');
+  await fs.writeFile(path.join(sub,'附件.txt'),'保持位置');
+  const legacy=new ProjectStore(store.root,[base]),checkpoint=legacy.folders.checkpoint.bind(legacy.folders);
+  legacy.folders.checkpoint=async(id,state)=>{
+    if(!state.layoutMove&&await disk.optional(path.join(root,'Word','手记 (2).docx')))throw Error('模拟迁移落盘后中断');
+    await checkpoint(id,state);
+  };
+  assert.match((await legacy.readEditor(rec.id)).diskNotice,/中断/);
+  const restart=new ProjectStore(store.root,[base]),opened=await restart.readEditor(rec.id);
+  assert.equal(opened.diskNotice,undefined);assert.equal(opened.document.wordDocuments[0].id,word.id);
+  assert.equal(await fs.readFile(path.join(root,'Word','手记.docx'),'utf8'),'同名原件');
+  assert.equal(await fs.readFile(path.join(sub,'附件.txt'),'utf8'),'保持位置');
+  assert.equal(await fs.readFile(path.join(root,'文本','清单.txt'),'utf8'),'目录创建');
+  assert.equal(await disk.optional(path.join(root,'手记.docx')),null);
+  const linked=(await restart.folders.list(rec.id)).entries.filter(e=>e.entityId===word.id);
+  assert.deepEqual(linked.map(e=>e.relative),['Word/手记 (2).docx']);
+  await restart.save(rec.id,{...opened.document,wordDocuments:[writeText(word,'更新')]},opened.revision);
+  assert.equal(value(await importOffice('word',path.join(root,linked[0].relative))),'更新');
+  await fs.rename(path.join(root,'文本','清单.txt'),path.join(root,'清单.txt'));
+  await restart.readEditor(rec.id);assert.equal(await fs.readFile(path.join(root,'清单.txt'),'utf8'),'目录创建');
+});
 test('existing works become distinct real files alongside an existing folder, with bidirectional editor saves after restart',async t=>{
   const {root,store,rec,folders}=await fixture(t);
   await fs.mkdir(path.join(root,'拍摄现场'));await fs.writeFile(path.join(root,'拍摄现场','清单.txt'),'磁盘原件');
@@ -43,7 +159,7 @@ test('existing works become distinct real files alongside an existing folder, wi
 test('native presentation preserves pending content, notes and image references, and exports an editable PowerPoint',async t=>{
   const {base,root,store,rec,folders}=await fixture(t),content=require('../core/presentation-content.cjs');
   const bytes=await require('sharp')({create:{width:24,height:24,channels:4,background:'#156abc'}}).png().toBuffer();
-  const resource=require('../core/storage.cjs').hash(bytes)+'.png',asset={id:'photo',name:'现场照片',kind:'image',resource};
+  const resource=require('../core/storage.cjs').hash(bytes)+'.png',asset={id:'photo',name:'现场照片',kind:'image',importedImage:true,resource};
   await fs.writeFile(path.join(store.root,'resources',resource),bytes);
   const deck=ppt.create('汇报'),slide=content.setContent(deck.slides[0],{text:'下一版的大纲草稿'});
   slide.notes='现场讲解';slide.elements.push(ppt.element('image',{assetId:asset.id}));deck.slides[0]=slide;
@@ -168,7 +284,7 @@ test('new works, copied native presentations and loose Word documents keep their
   await folders.bind(rec.id,root,rec.revision);
   const deck=ppt.create('方案'),record=await store.save(rec.id,{...rec.document,presentations:[deck]},rec.revision);
   const location=path.join(root,'来稿');await fs.mkdir(location);
-  const source=path.join(root,'方案.tugou-ppt'),copy=path.join(location,'方案副本.tugou-ppt');
+  const source=path.join(root,'PPT','方案.tugou-ppt'),copy=path.join(location,'方案副本.tugou-ppt');
   await fs.copyFile(source,copy);
   const selected=await folders.refresh(rec.id,'来稿/方案副本.tugou-ppt');
   const a=await store.readEditor(rec.id),duplicate=a.document.presentations.find(d=>d.id===selected.item.entityId);
@@ -201,7 +317,7 @@ test('interrupted project commit resumes from the actual files without duplicati
   const restart=new ProjectStore(store.root),opened=await restart.readEditor(rec.id);
   assert.equal(opened.diskNotice,undefined);assert.equal(value(opened.document.wordDocuments[0]),'修改已落盘');
   assert.equal(opened.revision,rec.revision+1);
-  assert.deepEqual((await fs.readdir(root)).filter(n=>n.endsWith('.docx')),['恢复测试.docx']);
+  assert.deepEqual((await folders.list(rec.id)).entries.filter(e=>e.type==='word').map(e=>e.relative),['Word/恢复测试.docx']);
   assert.equal((await restart.readEditor(rec.id)).revision,opened.revision);
 });
 test('legacy folders keep their hierarchy and recycled works can be restored without overwriting existing data',async t=>{
@@ -241,8 +357,8 @@ test('reconnecting a moved project folder preserves the editor links and does no
   await folders.bind(rec.id,moved,offline.revision);
   const opened=await store.readEditor(rec.id);assert.equal(opened.diskFolder,moved);assert.equal(opened.document.wordDocuments[0].id,word.id);
   await store.save(rec.id,{...opened.document,wordDocuments:[writeText(word,'搬移后')]},opened.revision);
-  assert.equal(value(await importOffice('word',path.join(moved,'手记.docx'))),'搬移后');
-  assert.deepEqual((await fs.readdir(moved)).filter(file=>file.endsWith('.docx')),['手记.docx']);
+  assert.equal(value(await importOffice('word',path.join(moved,'Word','手记.docx'))),'搬移后');
+  assert.deepEqual((await folders.list(rec.id)).entries.filter(e=>e.type==='word').map(e=>e.relative),['Word/手记.docx']);
 });
 test('opening folders reuses their own project, preserves live copies and never populates them with the previous project',async t=>{
   const {base,root,store,rec,folders}=await fixture(t);

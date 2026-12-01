@@ -3,6 +3,7 @@ const path=require('node:path');
 const pages=require('./pages.cjs');
 const {hash,safePath,resourcePattern}=require('./storage.cjs');
 const disk=require('./disk-directory.cjs');
+const {workCategories,categoryForFolder}=require('./work-categories.cjs');
 
 const collections={ppt:'presentations',word:'wordDocuments',excel:'workbooks'};
 const isPage=type=>pages.kinds.includes(type);
@@ -62,6 +63,36 @@ function filename(work){
 function displayName(type,relative){
   const base=disk.leaf(relative),ext=disk.workExtensions[type];
   return (ext&&base.toLowerCase().endsWith(ext)?base.slice(0,-ext.length):base).slice(0,isPage(type)?80:120)||'未命名';
+}
+async function categoryParent(root,type){
+  const name=workCategories[type],dir=await disk.resolveFile(root,name);
+  try{await fs.mkdir(dir);}
+  catch(e){
+    if(e.code!=='EEXIST')throw e;
+    if(!(await fs.lstat(dir)).isDirectory())throw Error('无法创建分类文件夹：「'+name+'」已被文件占用');
+  }
+  return name;
+}
+async function createFile(store,id,root,input){
+  const {type,name}=input;
+  if(!Object.hasOwn(workCategories,type))throw Error('请选择有效的文件类型');
+  disk.validName(name);
+  let parent=disk.fromId(input.parentId);
+  const category=categoryForFolder(parent);
+  if(category && category!==type)throw Error('请在对应的分类目录中创建此类型');
+  const ext=disk.workExtensions[type]||'.txt';
+  const hasExtension=type==='text'?Boolean(path.extname(name)):name.toLowerCase().endsWith(ext);
+  const filename=hasExtension?name:name+ext;
+  disk.validName(filename);
+  const title=displayName(type,filename);
+  if(type==='text'&&(disk.typeOf(filename)!=='text'||typeof input.text!=='string'||Buffer.byteLength(input.text)>4*1024*1024))throw Error('请输入有效文本文件名，内容须在 4 MiB 以内');
+  const data=isPage(type)?pages.content({},type,pages.group({},type).activeId):
+    type==='ppt'?require('./presentations.cjs').create(title):
+    type==='text'?{text:input.text}:require('./office.cjs').createOffice(type,title);
+  if(!parent)parent=await categoryParent(root,type);
+  const relative=await disk.available(root,parent,filename,{exact:true}),file=await disk.resolveFile(root,relative);
+  await disk.publish(file,temp=>writeWork(store,id,{type,data},temp));
+  return relative;
 }
 async function writeWork(store,projectId,work,file){
   const {type,data}=work;
@@ -175,4 +206,4 @@ async function initialFolders(root,doc,links){
     return {trashed:true,relative,actual};
   };
 }
-module.exports={objects,filename,displayName,isWork,writeWork,readWork,replaceWork,removeWork,initialFolders,copyNeeded,copyData};
+module.exports={objects,filename,displayName,isWork,writeWork,readWork,replaceWork,removeWork,initialFolders,copyNeeded,copyData,categoryParent,createFile};

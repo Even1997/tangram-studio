@@ -61,10 +61,14 @@ if (app.requestSingleInstanceLock()) {
 }
 
 async function boot() {
+  // Electron also forwards its user agent to local protocol handlers, whose headers require ASCII.
+  app.userAgentFallback=app.userAgentFallback.replace(/[^\x20-\x7e]/g,'');
   const preferences=new (require('./core/preferences.cjs').Preferences)(app.getPath('userData'));await preferences.init();
   app.setAboutPanelOptions({applicationName:'七巧·Tangram Studio',iconPath:path.join(__dirname,'assets/brand/icon.png')});
   const root = path.join(app.getPath('userData'), 'workspace');
-  const projects = new ProjectStore(root);
+  const projects = new ProjectStore(root,require('./core/desktop-platform.cjs').defaultProjectParents({
+    packaged:app.isPackaged,platform:process.platform,executable:process.execPath,source:__dirname,documents:app.getPath('documents'),
+  }));
   projects.editorHasChanges=()=>dirty;
   const studios = new (require('./core/studio-market.cjs').StudioMarket)();
   const connections = new ConnectionStore(root, safeStorage);

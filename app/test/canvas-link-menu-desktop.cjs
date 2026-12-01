@@ -30,11 +30,31 @@ app.on('browser-window-created',(_,w)=>{
   const choose=async text=>{await search(text);await key('Enter');await wait(`!document.querySelector('.canvas-node-picker')`);};
   const equalState=(a,b)=>a.revision===b.revision&&a.dirty===b.dirty&&JSON.stringify(a.history)===JSON.stringify(b.history);
   try{
-   await wait(`!!document.querySelector('.workspace-rail')`);
+   await wait(`!!document.querySelector('.studio-header')`);
    await run('project.create',{name:'拉线节点选择验收'});
    const a=(await run('canvas.create',{type:'text',position:{x:40,y:30},properties:{name:'提示词',text:'保留原始内容'}})).id;
    const b=(await run('canvas.create',{type:'config',position:{x:450,y:30},properties:{name:'已有生成台',prompt:'原始提示词'}})).id;
    await run('ui.navigate',{workspace:'canvas',overview:true});await run('project.save');await delay(250);
+   const rightAt=await blank();
+   const expected=await js(`(()=>{const r=document.querySelector('.react-flow').getBoundingClientRect(),m=new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform);return {x:(${rightAt.x}-r.left-m.e)/m.a,y:(${rightAt.y}-r.top-m.f)/m.d}})()`);
+   await js(`document.querySelector('.react-flow__pane').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:${rightAt.x},clientY:${rightAt.y}}))`);
+   await wait(`!!document.querySelector('.canvas-node-picker')`);
+   assert.deepEqual(await labels(),['图片节点','文字提示词','生成台','智能工具','基础处理','素材处理','动图']);
+   check('pane menu exposes basic nodes, four tool groups and clipboard state',await js(`document.querySelector('.node-picker-actions button').disabled && document.querySelector('.node-picker-actions').textContent.includes('查看全部节点')`));
+   const pickLabel=label=>js(`[...document.querySelectorAll('.canvas-node-picker [role=menuitem]')].find(e=>e.textContent.trim()===${JSON.stringify(label)}).click()`);
+   await js(`Promise.allSettled(document.querySelector('.canvas-node-dropdown').getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished))`);
+   await capture('pane-node-menu');
+   for(const [group,tools] of require('../core/canvas-tools.cjs').groups){
+     await pickLabel(group);
+     await wait(`document.querySelectorAll('.node-tool-option').length===${Object.keys(tools).length}`);
+     assert.deepEqual(await js(`Array.from(document.querySelectorAll('.node-tool-option'),e=>e.textContent.trim())`),Object.values(tools));
+   }
+   await pickLabel('基础处理');await wait(`!!document.querySelector('.node-tool-option')`);
+   check('opening basic tools exposes mirror without exposing cutout',(await labels()).includes('水平镜像')&&!(await labels()).includes('主体抠图'));
+   await search('抠图');assert.deepEqual(await labels(),['主体抠图']);await key('Enter');
+   const tool=(await nodes()).find(n=>n.type==='imageTool');check('search reaches a collapsed group',tool?.data.operation==='cutout');
+   check('tool is created at the original right-click point',Math.abs(tool.position.x-expected.x)<2&&Math.abs(tool.position.y-expected.y)<2);
+   await run('history.undo');await run('project.save');
    const initial=await state();await open(a);
    check('drag from output to blank opens picker without white screen',await js(`!!document.querySelector('.studio-header')&&document.querySelector('[aria-label="搜索节点类型"]').placeholder.includes('可连接')`));
    const choices=await labels();check('output picker lists compatible generators only',choices.length===1&&choices[0]==='生成台');
@@ -51,7 +71,7 @@ app.on('browser-window-created',(_,w)=>{
    await click('添加节点');await wait(`!!document.querySelector('.canvas-node-picker')`);check('outside cancellation clears pending connection',await js(`document.querySelector('[aria-label="搜索节点类型"]').placeholder==='搜索节点…'`));await choose('文字提示词');check('ordinary creation after cancellation adds no stale edge',(await nodes()).length===3&&(await edges()).length===0);await run('history.undo');
    await drag(await point(`[data-id="${a}"] .react-flow__handle.source`),await point(`[data-id="${b}"] .react-flow__handle.target`));check('direct connection to an existing handle still works',(await edges()).length===1&&(await nodes()).length===2&&!await js(`!!document.querySelector('.canvas-node-picker')`));await run('history.undo');
    const beforeInvalid=await state();await drag(await point(`[data-id="${b}"] .react-flow__handle.source`),await point(`[data-id="${a}"] .react-flow__handle.target`));check('invalid direct connection is ignored without crashing',equalState(beforeInvalid,await state())&&(await edges()).length===0&&await js(`!!document.querySelector('.studio-header')`));
-   w.setSize(960,720);await click('切换浅色主题');await js(`document.activeElement?.blur()`);await run('ui.navigate',{overview:true});await open(a);check('compact light menu remains visible and in bounds',await js(`(()=>{const r=document.querySelector('.canvas-node-picker').getBoundingClientRect();return document.documentElement.dataset.theme==='light'&&r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));await capture('output-menu-light');await key('Escape');
+   w.setSize(960,720);await click('系统菜单');await click('切换浅色主题');await key('Escape');await js(`document.activeElement?.blur()`);await run('ui.navigate',{overview:true});await open(a);check('compact light menu remains visible and in bounds',await js(`(()=>{const r=document.querySelector('.canvas-node-picker').getBoundingClientRect();return document.documentElement.dataset.theme==='light'&&r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));await capture('output-menu-light');await key('Escape');
    check('original nodes and content remain intact',(await nodes()).find(n=>n.id===a).data.text==='保留原始内容'&&(await nodes()).find(n=>n.id===b).data.prompt==='原始提示词');
    check('no renderer errors',report.errors.length===0);finish(0);
   }catch(e){report.failure=e.stack;console.error(e);try{await capture('failure');}catch{}finish(1);}

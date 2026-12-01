@@ -40,6 +40,7 @@ async function importImages(root, filenames, inspectImage) {
     for (const file of files)
       assets.push({
         id: randomUUID(),
+        importedImage: true,
         name: path.basename(file, path.extname(file)),
         ...(await saveImage(staging, await fs.readFile(file), inspectImage)),
       });

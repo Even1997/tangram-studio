@@ -94,16 +94,20 @@ function boot(){
     const js=code=>win.webContents.executeJavaScript(code,true);
     const q=value=>JSON.stringify(value);
     const button=(label,scope='document')=>'Array.from('+scope+'?.querySelectorAll("button")||[]).find(e=>(e.getAttribute("aria-label")||e.textContent.trim())==='+q(label)+')';
-    const row=name=>'Array.from(document.querySelectorAll(".directory-tree-label")).find(e=>e.textContent==='+q(name)+')?.closest("[role=treeitem]")';
+    const row=name=>'Array.from(document.querySelectorAll(".directory-browser [data-entry-id]")).find(e=>e.dataset.entryId==='+q('disk:'+name)+')';
     const click=async expr=>{
       await until(()=>js('(()=>{const e='+expr+';if(!e || e.disabled || e.getAttribute("aria-disabled")==="true" || e.classList.contains("ant-dropdown-menu-item-disabled"))return false;const r=e.getBoundingClientRect();if(!e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return false;e.click();return true})()'),'Control unavailable: '+expr);
+    };
+    const directoryAction=async label=>{
+      await click(button('当前目录更多操作'));
+      await click('Array.from(document.querySelectorAll("[role=menuitem]")).find(e=>e.textContent.trim()==='+q(label)+')');
     };
     const trashRow='document.querySelector(".directory-tree-row.is-trash")',clearButton=button('清空工程回收站…');
     const list=async()=>{const projects=await js('window.tugou.list()');return js('window.tugou.projectFolder("list",'+q(projects[0].id)+')');};
     try{
       win.setSize(1180,760);win.show();win.focus();
       if(mode==='picker'){
-        await click(button('打开文件夹…'));
+        await click(button('切换项目'));await click(button('打开文件夹…'));
         await chooseMacDirectory(evidence('-selection.png'));
         await until(()=>js('Boolean('+row(fileName)+')'),'Chosen native directory did not appear in the workspace');
         const opened=(await js('window.tugou.list()')).find(project=>project.name===path.basename(root));
@@ -113,7 +117,7 @@ function boot(){
       }else if(mode==='finder'){
         await until(()=>js('Boolean('+row(sub)+')'),'Project did not open in the directory');
         const open=fileManagerLabel('darwin',true),reveal=fileManagerLabel('darwin',false);
-        await click(button(open));pass('Finder front window at project root',await finderFront(root));
+        await directoryAction(open);pass('Finder front window at project root',await finderFront(root));
         win.focus();await click(row(sub));await click(button(open));
         pass('Finder front window at child folder',await finderFront(path.join(root,sub)));
         win.focus();
@@ -132,7 +136,7 @@ function boot(){
         assert.equal(fs.readFileSync(path.join(root,fileName),'utf8'),'原始清单');pass('project trash and restore',fileName);
         await manage('trash',original);
         assert.equal((await list()).entries.filter(e=>e.trashed).length,2);
-        await click(button('刷新磁盘目录'));
+        await directoryAction('刷新磁盘目录');
         await click(trashRow);
         await until(()=>js('document.querySelector(".directory-browser")?.textContent.includes("还原后可查看内容")'),'Trashed folder should describe how to view its contents');
         await click(clearButton);

@@ -26,7 +26,7 @@ import {
   Paintbrush, Eraser, Crop, SlidersHorizontal, PanelsTopLeft, AlignLeft, Rotate3d, Plug,
   SquareDashed, Blend, Clipboard, ZoomIn, ZoomOut, RefreshCw, ScanSearch, ListFilter,
   Info, CircleHelp, LoaderCircle, ArrowUp, ArrowDown, ChevronRight, ChevronDown, CloudDownload, CircleCheck,
-  Star, Pin, Pipette, Grid2x2, Table2, FileText, Terminal, Blocks,
+  Bookmark, Star, Pin, Pipette, Grid2x2, Table2, FileText, Terminal, Blocks,
 } from 'lucide-react';
 import {usePreferences} from './preferences.jsx';
 import {messages} from './settings-messages.js';
@@ -124,6 +124,7 @@ const icons = {
   info: Info,
   help: CircleHelp,
   star: Star,
+  bookmark: Bookmark,
   pin: Pin,
   eyedropper: Pipette,
   matrix: Grid2x2,

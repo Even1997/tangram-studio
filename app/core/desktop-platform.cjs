@@ -11,4 +11,12 @@ function installedForUpdates({packaged,platform,executable,home,exists}){
   if(platform==='darwin')return ['/Applications',path.posix.join(home,'Applications')].some(root=>executable.startsWith(root+'/')&&/\.app\/Contents\/MacOS\/[^/]+$/.test(executable));
   return platform==='win32'&&exists(path.win32.join(path.win32.dirname(executable),`Uninstall ${path.win32.basename(executable,'.exe')}.exe`));
 }
-module.exports={windowChrome,initialWindowBounds,installedForUpdates};
+function defaultProjectParents({packaged,platform,executable,source,documents}){
+  const paths=platform==='win32'?path.win32:path.posix;
+  const parent=packaged
+    ? paths.resolve(paths.dirname(executable),platform==='darwin'?'../../..':'..')
+    : paths.resolve(source,'../..');
+  if(packaged&&platform==='darwin'&&(paths.basename(parent)==='Applications'||executable.includes('/AppTranslocation/')))return [documents];
+  return [...new Set([parent,documents])];
+}
+module.exports={windowChrome,initialWindowBounds,installedForUpdates,defaultProjectParents};

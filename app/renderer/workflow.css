@@ -397,6 +397,9 @@
 .canvas-node-picker { width:280px; max-width:calc(100vw - 24px); padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
 .canvas-node-picker .ant-dropdown-menu { box-shadow:none; background:transparent; margin-top:6px; }
 .canvas-node-picker [role=menuitem]:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.canvas-node-picker .ant-dropdown-menu .node-tool-option { padding-inline-start:30px; }
+.node-picker-actions { display:flex; gap:4px; padding-top:6px; margin-top:4px; border-top:1px solid var(--line); }
+.node-picker-actions .ant-btn { flex:1; }
 .node-search-empty { padding:18px 8px; margin:0; color:var(--muted); }
 .canvas-arrange-menu { display:flex; flex-direction:column; min-width:210px; }
 .canvas-arrange-menu > .ant-btn { justify-content:flex-start; }

@@ -4,6 +4,7 @@ import { ContextMenu, menuAction, menuDivider, useContextMenu } from "./context-
 import { Select } from "./select.jsx";
 import {
   DirectoryReader,
+  hasOfficeSnapshot,
   EXPORTABLE_TYPES,
   MoveDialog,
   NameDialog,
@@ -21,13 +22,14 @@ import {
   typeMetaOf,
 } from "./directory-reader.jsx";
 import {fileManagerLabel, folderName} from "../core/file-manager.cjs";
+import {categoryForFolder, workCategories} from "../core/work-categories.cjs";
 import "./directory.css";
 
 const ROOT_ID = "root";
 const TRASH_ID = "trash";
 const DRAG_MIME = "application/x-tugou-directory-entry";
 const VISUAL_TYPES = new Set(["image", "video", "canvas", "layers", "ppt"]);
-const DIRECT_EDITOR_TYPES = new Set(["canvas", "layers", "ppt", "word", "excel"]);
+const DIRECT_EDITOR_TYPES = new Set(["canvas", "layers"]);
 
 function hasOsFiles(dataTransfer) {
   return Boolean(dataTransfer?.types && Array.from(dataTransfer.types).includes("Files"));
@@ -70,7 +72,7 @@ function excerptOf(entry) {
 export function DirectoryWorkspace({
   record,
   entries = [],
-  rootPath, focusEntry, onOpenFolder, onChooseFolder, onReveal, onRefresh,
+  rootPath, focusEntry, onChooseFolder, onReveal, onRefresh,
   importProgress,
   cancelImport,
   onManage,
@@ -107,6 +109,7 @@ export function DirectoryWorkspace({
   const projectId = record?.id ?? null;
   const projectName = folderName(rootPath, window.tugou.platform) || record?.document?.name || record?.name || "当前工程";
   const openedFocus = useRef(null);
+  const previewTimer=useRef(null);
   const isBusy = Boolean(busy || pending);
   const systemTrash = window.tugou.platform === "darwin" ? "废纸篓" : "系统回收站";
 
@@ -230,6 +233,7 @@ export function DirectoryWorkspace({
       ? rawCurrentId
       : ROOT_ID;
   const currentEntry = currentId === ROOT_ID || currentId === TRASH_ID ? null : byId.get(currentId) || null;
+  const [toolbarHost,setToolbarHost]=useState(null);
   const viewingFile = Boolean(currentEntry && !isFolder(currentEntry));
   const currentFolderId = viewingFile ? parentOf(currentEntry) : currentId;
   const currentFolderEntry =
@@ -426,27 +430,17 @@ export function DirectoryWorkspace({
     [navigateTo, shouldOpenInEditor, onOpen],
   );
 
-  // Build left directory tree nodes (root + recursive subfolders & files + trash).
   const treeNodes = useMemo(() => {
     const nodes = [];
     const totalFileCount = list.filter((item) => !isFolder(item) && !isTrashed(item)).length;
-    const sortedChildrenOf = (folderId) => {
-      const children = childrenMap.get(folderId) || [];
-      const systemFolders = children.filter(isSystemFolder);
-      const customFolders = children
-        .filter((item) => isFolder(item) && !item.system)
-        .sort(compareNames);
-      const files = children.filter((item) => !isFolder(item)).sort(compareNames);
-      return { folders: [...systemFolders, ...customFolders], files };
-    };
-
     const walk = (folderId, label, icon, level, entry, visited) => {
       if (visited.has(folderId)) return;
       const nextVisited = new Set(visited);
       nextVisited.add(folderId);
-      const { folders, files } = sortedChildrenOf(folderId);
-      const directCount = folders.length + files.length;
-      const isExpanded = directCount > 0 && expanded.has(folderId);
+      const children = childrenMap.get(folderId) || [];
+      const folders = children.filter(isFolder).sort(compareNames);
+      const directCount = children.length;
+      const isExpanded = folders.length > 0 && expanded.has(folderId);
       nodes.push({
         id: folderId,
         label,
@@ -455,30 +449,15 @@ export function DirectoryWorkspace({
         entry,
         parentId: entry ? parentOf(entry) : null,
         count: folderId === ROOT_ID ? totalFileCount : directCount,
-        expandable: directCount > 0,
+        expandable: folders.length > 0,
         expanded: isExpanded,
-        isFile: false,
         isTrash: false,
       });
       if (isExpanded) {
         for (const sub of folders) {
           walk(sub.id, entryTitle(sub), entryIconOf(sub), level + 1, sub, nextVisited);
         }
-        for (const file of files) {
-          nodes.push({
-            id: file.id,
-            label: entryTitle(file),
-            icon: entryIconOf(file),
-            level: level + 1,
-            entry: file,
-            parentId: folderId,
-            count: null,
-            expandable: false,
-            expanded: false,
-            isFile: true,
-            isTrash: false,
-          });
-        }
+
       }
     };
 
@@ -493,7 +472,6 @@ export function DirectoryWorkspace({
       count: (childrenMap.get(TRASH_ID) || []).length,
       expandable: false,
       expanded: false,
-      isFile: false,
       isTrash: true,
     });
     return nodes;
@@ -911,9 +889,9 @@ export function DirectoryWorkspace({
     }
   }
 
-  const openNewTextDialog = useCallback((parentId) => {
+  const openCreateDialog = useCallback((parentId, type) => {
     setError("");
-    setDialog({ kind: "newText", parentId });
+    setDialog({ kind: type === "text" ? "newText" : "newWork", parentId, type });
   }, []);
 
   const handleImport = useCallback(
@@ -1164,6 +1142,17 @@ export function DirectoryWorkspace({
       "system-location", fileManagerLabel(window.tugou.platform, folder, name), () => onReveal(id),
     );
 
+    function createItems(parentId) {
+      const category = categoryForFolder(byId.get(parentId)?.relative);
+      const types = category ? [category] : Object.keys(workCategories);
+      return types.map(type => menuAction("create-" + type, "新建" + workCategories[type],
+        () => openCreateDialog(parentId, type), {disabled: isBusy || !onManage}));
+    }
+    function createItem(parentId) {
+      const items = createItems(parentId);
+      return items.length === 1 ? items[0] : {key:"create-file", label:"新建文件", children:items};
+    }
+    if (ctx.kind === "create") return createItems(ctx.folderId);
     if (ctx.kind === "root") {
       return [
         menuAction("open-root", "打开根目录", () => navigateTo(ROOT_ID, { clearQuery: true })),
@@ -1172,9 +1161,7 @@ export function DirectoryWorkspace({
         menuAction("mkdir-root", "新建文件夹", () => openMkdirDialog(ROOT_ID), {
           disabled: isBusy || !onManage,
         }),
-        menuAction("newtext-root", "新建文本", () => openNewTextDialog(ROOT_ID), {
-          disabled: isBusy || !onManage,
-        }),
+        createItem(ROOT_ID),
         menuAction("import-root", "导入文件", () => handleImport(ROOT_ID), {
           disabled: isBusy || !onManage,
         }),
@@ -1222,12 +1209,11 @@ export function DirectoryWorkspace({
       }
       return [
         systemItem(targetFolderId, true, byId.get(targetFolderId)?.name || rootPath),
+        menuAction("refresh-disk", "刷新磁盘目录", onRefresh, {disabled: isBusy}),
         menuAction("mkdir-blank", "新建文件夹", () => openMkdirDialog(targetFolderId), {
           disabled: isBusy || !onManage,
         }),
-        menuAction("newtext-blank", "新建文本", () => openNewTextDialog(targetFolderId), {
-          disabled: isBusy || !onManage,
-        }),
+        createItem(targetFolderId),
         menuAction("import-blank", "导入文件", () => handleImport(targetFolderId), {
           disabled: isBusy || !onManage,
         }),
@@ -1315,9 +1301,7 @@ export function DirectoryWorkspace({
           menuAction("mkdir-sub", "新建子文件夹", () => openMkdirDialog(entry.id), {
             disabled: isBusy || !onManage,
           }),
-          menuAction("newtext-sub", "新建文本", () => openNewTextDialog(entry.id), {
-            disabled: isBusy || !onManage,
-          }),
+          createItem(entry.id),
           menuAction("import-sub", "导入文件", () => handleImport(entry.id), {
             disabled: isBusy || !onManage,
           }),
@@ -1342,9 +1326,7 @@ export function DirectoryWorkspace({
           }),
         );
         items.push(
-          menuAction("newtext-sub", "新建文本", () => openNewTextDialog(entry.id), {
-            disabled: isBusy || !onManage,
-          }),
+          createItem(entry.id),
         );
         items.push(
           menuAction("import-sub", "导入文件", () => handleImport(entry.id), {
@@ -1416,12 +1398,13 @@ export function DirectoryWorkspace({
     trashCount,
     navigateTo,
     openMkdirDialog,
-    openNewTextDialog,
+    openCreateDialog,
     handleImport,
     handleExport,
     isBusy,
     onManage,
     onReveal,
+    onRefresh,
     onChooseFolder,
     rootPath,
     handlePaste,
@@ -1544,9 +1527,7 @@ export function DirectoryWorkspace({
     }
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      if (node.isFile) {
-        openEntry(node.entry);
-      } else if (node.expandable && !node.expanded) {
+      if (node.expandable && !node.expanded) {
         setExpanded((prev) => new Set(prev).add(node.id));
       } else if (node.expandable && node.expanded && treeNodes[index + 1]?.level > node.level) {
         focusTreeNode(treeNodes[index + 1].id);
@@ -1567,8 +1548,7 @@ export function DirectoryWorkspace({
     }
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      if (node.isFile) openEntry(node.entry);
-      else navigateTo(node.id, { clearQuery: true });
+      navigateTo(node.id, { clearQuery: true });
       return;
     }
     if (event.key === "F2" && node.entry && !isSystemFolder(node.entry)) {
@@ -1599,6 +1579,7 @@ export function DirectoryWorkspace({
   };
 
   const handleBrowserItemClick = (event, entry) => {
+    clearTimeout(previewTimer.current);
     setFocusedItemId(entry.id);
     if (event.shiftKey) {
       event.preventDefault();
@@ -1616,7 +1597,18 @@ export function DirectoryWorkspace({
     }
     if (selectedIds.length) clearSelection(false);
     selectionAnchorRef.current = entry.id;
-    openEntry(entry);
+    // Keep the card under the pointer until a possible second click reaches it.
+    if(event.detail>0&&hasOfficeSnapshot(entry.type)&&!isTrashed(entry)){
+      previewTimer.current=setTimeout(()=>openEntry(entry),450);
+    }else openEntry(entry);
+  };
+
+  useEffect(()=>()=>clearTimeout(previewTimer.current),[projectId,currentId]);
+  const editOnDoubleClick=(event,entry)=>{
+    if(!entry||!hasOfficeSnapshot(entry.type)||isTrashed(entry)||isBusy||selectionMode||
+       event.shiftKey||event.ctrlKey||event.metaKey||event.target.closest('button'))return;
+    clearTimeout(previewTimer.current);
+    onOpen?.(entry);
   };
 
   const handleBrowserItemKeyDown = (event, entry, index) => {
@@ -1736,29 +1728,36 @@ export function DirectoryWorkspace({
     );
   }
 
+  const previewPpt = viewingFile && currentEntry.type === "ppt" && !inTrashView;
+  const systemLocationLabel = fileManagerLabel(window.tugou.platform, !viewingFile, currentEntry?.name || rootPath);
   const restoreAnchorForReader = viewingFile && inTrashView ? directTrashAncestor(currentEntry) : null;
+  async function createFile(name, text) {
+    const id = await runManage("createFile", {parentId:dialog.parentId, type:dialog.type, name, text}, {silentError:true});
+    if (!id) return;
+    const parentId = dialog.parentId === ROOT_ID ? "disk:" + workCategories[dialog.type] : dialog.parentId;
+    navigateTo(parentId, {clearQuery:true});
+    setFocusedItemId(id);
+    showNotice("已创建" + workCategories[dialog.type]);
+  }
+
+  const currentCategory = categoryForFolder(currentFolderEntry?.relative);
+  const createLabel = currentCategory ? "新建" + workCategories[currentCategory] : "新建文件";
   const folderActionDisabled = isBusy || !onManage || inTrashView;
 
   return (
     <section className="directory-workspace" aria-label="目录" onKeyDown={handleWorkspaceKeyDown}>
       <aside className="directory-tree-pane" aria-label="目录树">
-        <div className="disk-folder-controls">
-          <Button icon="open" disabled={isBusy} onClick={onOpenFolder}>打开文件夹…</Button>
-          <Button iconOnly icon="refresh" aria-label="刷新磁盘目录" disabled={isBusy} onClick={onRefresh}/>
-        </div>
         <div className="directory-tree" role="tree" aria-label="目录树">
           {treeNodes.map((node, index) => {
-            const isSelected =
-              node.id === currentId ||
-              (viewingFile && node.id === currentFolderId && !expanded.has(currentFolderId));
+            const isSelected = node.id === currentFolderId;
             const isTabStop = activeTreeFocusId === node.id;
             const isCut = activeClipboard?.mode === "cut" && activeClipboard.idSet.has(node.id);
             const draggable = canDragEntry(node.entry);
             const dropKey = `tree::${node.id}`;
-            const isFolderTarget = !node.isFile && !node.isTrash;
+            const isFolderTarget = !node.isTrash;
             const isDropOver = dropTargetId === dropKey;
             const isDragging = draggedId === node.id;
-            const isEmptyFolder = !node.isFile && !node.isTrash && node.id !== ROOT_ID && node.count === 0;
+            const isEmptyFolder = !node.isTrash && node.id !== ROOT_ID && node.count === 0;
 
             return (
               <React.Fragment key={node.id}>
@@ -1773,15 +1772,14 @@ export function DirectoryWorkspace({
                   draggable={draggable}
                   aria-level={node.level}
                   aria-selected={isSelected}
-                  aria-expanded={!node.isFile && node.expandable ? node.expanded : undefined}
+                  aria-expanded={node.expandable ? node.expanded : undefined}
                   style={{ paddingLeft: 6 + (node.level - 1) * 14 }}
-                  className={`directory-tree-row${node.isTrash ? " is-trash" : ""}${node.isFile ? " is-file" : ""}${isEmptyFolder ? " is-empty" : ""}${isSelected ? " is-selected" : ""}${isCut ? " is-cut" : ""}${isDragging ? " is-dragging" : ""}${isDropOver ? " is-drop-target" : ""}`}
+                  className={`directory-tree-row${node.isTrash ? " is-trash" : ""}${isEmptyFolder ? " is-empty" : ""}${isSelected ? " is-selected" : ""}${isCut ? " is-cut" : ""}${isDragging ? " is-dragging" : ""}${isDropOver ? " is-drop-target" : ""}`}
                   onFocus={() => setFocusedTreeId(node.id)}
                   onKeyDown={(event) => handleTreeKeyDown(event, node, index)}
                   onClick={() => {
                     setFocusedTreeId(node.id);
-                    if (node.isFile) openEntry(node.entry);
-                    else navigateTo(node.id, { clearQuery: true });
+                    navigateTo(node.id, { clearQuery: true });
                   }}
                   onDragStart={draggable ? (event) => handleEntryDragStart(event, node.entry) : undefined}
                   onDragEnd={draggable ? clearDragState : undefined}
@@ -1830,8 +1828,8 @@ export function DirectoryWorkspace({
       </aside>
 
       <div className="directory-main">
-        <header className="directory-toolbar">
-          <div className="directory-nav-left">
+        <header className={currentId === ROOT_ID ? "directory-toolbar is-root" : "directory-toolbar"}>
+          {(currentId !== ROOT_ID || canGoBack) && <div className="directory-nav-left">
             <Button
               iconOnly
               icon="back"
@@ -1840,43 +1838,45 @@ export function DirectoryWorkspace({
               disabled={!canGoBack}
               onClick={goBack}
             />
-            <nav className="directory-breadcrumbs" aria-label="目录路径">
-              <ol>
-                {breadcrumbs.map((crumb, index) => {
-                  const isLast = index === breadcrumbs.length - 1;
-                  return (
-                    <li key={crumb.id}>
-                      {index > 0 ? (
-                        <span className="directory-crumb-sep" aria-hidden="true">
-                          /
-                        </span>
-                      ) : null}
-                      {isLast ? (
-                        <span className="directory-crumb-current" aria-current="page" title={crumb.label}>
-                          {crumb.label}
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="directory-crumb-btn"
-                          title={crumb.label}
-                          onClick={() => navigateTo(crumb.id, { clearQuery: true })}
-                        >
-                          {crumb.label}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </nav>
-            {rootPath && !inTrashView && (
-              <Button icon="external" className="directory-system-location" onClick={() => onReveal(currentId)}>
-                {fileManagerLabel(window.tugou.platform, !viewingFile, currentEntry?.name || rootPath)}
-              </Button>
-            )}
-          </div>
+            {currentId !== ROOT_ID && <>
+              <nav className="directory-breadcrumbs" aria-label="目录路径">
+                <ol>
+                  {breadcrumbs.map((crumb, index) => {
+                    const isLast = index === breadcrumbs.length - 1;
+                    return (
+                      <li key={crumb.id}>
+                        {index > 0 ? (
+                          <span className="directory-crumb-sep" aria-hidden="true">
+                            /
+                          </span>
+                        ) : null}
+                        {isLast ? (
+                          <span className="directory-crumb-current" aria-current="page" title={crumb.label}>
+                            {previewPpt ? crumb.label.replace(/\.tugou-ppt$/i, "") : crumb.label}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="directory-crumb-btn"
+                            title={crumb.label}
+                            onClick={() => navigateTo(crumb.id, { clearQuery: true })}
+                          >
+                            {crumb.label}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </nav>
+              <Button iconOnly icon="refresh" aria-label="刷新磁盘目录" title="刷新磁盘目录" disabled={isBusy} onClick={onRefresh}/>
+              {rootPath && !inTrashView && (
+                <Button iconOnly icon="external" className="directory-system-location" aria-label={systemLocationLabel} title={systemLocationLabel} onClick={() => onReveal(currentId)}/>
+              )}
+            </>}
+          </div>}
 
+          {previewPpt && <div className="directory-preview-actions" ref={setToolbarHost}/>}
           {!viewingFile ? (
             <div className="directory-toolbar-controls">
               <Input
@@ -1931,6 +1931,7 @@ export function DirectoryWorkspace({
                 type="default"
                 icon="selection"
                 className="directory-multiselect-btn"
+                aria-label={selectionMode ? "退出多选" : "多选"} title={selectionMode ? "退出多选" : "多选"}
                 aria-pressed={selectionMode}
                 disabled={selectableItems.length === 0 && !selectionMode}
                 onClick={() => {
@@ -1946,6 +1947,7 @@ export function DirectoryWorkspace({
                     type="default"
                     icon="add"
                     className="directory-mkdir-btn"
+                    aria-label="新建文件夹" title="新建文件夹"
                     disabled={folderActionDisabled}
                     onClick={() => openMkdirDialog(currentFolderId)}
                   >
@@ -1953,15 +1955,18 @@ export function DirectoryWorkspace({
                   </Button>
                   <Button
                     type="default"
-                    icon="text"
+                    icon="add"
+                    aria-label={createLabel} title={createLabel}
                     disabled={folderActionDisabled}
-                    onClick={() => openNewTextDialog(currentFolderId)}
+                    onClick={event => currentCategory ? openCreateDialog(currentFolderId, currentCategory)
+                      : menu.open(event, {kind:"create", folderId:currentFolderId})}
                   >
-                    新建文本
+                    {createLabel}
                   </Button>
                   <Button
                     type="default"
                     icon="import"
+                    aria-label="导入文件" title="导入文件"
                     disabled={folderActionDisabled}
                     onClick={() => handleImport(currentFolderId)}
                   >
@@ -2090,6 +2095,8 @@ export function DirectoryWorkspace({
           <DirectoryReader
             entry={currentEntry}
             projectId={projectId}
+            toolbarHost={previewPpt ? toolbarHost : null}
+            assets={record?.document?.assets||[]}
             siblings={readerSiblings}
             trashed={inTrashView}
             restoreTarget={restoreAnchorForReader}
@@ -2196,7 +2203,8 @@ export function DirectoryWorkspace({
                           aria-selected={isSelected}
                           className={`directory-row${folder ? " is-folder" : ""}${isFocused ? " is-focused" : ""}${isSelected ? " is-selected" : ""}${isCut ? " is-cut" : ""}${isDragging ? " is-dragging" : ""}${isDropOver ? " is-drop-target" : ""}`}
                           onFocus={() => setFocusedItemId(entry.id)}
-                          onClick={(event) => handleBrowserItemClick(event, entry)}
+                          onDoubleClick={event=>editOnDoubleClick(event,entry)}
+                        onClick={(event) => handleBrowserItemClick(event, entry)}
                           onDragStart={draggable ? (event) => handleEntryDragStart(event, entry) : undefined}
                           onDragEnd={draggable ? clearDragState : undefined}
                           onDragOver={isFolderTarget ? (event) => handleFolderDragOver(event, entry.id, dropKey) : undefined}
@@ -2304,6 +2312,7 @@ export function DirectoryWorkspace({
                         aria-selected={isSelected}
                         className={`directory-card${folder ? " is-folder" : ""}${isFocused ? " is-focused" : ""}${isSelected ? " is-selected" : ""}${isCut ? " is-cut" : ""}${isDragging ? " is-dragging" : ""}${isDropOver ? " is-drop-target" : ""}`}
                         onFocus={() => setFocusedItemId(entry.id)}
+                        onDoubleClick={event=>editOnDoubleClick(event,entry)}
                         onClick={(event) => handleBrowserItemClick(event, entry)}
                         onDragStart={draggable ? (event) => handleEntryDragStart(event, entry) : undefined}
                         onDragEnd={draggable ? clearDragState : undefined}
@@ -2448,21 +2457,13 @@ export function DirectoryWorkspace({
         />
       ) : null}
 
-      {dialog?.kind === "newText" ? (
-        <NewTextDialog
-          close={() => setDialog(null)}
-          onSubmit={async (name, text) => {
-            const createdId = await runManage(
-              "newText",
-              { parentId: dialog.parentId, name, text },
-              { silentError: true },
-            );
-            setExpanded((prev) => new Set(prev).add(dialog.parentId));
-            if (dialog.parentId === currentFolderId && createdId) setFocusedItemId(createdId);
-            showNotice("已创建文本");
-          }}
-        />
-      ) : null}
+      {dialog?.kind === "newWork" && (
+        <NameDialog title={"新建" + workCategories[dialog.type]} label="文件名称" placeholder="输入文件名称"
+          confirmLabel="创建" close={() => setDialog(null)} onSubmit={createFile}/>
+      )}
+      {dialog?.kind === "newText" && (
+        <NewTextDialog close={() => setDialog(null)} onSubmit={createFile}/>
+      )}
 
       {dialog?.kind === "rename" && dialog.entry ? (
         <NameDialog

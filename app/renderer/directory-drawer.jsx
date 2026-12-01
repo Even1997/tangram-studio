@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon } from "./components.jsx";
-import { entryIconOf, entryTitle } from "./directory-reader.jsx";
+import { entryIconOf, entryTitle, hasOfficeSnapshot, typeMetaOf } from "./directory-reader.jsx";
 import { ContextMenu, menuAction, useContextMenu } from "./context-menu.jsx";
 import { fileManagerLabel, folderName } from "../core/file-manager.cjs";
 import { dragMaterial } from "./material-drag.js";
@@ -16,12 +16,15 @@ export function DirectoryDrawer({
   record, entries = [], rootPath,
   activeEntryId,
   onOpen,
+  onEdit,
   onOpenFolder,
   onReveal,
   onOpenFullDirectory,
   onClose,
 }) {
   const doc = record?.document;
+  const previewTimer=useRef(null);
+  useEffect(()=>()=>clearTimeout(previewTimer.current),[record?.id]);
   const menu = useContextMenu();
   const platform = window.tugou.platform;
   const [expanded, setExpanded] = useState(() => new Set([ROOT_ID]));
@@ -136,9 +139,13 @@ export function DirectoryDrawer({
               title={isAsset ? `${title}（可拖入画布或图层）` : title}
               onContextMenu={(event) => menu.open(event, {entry})}
               onDragStart={isAsset ? (event) => dragMaterial(event, record.id, entry.entityId) : undefined}
-              onClick={() => {
+              onDoubleClick={()=>{if(hasOfficeSnapshot(entry.type)){clearTimeout(previewTimer.current);onEdit?.(entry);}}}
+              onClick={event => {
+                clearTimeout(previewTimer.current);
                 if (node.isFolder) {
                   if (node.expandable) toggle(node.id);
+                } else if(event.detail>0&&hasOfficeSnapshot(entry.type)){
+                  previewTimer.current=setTimeout(()=>onOpen?.(entry),450);
                 } else {
                   onOpen?.(entry);
                 }
@@ -173,7 +180,8 @@ export function DirectoryDrawer({
         })}
       </div>
       {menu.context && <ContextMenu context={menu.context} close={menu.close}
-        items={[menuAction("system-location", fileManagerLabel(platform, menu.context.entry.type === "folder", menu.context.entry.name),
+        items={[...(menu.context.entry.type==='image'?[menuAction("image-library",typeMetaOf(menu.context.entry).openLabel,()=>onEdit(menu.context.entry))]:[]),
+          menuAction("system-location", fileManagerLabel(platform, menu.context.entry.type === "folder", menu.context.entry.name),
           () => onReveal(menu.context.entry.id))]} />}
     </aside>
   );

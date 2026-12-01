@@ -29,7 +29,7 @@ export function ProjectDirectory({record,folder,focusEntry,onOpen,onOpenFolder,o
     </EmptyState>
   </section>;
   return <DirectoryWorkspace record={record} entries={folder.entries} rootPath={folder.root} focusEntry={focusEntry}
-    onOpenFolder={onOpenFolder} onChooseFolder={choose} onReveal={folder.reveal}
+    onChooseFolder={choose} onReveal={folder.reveal}
     onRefresh={()=>folder.perform('refresh').catch(e=>onError(e.message))} onManage={manage}
     onOpen={onOpen} onCreateProject={onCreateProject} busy={busy} importProgress={progress}
     cancelImport={()=>window.tugou.cancelDirectoryImport(request.current)}/>;

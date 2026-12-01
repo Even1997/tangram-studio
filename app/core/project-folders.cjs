@@ -5,6 +5,9 @@ const {atomicWrite,safePath,validateDocument,hash}=require('./storage.cjs');
 const {hashFile}=require('./runtime-files.cjs');
 const disk=require('./disk-directory.cjs');
 const works=require('./project-work-files.cjs');
+const {materialSource}=require('./materials.cjs');
+const {workCategories}=require('./work-categories.cjs');
+const layout=require('./project-folder-layout.cjs');
 
 function overlaps(a,b){
   const rel=path.relative(a,b);
@@ -18,7 +21,7 @@ function updateLink(item,relative,stat){
   return {type:item.type,entityId:item.entityId,name:item.name,fingerprint:item.fingerprint,relative,stamp:disk.stamp(stat),identity:disk.identity(stat),contentStamp:stat.size+':'+stat.mtimeNs};
 }
 class ProjectFolders {
-  constructor(store){this.store=store;}
+  constructor(store,parents=[]){this.store=store;this.parents=parents;}
   async stateFile(id){await this.store.projectPath(id);return safePath(this.store.root,'project-folders',id+'.json');}
   async state(id){
     const file=await this.stateFile(id);
@@ -101,6 +104,46 @@ class ProjectFolders {
       return id;
     });
   }
+  async ensureDefault(id){
+    return this.store.serialize(async()=>{
+      const existing=await this.state(id);
+      if(existing)return existing;
+      const {record,recovered}=await this.store.readSnapshot(id);
+      if(recovered)throw Error('请先确认并保存已恢复的工程');
+      let label=disk.safeLabel(record.document.name);
+      while(Buffer.byteLength(label)>220)label=Array.from(label).slice(0,-1).join('');
+      for(const [index,parent] of this.parents.entries()){
+        let root;
+        try{
+          const base=await safePath(path.join(parent,'七巧项目'));
+          await fs.mkdir(base,{recursive:true});
+          for(let n=1;;n++){
+            root=path.join(base,n===1?label:label+' ('+n+')');
+            try{await fs.mkdir(root);break;}catch(e){
+              if(e.code!=='EEXIST')throw e;
+              // Resume our own folder if the process stopped before its checkpoint.
+              const stat=await disk.optional(root);
+              if(stat?.isDirectory()&&!stat.isSymbolicLink()){
+                const owner=await this.inspectDirectory(root).catch(()=>null);
+                if(owner?.owner===id){
+                  const state={root,rootIdentity:owner.identity,links:{},initializing:true};
+                  await this.checkpoint(id,state);return state;
+                }
+              }
+            }
+          }
+        }catch(e){
+          if(index+1<this.parents.length&&['EACCES','EPERM','EROFS','ENOTDIR','EEXIST'].includes(e.code))continue;
+          throw e;
+        }
+        const {marker,identity}=await this.inspectDirectory(root);
+        await this.markDirectory(marker,id);
+        const state={root,rootIdentity:identity,links:{},initializing:true};
+        await this.checkpoint(id,state);
+        return state;
+      }
+    });
+  }
   async bind(id,selected,expectedRevision){
     return this.store.serialize(async()=>{
       const {record}=await this.store.readSnapshot(id);
@@ -149,6 +192,7 @@ class ProjectFolders {
     state=state===undefined?await this.state(id):state;
     if(!state)return {};
     const root=await this.writableRoot(state,id), items=works.objects(doc),notes=[];
+    if(state.layoutMove)await layout.finishMove(root,state,()=>this.checkpoint(id,state));
     await this.finishPrepared(id,state);
     let scanned;
     const listing=()=>scanned??=disk.scan(root,id);
@@ -156,6 +200,10 @@ class ProjectFolders {
     for(const [key,item] of items){
       const old=state.links[key];
       if(old&&old.name===item.name&&old.fingerprint===item.fingerprint)continue;
+      // Rendered images live in the resource store. Only file imports and
+      // existing source files participate in automatic directory writes.
+      if(item.type==='image'&&(materialSource(item.data)!=='imported'||
+        (!item.data.importedImage&&(!old||old.absent))))continue;
       const place=initial?await initial(key,item):null;
       if(!old&&place?.trashed){
         const stat=await disk.optional(place.actual)||await disk.publish(place.actual,temp=>works.writeWork(this.store,id,item,temp));
@@ -167,6 +215,7 @@ class ProjectFolders {
         found.relative!==old.relative&&disk.identity(found.stat)===old.identity&&found.stat.size+':'+found.stat.mtimeNs===old.contentStamp);
       const conflict=Boolean(old&&!same);
       let parent=found?disk.parentOf(found.relative):old?.relative?disk.parentOf(old.relative):place?.parent||'';
+      if(!old&&!initial&&Object.hasOwn(workCategories,item.type))parent=await works.categoryParent(root,item.type);
       if(!(await disk.optional(await disk.resolveFile(root,parent)))?.isDirectory())parent='';
       let relative;
       if(same&&item.name===old.name)relative=found.relative;
@@ -197,7 +246,13 @@ class ProjectFolders {
       await this.checkpoint(id,state);
     }
     for(const [key,link] of Object.entries(state.links)){
-      if(items.has(key)||link.absent)continue;
+      if(items.has(key))continue;
+      if(link.type==='image'){
+        delete state.links[key];
+        await this.checkpoint(id,state);
+        continue;
+      }
+      if(link.absent)continue;
       const found=await this.locate(root,id,link,listing);
       if(found&&disk.stamp(found.stat)===link.stamp){await disk.recycle(root,found.relative);link.absent=true;}
       else delete state.links[key];
@@ -206,8 +261,10 @@ class ProjectFolders {
     if(state.initializing){delete state.initializing;await this.checkpoint(id,state);}
     return {diskFolder:root,...(notes.length?{diskNotice:notes.join('；')}:{})};
   }
-  async pullLocked(id,state,selected){
+  async pullLocked(id,state,selected,opening=false){
     const root=await this.root(state,id);
+    const saveLayout=()=>this.checkpoint(id,state);
+    if(state.layoutMove)await layout.finishMove(root,state,saveLayout);
     await this.recoverSave(id,state);
     await this.finishPrepared(id,state);
     const prev=await this.store.readSnapshot(id);
@@ -270,12 +327,16 @@ class ProjectFolders {
     }
     if(modelChanged)await this.store.writeRecord({...prev.record,document:doc,revision:prev.record.revision+1,updatedAt:new Date().toISOString()},prev);
     if(stateChanged)await this.checkpoint(id,state);
+    if(opening&&!state.categoryLayout){
+      try{await layout.organizeLegacyRoot(root,state,this.parents,saveLayout);}
+      catch(error){warnings.push('旧项目目录整理尚未完成，下次打开会重试：'+error.message);}
+    }
     return {root,changed:modelChanged,revision:prev.record.revision+(modelChanged?1:0),warning:warnings.join('；'),item:selectedItem};
   }
-  async refresh(id,selected){
+  async refresh(id,selected,opening=false){
     return this.store.serialize(async()=>{
       const state=await this.state(id);
-      return state?this.pullLocked(id,state,selected):{root:null,changed:false};
+      return state?this.pullLocked(id,state,selected,opening):{root:null,changed:false};
     });
   }
   async list(id){
@@ -291,6 +352,10 @@ class ProjectFolders {
     return this.store.serialize(async()=>{
       const state=await this.state(id),root=await this.writableRoot(state,id);
       if(action==='emptyTrash')return disk.emptyTrash(root,input.ids,trashItem);
+      if(action==='createFile'){
+        const relative=await works.createFile(this.store,id,root,input);
+        return {id:disk.diskId(relative),...await this.pullLocked(id,state,input.type==='text'?undefined:relative)};
+      }
       const batch=action==='batch',operation=batch?input.action:action;
       if(batch&&(!['copy','move','trash','restore'].includes(operation)||!Array.isArray(input.ids)||!input.ids.length))throw Error('批量文件操作无效');
       let ids=batch?[...new Set(input.ids)]:[input.id];

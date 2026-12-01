@@ -146,7 +146,7 @@ function validateCanvas(graph) {
 }
 
 class ProjectStore {
-  constructor(root) { this.root = path.resolve(root); this.pending = Promise.resolve(); this.resourceChecks=new Map(); this.folders=new (require('./project-folders.cjs').ProjectFolders)(this); }
+  constructor(root,projectParents=[]) { this.root = path.resolve(root); this.pending = Promise.resolve(); this.resourceChecks=new Map(); this.folders=new (require('./project-folders.cjs').ProjectFolders)(this,projectParents); }
 
   serialize(operation) {
     const next = this.pending.then(operation);
@@ -219,12 +219,16 @@ class ProjectStore {
     }
   }
 
-  async diskInfo(id,background=false){
-    const binding=await this.folders.state(id);
+  async diskInfo(id,background=false,ensure=false){
+    let binding=await this.folders.state(id);
+    if(!binding&&ensure&&this.folders.parents.length){
+      try{binding=await this.folders.ensureDefault(id);}
+      catch(error){return {diskNotice:'自动创建项目文件夹失败：'+error.message+'。可手动关联当前工程。'};}
+    }
     if(!binding)return {};
     const info={diskFolder:binding.root};
     if(background&&this.editorHasChanges?.())return info;
-    try{const result=await this.folders.refresh(id);if(result.warning)info.diskNotice=result.warning;}
+    try{const result=await this.folders.refresh(id,undefined,ensure);if(result.warning)info.diskNotice=result.warning;}
     catch(error){info.diskNotice=error.message;}
     return info;
   }
@@ -236,7 +240,7 @@ class ProjectStore {
   }
 
   async readEditor(id) {
-    const diskInfo=await this.diskInfo(id);
+    const diskInfo=await this.diskInfo(id,false,true);
     const opened=await this.readSnapshot(id,'editor');
     const {record,recovered}=opened;
     if(recovered||record.version!==1||!Object.values(record.document.pages||{}).some(group=>group.items.length>1))return {...record,recovered,...diskInfo};
@@ -389,12 +393,13 @@ class ProjectStore {
     return this.writeRecord(record);
   }
 
-  create(name = '未命名创作') {
-    return this.serialize(() => this.writeEmptyProject(randomUUID(), name));
+  async create(name = '未命名创作') {
+    const record=await this.serialize(() => this.writeEmptyProject(randomUUID(), name));
+    return {...record,...await this.diskInfo(record.id,false,true)};
   }
 
-  importLegacy(filename) {
-    return this.serialize(async () => {
+  async importLegacy(filename) {
+    const imported=await this.serialize(async () => {
       const source = await safePath(path.dirname(path.resolve(filename)), path.basename(filename));
       const bytes = await fs.readFile(source);
       const document = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
@@ -420,6 +425,7 @@ class ProjectStore {
           canvasStatus: document.canvasProjectIds?.length ? 'external-data-pending' : 'none' },
       });
     });
+    return {...imported,...await this.diskInfo(imported.id,false,true)};
   }
 }
 
