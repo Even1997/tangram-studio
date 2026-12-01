@@ -22,7 +22,18 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     const scale=()=>js(`parseFloat(document.querySelector('.ppt-edit-page').style.width)/parseFloat(document.querySelector('.ppt-edit-page .ppt-page').style.width)`);
     const fit=async()=>{await click('.ppt-zoom-control');await delay(150);};
     const point=async()=>{const r=await bounds('.ppt-edit-surface');return {x:Math.round(r.x+r.width*.55),y:Math.round(r.y+r.height*.55)};};
-    const wheel=async(deltaY,ctrl=true,p)=>{w.webContents.sendInputEvent({type:'mouseWheel',...p||await point(),deltaX:0,deltaY,modifiers:ctrl?['control']:[]});await delay(100);if(ctrl){for(let i=0;i<60;i++){const before=await scale();await delay(80);if(await scale()===before)return;}throw Error('zoom animation did not settle');}};
+    const wheel=async(deltaY,ctrl=true,p,blocked=false)=>{
+      const initial=await scale(),atLimit=deltaY>0?initial>=4:initial<=0.1;
+      w.webContents.sendInputEvent({type:'mouseWheel',...p||await point(),deltaX:0,deltaY,modifiers:ctrl?['control']:[]});
+      if(!ctrl){await delay(100);return;}
+      let prior=initial,stable=0;
+      for(let i=0;i<90;i++){
+        await delay(55);const current=await scale();
+        stable=(blocked||atLimit||current!==initial)&&current===prior?stable+1:0;
+        if(stable>=3)return;prior=current;
+      }
+      throw Error('zoom did not change and settle: '+initial+' -> '+prior);
+    };
     const drag=async(p,dx,dy)=>{p={x:Math.round(p.x),y:Math.round(p.y)};w.webContents.sendInputEvent({type:'mouseMove',...p});w.webContents.sendInputEvent({type:'mouseDown',...p,button:'left',clickCount:1});await delay(50);for(let i=1;i<=5;i++){w.webContents.sendInputEvent({type:'mouseMove',x:p.x+Math.round(dx*i/5),y:p.y+Math.round(dy*i/5),modifiers:['leftButtonDown']});await delay(30);}w.webContents.sendInputEvent({type:'mouseUp',x:p.x+dx,y:p.y+dy,button:'left',clickCount:1});await delay(150);};
     await wait(`!!document.querySelector('.studio-header')`);w.setSize(1380,900);w.showInactive();w.webContents.debugger.attach('1.3');await w.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled',{enabled:true});
     await run('project.create',{name:'PPT 缩放验收'});const created=await run('ppt.create',{name:'缩放验证',layout:'blank'});report.created=created;
@@ -42,7 +53,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     check('panning over an element leaves selection and document unchanged',(await call('get_state')).revision===state.revision&&await js(`!document.querySelector('.ppt-edit-page .selected')`));
     check('releasing Space resets cursor',await js(`!document.querySelector('.ppt-edit-surface').dataset.pan`));await fit();
     const sampleStart=await scale();report.reducedMotion=await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
-    await js(`window.zoomSamples=[];window.stopZoomSample=false;function sample(){window.zoomSamples.push(parseFloat(document.querySelector('.ppt-edit-page').style.width)/parseFloat(document.querySelector('.ppt-edit-page .ppt-page').style.width));if(!window.stopZoomSample)requestAnimationFrame(sample);}requestAnimationFrame(sample);`);
+    await js(`window.zoomSamples=[];window.stopZoomSample=false;function sample(){window.zoomSamples.push(parseFloat(document.querySelector('.ppt-edit-page').style.width)/parseFloat(document.querySelector('.ppt-edit-page .ppt-page').style.width));if(!window.stopZoomSample)requestAnimationFrame(sample);}requestAnimationFrame(sample);`);await wait(`window.zoomSamples.length>0`);
     await wheel(120);await js(`window.stopZoomSample=true`);report.zoomSamples=await js('window.zoomSamples');const sampleEnd=await scale();
     check(report.reducedMotion?'native zoom respects reduced motion':'native zoom renders intermediate frames',sampleEnd>sampleStart&&(report.reducedMotion||report.zoomSamples.some(n=>n>sampleStart+.00001&&n<sampleEnd-.00001)));await wheel(-120);
     await wheel(120);check('native Ctrl wheel up enlarges',await scale()>initial);await wheel(-120);check('native Ctrl wheel down reduces',Math.abs(await scale()-initial)<.001);
@@ -56,7 +67,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     await js(`document.querySelector('.ppt-edit-surface').scrollTo(100000,100000)`);check('bottom and right edges remain reachable',await js(`(()=>{const p=document.querySelector('.ppt-edit-page').getBoundingClientRect(),s=document.querySelector('.ppt-edit-surface').getBoundingClientRect();return p.right<=s.right&&p.bottom<=s.bottom})()`));
     for(let i=0;i<28;i++)await wheel(-120);check('zoom capped at 10 percent',Math.abs(await scale()-.1)<.0001);await fit();check('fit resets zoom and scroll',Math.abs(await scale()-initial)<.001&&await js(`(()=>{const n=document.querySelector('.ppt-edit-surface');return Math.abs(n.scrollTop-(n.scrollHeight-n.clientHeight)/2)<1&&Math.abs(n.scrollLeft-(n.scrollWidth-n.clientWidth)/2)<1})()`));
     await wheel(120);await wheel(120);const editScale=await scale(),selector='.ppt-edit-page [data-element-id="'+shape.id+'"]';let r=await bounds(selector);
-    const held={x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};w.webContents.sendInputEvent({type:'mouseDown',...held,button:'left',clickCount:1});await delay(80);await wheel(120,true,held);check('wheel cannot change scale during an element gesture',await scale()===editScale);w.webContents.sendInputEvent({type:'mouseUp',...held,button:'left',clickCount:1});await delay(80);
+    const held={x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};w.webContents.sendInputEvent({type:'mouseDown',...held,button:'left',clickCount:1});await delay(80);await wheel(120,true,held,true);check('wheel cannot change scale during an element gesture',await scale()===editScale);w.webContents.sendInputEvent({type:'mouseUp',...held,button:'left',clickCount:1});await delay(80);
     await drag({x:r.x+r.width/2,y:r.y+r.height/2},40,24);let rect=await js(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});return {x:parseFloat(e.style.left),y:parseFloat(e.style.top),w:parseFloat(e.style.width),h:parseFloat(e.style.height)}})()`);
     check('drag converts screen pixels to slide coordinates',Math.abs(rect.x-450-40/editScale)<1.1&&Math.abs(rect.y-240-24/editScale)<1.1);
     r=await bounds('.ppt-edit-page .ppt-resize');await drag({x:r.x+r.width/2,y:r.y+r.height/2},30,20);check('resize uses the displayed scale',await js(`Math.abs(parseFloat(document.querySelector(${JSON.stringify(selector)}).style.width)-200-${30/editScale})<1.1&&Math.abs(parseFloat(document.querySelector(${JSON.stringify(selector)}).style.height)-160-${20/editScale})<1.1`));

@@ -122,7 +122,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > "$RUNNER_TEMP/candidate.json"
           jq -e '.status == "completed"' "$RUNNER_TEMP/candidate.json"
           source="$(jq -r '.head_sha' "$RUNNER_TEMP/candidate.json")"
-          git -C .. diff --exit-code "$source" HEAD -- . ':!.github/workflows/release-mac.yml'
+          git -C .. diff --exit-code "$source" HEAD -- . ':!.github/workflows/release-mac.yml' ':!app/test/*-desktop.cjs'
+          git -C .. diff --name-only "$source" HEAD -- app/test > "$RUNNER_TEMP/changed-entrypoints.txt"
           git show "$source:.github/workflows/release-mac.yml" > "$RUNNER_TEMP/previous-release.yml"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
           node <<'JS'
@@ -133,14 +134,22 @@ jobs:
           const job=JSON.parse(fs.readFileSync(temp('jobs.json'))).jobs.find(j=>j.name.startsWith('build ('+process.env.ARCH+', '));
           if(!job||job.status!=='completed')throw Error('Missing completed native verification job');
           for(const key of ['runs-on','defaults','env','strategy'])if(JSON.stringify(previous[key])!==JSON.stringify(current[key]))throw Error('Native runner configuration changed, run the complete workflow');
+          const changed=fs.readFileSync(temp('changed-entrypoints.txt'),'utf8').trim().split('\n').filter(Boolean).map(file=>{
+            const match=/^app\/test\/([a-z0-9-]+)-desktop\.cjs$/.exec(file);
+            if(!match||!current.steps.some(s=>s.run?.includes(match[1])))throw Error('Unrecognized test change, run the complete workflow');
+            const otherEntry=fs.readdirSync('test').filter(n=>n.endsWith('.cjs')&&n!==path.basename(file)).some(n=>fs.readFileSync(path.join('test',n),'utf8').includes(match[1]+'-desktop'));
+            if(otherEntry)throw Error('Shared test dependency changed, run the complete workflow');
+            return match[1];
+          });
           const passed=[];
           for(const step of current.steps.filter(s=>s.run)){
             const old=previous.steps.find(s=>s.name===step.name);
+            if(changed.some(entry=>step.run.includes(entry)))continue;
             if(!old||old['continue-on-error']||old.run!==step.run||JSON.stringify(old.env)!==JSON.stringify(step.env))continue;
             if(job.steps.some(s=>s.name===step.name&&s.conclusion==='success'))passed.push(step.name);
           }
           fs.appendFileSync(process.env.GITHUB_OUTPUT,'passed='+JSON.stringify(passed)+'\n');
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Previously passed on the identical package and test source: '+job.html_url+'\n\n'+passed.map(s=>'- '+s).join('\n')+'\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Previously passed on the identical package with unchanged checks: '+job.html_url+'\n\n'+passed.map(s=>'- '+s).join('\n')+'\n');
           JS
       - name: Test packaged PPT MCP, element effects, PSD and photo editing
         id: editing

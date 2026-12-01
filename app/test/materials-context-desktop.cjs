@@ -20,12 +20,19 @@ app.on('browser-window-created',(_,w)=>{
   const capture=async name=>{await delay(200);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
   const card=name=>`[...document.querySelectorAll('.asset-card')].find(e=>e.querySelector('strong')?.textContent===${JSON.stringify(name)})`;
   const has=name=>js(`!!(${card(name)})`);
-  const context=async name=>{await wait(`!document.querySelector('.image-save-menu')`);await js(`(${card(name)}).scrollIntoView({block:'nearest'})`);await delay(200);await js(`(()=>{const e=${card(name)};const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:r.x+40,clientY:r.y+40}))})()`);await wait(`!!document.querySelector('.image-save-menu [role=menuitem]')`);};
-  const item=async label=>{await js(`[...document.querySelectorAll('.image-save-menu [role=menuitem]')].find(e=>e.textContent.trim()===${JSON.stringify(label)}).click()`);await wait(`!document.querySelector('.image-save-menu')`);};
+  const context=async name=>{
+   await wait(`!document.querySelector('.image-save-menu')`);
+   await js(`(async()=>{const e=${card(name)};e.scrollIntoView({block:'nearest',behavior:'instant'});let previous='',stable=0;while(stable<3){await new Promise(requestAnimationFrame);const r=e.getBoundingClientRect(),position=r.x+','+r.y;stable=previous===position?stable+1:0;previous=position;}const r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:r.x+40,clientY:r.y+40}))})()`);
+   await wait(`!!document.querySelector('.image-save-menu [role=menuitem]')`);
+  };
+  const item=async label=>{
+   await wait(`(()=>{const el=[...document.querySelectorAll('.image-save-menu [role=menuitem]')].find(e=>e.textContent.trim()===${JSON.stringify(label)});if(!el)return false;el.click();return true})()`);
+   await wait(`!document.querySelector('.image-save-menu')`);
+  };
   const answerRemoval=async label=>{
    await wait(`!!document.querySelector('[role="dialog"] .dialog-footer')`);
    const action=`[...document.querySelectorAll('[role="dialog"] .dialog-footer button')].find(b=>b.textContent.replace(/\\s/g,'')===${JSON.stringify(label)})`;
-   await wait(`!!(${action})`);await js(`(${action}).click()`);
+   await wait(`(()=>{const b=${action};if(!b||b.matches(':disabled'))return false;b.click();return true})()`);
    await wait(`!document.querySelector('[role="dialog"]')`);
   };
   try{
@@ -50,7 +57,7 @@ app.on('browser-window-created',(_,w)=>{
    await js(`(${card('保留图片')}).querySelector('input').click()`);
    await context('待删除图片');
    check('image menu contains save, add-to-layer and danger delete',await js(`[...document.querySelectorAll('.image-save-menu [role=menuitem]')].some(e=>e.textContent==='保存图片…')&&[...document.querySelectorAll('.image-save-menu [role=menuitem]')].some(e=>e.textContent==='添加到图层')&&document.querySelector('.image-save-menu .ant-dropdown-menu-item-danger')?.textContent==='删除'`));
-   await capture('image-menu');await item('删除');await wait(`document.querySelector('[role="dialog"]')?.textContent.includes('原文件不会被删除')`);await answerRemoval('取消');
+   await capture('image-menu');if(!await js(`!!document.querySelector('.image-save-menu [role=menuitem]')`))await context('待删除图片');await item('删除');await wait(`document.querySelector('[role="dialog"]')?.textContent.includes('原文件不会被删除')`);await answerRemoval('取消');
    check('cancel keeps clicked image and selection',await has('待删除图片')&&await js(`(${card('保留图片')}).querySelector('input').checked`));
    await context('待删除图片');await item('删除');await answerRemoval('移除');
    check('delete targets clicked image, retaining other selected material',!await has('待删除图片')&&await js(`(${card('保留图片')}).querySelector('input').checked`));
