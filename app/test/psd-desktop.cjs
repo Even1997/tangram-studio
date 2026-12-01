@@ -23,14 +23,18 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     const wait=async s=>{for(let i=0;i<400;i++){if(await js(s))return;await delay(30);}throw Error('Timeout '+s);};
     const click=async label=>{await wait(`(()=>{const b=[...document.querySelectorAll('button,summary')].find(b=>b.getClientRects().length&&!b.matches(':disabled')&&(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)}));if(!b)return false;b.click();return true})()`);await delay(100);};
     const capture=async name=>{w.showInactive();await delay(180);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
-    const openImport=async()=>{await js(`[...document.querySelectorAll('details')].filter(d=>d.querySelector('summary')?.textContent==='PSD').forEach(d=>d.open=true)`);await click('导入 PSD');};
+    const openImport=async()=>{
+      await wait(`!!document.querySelector('.composite-empty,.layer-menu>summary[aria-label="PSD"]')`);
+      await js(`(()=>{const menu=document.querySelector('.layer-menu>summary[aria-label="PSD"]');if(menu&&!menu.parentElement.open)menu.click()})()`);
+      await click('导入 PSD');
+    };
     const noDialog=()=>wait(`!document.querySelector('.ant-modal')`);
     const save=async()=>{
       await js(`(()=>{const button=document.querySelector('.studio-header button[aria-label="保存"]');if(button&&!button.disabled)button.click();})()`);
       await wait(`document.querySelector('.header-save-state[role=status]')?.textContent.trim()==='已保存'`);
     };
     try{
-      w.setSize(1180,800);await wait(`!!document.querySelector('.studio-header')`);await click('新建工程');await require('./open-workspace.cjs')(js,'图层编辑器');
+      w.setSize(1180,800);w.showInactive();await wait(`!!document.querySelector('.studio-header')`);await click('新建工程');await wait(`!!document.querySelector('.studio-project-tab')`);await require('./open-workspace.cjs')(js,'图层编辑器');
       const id=await js(`(async()=>(await tugou.list())[0].id)()`);
       await openImport();await capture('import-light');cancelPicker=true;await click('选择 PSD 文件');await wait(`!document.querySelector('.ant-modal [role=status]')`);check('cancel picker leaves project unchanged',!await js(`document.querySelector('[aria-label="保存"]').disabled===false`));cancelPicker=false;
       await click('选择 PSD 文件');await wait(`document.querySelector('.ant-modal [role=status]')?.textContent.includes('分层样稿')`);
