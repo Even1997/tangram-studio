@@ -23,6 +23,16 @@
   background: var(--shell);
   border-right: 1px solid var(--panel-line);
 }
+.project-folder-choices { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+
+.disk-folder-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--panel-line);
+}
+.disk-folder-controls > :first-child { margin-right: auto; min-width: 0; }
 
 .directory-tree-head {
   display: flex;
@@ -222,6 +232,8 @@
   min-width: 0;
   flex: 1 1 200px;
 }
+
+.directory-system-location { flex: none; }
 
 .directory-nav-left > .ant-btn.icon-button {
   width: 28px;
@@ -482,6 +494,11 @@
 .directory-trash-hint > .anticon {
   color: var(--muted);
   flex-shrink: 0;
+}
+
+.directory-trash-hint > button {
+  flex: none;
+  margin-inline-start: auto;
 }
 
 /* Folder browser container */

@@ -13,6 +13,10 @@ description: 当前项目后续值得处理的事项
 
 待在实体 Mac、压感笔和大尺寸照片上体验连续缩放和液化笔触的跟手程度。
 
+## 项目文件夹后续验证
+
+项目磁盘文件夹已在 Windows、Intel Mac 和 Apple 芯片 Mac 验证打开目录、定位文件及两级回收。后续在 Mac 上复核外部改名通知和外接磁盘断线、重新连接后的表现。[工程目录验收](pending-test.md#工程目录)
+
 ## 右键菜单后续验证
 
 17 类右键入口已整理到[待测试](pending-test.md#编辑与管理对象的右键菜单)。内置 Word 和 Excel 的对象菜单见[办公文档待测试项](pending-test.md#内置办公文档)。待在实体 Mac、高 DPI 和真实多画板工程确认菜单边界、键盘入口和持续操作体验。
@@ -553,3 +557,5 @@ MCP 界面截图、检查和可恢复导航已移入 pending-test。待 macOS �
 - 低内存主体抠图已补轻量 CPU 方案并移入 pending-test，见 [轻量抠图验收](../engineering/lightweight-cutout.md)。精细模型内存保护保持不变，仍需足够资源时验收；轻量模型不替代发丝、薄纱边缘精修。继续补 Mac 真机、更多主体类别及大图长时测试。
 
 - 抠图边缘收缩、向内羽化已进入 pending-test；默认关闭并保留模型原结果。更多背景/细发丝/薄纱和 Mac 待验；不能将几何边缘收缩称为前景颜色去污染或精细 alpha matting。见 [边缘优化验收](../engineering/cutout-edges.md)。
+
+- 品牌迁移到七巧·Tangram Studio；下次发行使用新仓库，并保留旧版更新器依赖的附件命名。

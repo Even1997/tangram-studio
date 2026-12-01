@@ -14,7 +14,7 @@
 
 ## 资源与边界
 
-固定资源源为 [font-assets-v1](https://github.com/Even1997/tugou/releases/tag/font-assets-v1)，以预发布且非 Latest 形式发布，不进入软件稳定版更新通道。141 个资源均保留原始字节，附件名由 SHA256 加原始扩展名组成；`catalog.json` 和 `FONT-LICENSES.txt` 公开完整目录和原始授权。
+固定资源源为 [font-assets-v1](https://github.com/Even1997/tangram-studio/releases/tag/font-assets-v1)，以预发布且非 Latest 形式发布，不进入软件稳定版更新通道。141 个资源均保留原始字节，附件名由 SHA256 加原始扩展名组成；`catalog.json` 和 `FONT-LICENSES.txt` 公开完整目录和原始授权。
 
 下载使用固定源、预置大小和摘要，允许 GitHub 的下载重定向；字形加载前核对 SHA256，不信任渲染器传来的 URL 或路径。缓存拒绝链接路径，使用临时文件及原子更名，重复请求复用正在进行的下载。
 

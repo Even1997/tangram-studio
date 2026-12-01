@@ -50,7 +50,7 @@ export async function renderContactSheet({
 
   ctx.fillStyle = dark ? "#9ca3af" : "#6b7280";
   ctx.font = '400 15px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
-  ctx.fillText(`共 ${items.length} 项 · 土狗审稿拼图`, pad, pad + 50);
+  ctx.fillText(`共 ${items.length} 项 · 七巧审稿拼图`, pad, pad + 50);
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];

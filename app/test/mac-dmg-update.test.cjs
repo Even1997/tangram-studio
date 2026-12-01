@@ -3,14 +3,14 @@ const {MacDmgUpdater}=require('../core/mac-dmg-updater.cjs');
 const {Updates}=require('../core/updates.cjs');
 const bytes=Buffer.from('Tugou DMG verification fixture\n'.repeat(8000)),digest=createHash('sha256').update(bytes).digest('hex');
 function release(version='0.8.3'){
-  return {tag_name:'v'+version,draft:false,prerelease:false,body:'Release notes <script>not executable</script>',assets:['arm64','x64'].map(arch=>({name:`tugou-${version}-mac-${arch}.dmg`,browser_download_url:`https://github.com/Even1997/tugou/releases/download/v${version}/tugou-${version}-mac-${arch}.dmg`,digest:'sha256:'+digest,size:bytes.length}))};
+  return {tag_name:'v'+version,draft:false,prerelease:false,body:'Release notes <script>not executable</script>',assets:['arm64','x64'].map(arch=>({name:`tugou-${version}-mac-${arch}.dmg`,browser_download_url:`https://github.com/Even1997/tangram-studio/releases/download/v${version}/tugou-${version}-mac-${arch}.dmg`,digest:'sha256:'+digest,size:bytes.length}))};
 }
 async function fixture(t,{arch='arm64',version='0.8.2'}={}){
   const profile=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'tugou-dmg-test-'))),events=[],opened=[],requests=[];
   t.after(()=>fs.rm(profile,{recursive:true,force:true}));
   let data=release(),status=200;
   const u=new MacDmgUpdater({profile,version,arch,openPath:async file=>{opened.push(file);return '';},fetchRelease:async(url,options)=>{
-    requests.push(url);assert.equal(url,'https://api.github.com/repos/Even1997/tugou/releases/latest');assert.equal(options.redirect,'error');return {ok:status===200,json:async()=>structuredClone(data)};
+    requests.push(url);assert.equal(url,'https://api.github.com/repos/Even1997/tangram-studio/releases/latest');assert.equal(options.redirect,'error');return {ok:status===200,json:async()=>structuredClone(data)};
   }});
   let quit=0;const updates=new Updates({updater:u,profile,version,supported:true,guard:async()=>{throw Error('DMG must not touch the project');},prepare:async()=>{throw Error('DMG must not flush or quit');},beforeInstall:async()=>quit++,emit:s=>events.push(s)});await updates.init();
   return {u,updates,events,opened,requests,profile,setRelease:v=>data=v,setStatus:v=>status=v,quit:()=>quit};

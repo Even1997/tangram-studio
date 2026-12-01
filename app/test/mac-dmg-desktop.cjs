@@ -6,7 +6,7 @@ process.env.TUGOU_DATA_DIR=profile;process.env.TUGOU_BUILD_DIR=path.join(out,'di
 fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...require('../core/preference-values.cjs').defaults,autoCheck:false,notifyTasks:false}));
 const report={platform:process.platform,mode:'Mac DMG UI and controller; native mount not exercised',checks:[],errors:[]},opened=[];
 const bytes=Buffer.alloc(384*1024,42),digest=createHash('sha256').update(bytes).digest('hex');
-const release={tag_name:'v0.8.3',draft:false,prerelease:false,body:'Fixture release notes',assets:[{name:'tugou-0.8.3-mac-arm64.dmg',browser_download_url:'https://github.com/Even1997/tugou/releases/download/v0.8.3/tugou-0.8.3-mac-arm64.dmg',digest:'sha256:'+digest,size:bytes.length}]};
+const release={tag_name:'v0.8.3',draft:false,prerelease:false,body:'Fixture release notes',assets:[{name:'tugou-0.8.3-mac-arm64.dmg',browser_download_url:'https://github.com/Even1997/tangram-studio/releases/download/v0.8.3/tugou-0.8.3-mac-arm64.dmg',digest:'sha256:'+digest,size:bytes.length}]};
 let done=false,server;
 function finish(code){if(done)return;done=true;fs.writeFileSync(path.join(out,'desktop.json'),JSON.stringify(report,null,2));server?.close();app.exit(code);}
 function check(name,value){assert.ok(value,name);report.checks.push(name);console.log('PASS '+name);}
@@ -33,7 +33,7 @@ app.on('browser-window-created',(_,w)=>{
     await wait(`!!document.querySelector('.update-prompt')`);await js(`Array.from(document.querySelectorAll('.update-prompt button')).find(b=>b.textContent==='稍后提醒').click()`);await wait(`!document.querySelector('.update-prompt')`);
     await button('打开安装包');await wait(`!document.querySelector('.settings-update-status button').disabled`);
     check('open button uses verified DMG and keeps app running',opened.length===1&&fs.readFileSync(opened[0]).equals(bytes)&&!w.isDestroyed());
-    check('manual replacement explicitly preserves save and quit decision',await js(`document.body.textContent.includes('先保存并退出土狗')&&!document.querySelector('.ant-modal')`));
+    check('manual replacement explicitly preserves save and quit decision',await js(`document.body.textContent.includes('先保存并退出七巧')&&!document.querySelector('.ant-modal')`));
     check('old install action cannot invoke automatic replacement',await js(`window.tugou.update('install').then(()=>false,()=>true)`));
     await capture('ready-dark');
     for(const language of ['en','zh-TW','ja','ko','zh-CN']){

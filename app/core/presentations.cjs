@@ -25,7 +25,7 @@ function slide(layout='blank',width=1280,accent=colors[0]){
   return {id:uid(),background:'#ffffff',notes:'',elements};
 }
 function create(name='未命名 PPT',ratio='16:9',accent=colors[0],layout='cover'){return {id:uid(),name,ratio,accent,slides:[slide(layout,sizes[ratio][0],accent)]};}
-function duplicate(value){const next=structuredClone(value);next.id=uid();if(next.slides)next.slides=next.slides.map(duplicate);if(next.elements){const ids=new Map(next.elements.map(e=>[e.id,uid()]));next.elements=next.elements.map(e=>({...e,id:ids.get(e.id)}));if(next.content)next.content.blocks=next.content.blocks.map(b=>({...b,id:uid(),...(b.elementId?{elementId:ids.get(b.elementId)}:{})}));}return next;}
+function duplicate(value,copyId=uid){const next=structuredClone(value);next.id=copyId(value.id);if(next.slides)next.slides=next.slides.map(s=>duplicate(s,copyId));if(next.elements){const ids=new Map(next.elements.map(e=>[e.id,copyId(e.id)]));next.elements=next.elements.map(e=>({...e,id:ids.get(e.id)}));if(next.content)next.content.blocks=next.content.blocks.map(b=>({...b,id:copyId(b.id),...(b.elementId?{elementId:ids.get(b.elementId)}:{})}));}return next;}
 function validate(decks,assets=[]){
   if(decks===undefined)return;
   const fail=()=>{throw Error('PPT 数据无效或超出限制');},hex=v=>typeof v==='string'&&/^#[a-f\d]{6}$/i.test(v),text=(v,max)=>typeof v==='string'&&v.length<=max;

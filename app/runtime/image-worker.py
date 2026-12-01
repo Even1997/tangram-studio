@@ -1,4 +1,4 @@
-"""Tugou's local image adapter. No network access or third-party application code."""
+"""Tangram Studio's local image adapter. No network access or third-party application code."""
 import json
 import os
 import sys

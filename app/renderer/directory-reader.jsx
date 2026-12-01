@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { Button, FormDialog, Icon, Input, TextArea } from "./components.jsx";
 
-export const EXPORTABLE_TYPES = new Set(["image", "video", "audio", "text"]);
+export const EXPORTABLE_TYPES = new Set(["image","video","audio","text","model","file","ppt","canvas","layers","word","excel"]);
 
 export const TYPE_META = {
+  file:{label:"文件",icon:"text",openLabel:"打开所在位置"},
   folder: { label: "文件夹", icon: "open", openLabel: "打开文件夹" },
   canvas: { label: "画布", icon: "canvas", openLabel: "打开画布" },
   layers: { label: "图层", icon: "layers", openLabel: "打开图层" },
@@ -1059,7 +1060,7 @@ function AudioPlayer({ entry, siblings, onStep, onSelectSibling }) {
 
 /* ── Main DirectoryReader (Slim Header + Specialized Stage + Collapsible Info Drawer) ── */
 export function DirectoryReader({
-  entry,
+  entry, projectId,
   siblings = [],
   trashed,
   restoreTarget,
@@ -1072,6 +1073,20 @@ export function DirectoryReader({
   onOpenMenu,
 }) {
   const [slideIndex, setSlideIndex] = useState(0);
+  const [diskText,setDiskText]=useState(null),editStamp=useRef(null);
+  const [diskDetails,setDiskDetails]=useState(null);
+  useEffect(()=>{
+    if(!projectId||!entry?.entityId||!['image','video','audio','model','text'].includes(entry.type))return;
+    let active=true;
+    window.tugou.projectFolder('details',projectId,{id:entry.id}).then(info=>{if(active)setDiskDetails({...info,id:entry.id});}).catch(()=>{});
+    return()=>{active=false;};
+  },[projectId,entry?.id,entry?.entityId,entry?.stamp]);
+  useEffect(()=>{
+    if(entry?.type!=="text"||trashed||!projectId)return;
+    let active=true;
+    window.tugou.projectFolder("text",projectId,{id:entry.id}).then(result=>{if(active)setDiskText({...result,id:entry.id});},e=>{if(active)setDiskText({id:entry.id,stamp:entry.stamp,error:e.message});});
+    return()=>{active=false;};
+  },[projectId,entry?.id,entry?.stamp,trashed]);
   const [copied, setCopied] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [editingText, setEditingText] = useState(false);
@@ -1101,17 +1116,19 @@ export function DirectoryReader({
 
   if (!entry) return null;
 
-  const meta = entryMeta(entry);
+  const detail=diskDetails?.id===entry.id?diskDetails:null;
+  const meta = detail?.meta || entryMeta(entry);
   const title = entryTitle(entry);
   const typeMeta = typeMetaOf(entry);
   const entries = Array.isArray(entry.preview) ? entry.preview.filter(Boolean) : [];
-  const uses = Array.isArray(entry.uses) ? entry.uses.filter(Boolean) : [];
+  const uses = detail?.uses || (Array.isArray(entry.uses) ? entry.uses.filter(Boolean) : []);
   const summary = typeof entry.summary === "string" ? entry.summary.trim() : "";
-  const fullText = typeof entry.text === "string" ? entry.text : "";
+  const loadedText=diskText?.id===entry.id&&diskText.stamp===entry.stamp?diskText:null;
+  const fullText = loadedText?.text ?? entry.text ?? "";
   const isTextDoc = entry.type === "text";
   const isWorkDoc = ["ppt","canvas","layers","word","excel"].includes(entry.type);
-  const canEditText = isTextDoc && !trashed && Boolean(onEditText);
-  const canExport = EXPORTABLE_TYPES.has(entry.type) && Boolean(onExport);
+  const canEditText = isTextDoc && !trashed && typeof loadedText?.text==="string" && Boolean(onEditText);
+  const canExport = !trashed && EXPORTABLE_TYPES.has(entry.type) && Boolean(onExport);
   const sizeText = formatBytes(entry.bytes);
   const siblingIndex = siblings.findIndex((item) => item.id === entry.id);
   const hasMultiple = siblings.length > 1 && siblingIndex >= 0;
@@ -1135,6 +1152,7 @@ export function DirectoryReader({
 
   const startEditText = () => {
     if (!canEditText || busy) return;
+    editStamp.current=loadedText?.stamp;
     setDraftText(fullText);
     setEditError("");
     setEditingText(true);
@@ -1151,7 +1169,7 @@ export function DirectoryReader({
     setSavingText(true);
     setEditError("");
     try {
-      await onEditText(entry.id, draftText);
+      await onEditText(entry.id, draftText, editStamp.current);
       setEditingText(false);
     } catch (err) {
       setEditError(err?.message || String(err) || "保存失败");
@@ -1224,7 +1242,8 @@ export function DirectoryReader({
               />
             </div>
           ) : null}
-          {isWorkDoc ? (
+          {loadedText?.error && <span role="alert">{loadedText.error}</span>}
+          {isWorkDoc && !trashed ? (
             <Button
               primary
               icon="open"
@@ -1336,7 +1355,7 @@ export function DirectoryReader({
                       aria-label="编辑文本正文"
                       value={draftText}
                       disabled={savingText}
-                      autoSize={{ minRows: 12, maxRows: 28 }}
+                      rows={12}
                       onChange={(event) => {
                         setDraftText(event.target.value);
                         if (editError) setEditError("");
@@ -1361,7 +1380,7 @@ export function DirectoryReader({
                   </div>
                 ) : (
                   <div className="directory-text-paper" role="region" aria-label="文本内容">
-                    {fullText ? <pre>{fullText}</pre> : <span className="directory-preview-empty">暂无内容，点击「编辑文本」开始输入</span>}
+                    {fullText ? <pre>{fullText}</pre> : <span className="directory-preview-empty">{trashed?'还原后可读取内容':!loadedText?'正在读取文本…':loadedText.error?'无法预览此文本':'空文本文件'}</span>}
                   </div>
                 )}
               </div>
@@ -1735,7 +1754,7 @@ export function NewTextDialog({ onSubmit, close }) {
             placeholder="输入文本内容"
             value={text}
             disabled={submitting}
-            autoSize={{ minRows: 6, maxRows: 16 }}
+            rows={6}
             onChange={(event) => {
               setText(event.target.value);
               if (error) setError("");

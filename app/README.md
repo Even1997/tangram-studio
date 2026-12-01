@@ -1,4 +1,4 @@
-# 土狗桌面应用开发说明
+# 七巧桌面应用开发说明
 
 安装使用见[项目首页](../README.md)，版本变更见[更新日志](../CHANGELOG.md)。`app/` 是当前源码入口，Electron、React、Ant Design 与本地工具共用工程格式，无需旧 Web/Go 服务。
 
@@ -44,7 +44,7 @@ npm run dist:win
 npm run dist:mac
 ```
 
-更新源在 `electron-builder.cjs` 固定为 `Even1997/tugou`。Windows 稳定 Release 必须同时包含安装 EXE、对应 `.blockmap` 和 `latest.yml`，版本、文件名、大小与 SHA512 必须匹配；另附 `SHA256SUMS-win.txt` 供用户核对。只有安装器而没有 latest.yml，应用不能正确发现更新。
+更新源在 `electron-builder.cjs` 固定为 `Even1997/tangram-studio`。Windows 稳定 Release 必须同时包含安装 EXE、对应 `.blockmap` 和 `latest.yml`，版本、文件名、大小与 SHA512 必须匹配；另附 `SHA256SUMS-win.txt` 供用户核对。只有安装器而没有 latest.yml，应用不能正确发现更新。
 
 Mac 构建由 `.github/workflows/release-mac.yml` 手动触发。tag 留空时仅构建和验收，产物保存为 Actions 附件，不修改 Release；填写源码标签时，构建前核对应用源码与该标签一致。常规版本使用 `vX.Y.Z`，Mac 单独修订使用 `vX.Y.Z-mac.N`，两者的安装包都附加到 `vX.Y.Z` 发布页。源码校验仅允许文档、许可证收集及发布验收脚本存在明确差异。分别在原生 arm64 / x64 runner 构建 DMG、ZIP，检查包体、原生模块、界面、MCP、字体下载/离线导出及完整 DMG 下载/挂载。发布模式在两个架构全部通过后才附加到已有草稿或稳定 Release，不覆盖现有 Windows 附件。新版本先建草稿，待 Windows 和两种 Mac 附件齐全、校验通过后再公开。
 

@@ -7,7 +7,7 @@ const {applyPresentationEffects}=require('./presentation-effects.cjs');
 async function exportPresentation(deck,assets,root){
   validate([deck],assets);
   const pptx=new PptxGenJS(),[width,height]=sizes[deck.ratio];
-  pptx.defineLayout({name:'TUGOU',width:width/96,height:height/96});pptx.layout='TUGOU';pptx.author='Tugou';pptx.subject='土狗演示文稿';pptx.title=deck.name;pptx.lang='zh-CN';
+  pptx.defineLayout({name:'TUGOU',width:width/96,height:height/96});pptx.layout='TUGOU';pptx.author='Tangram Studio';pptx.subject='七巧演示文稿';pptx.title=deck.name;pptx.lang='zh-CN';
   const images=new Map();let total=0,totalPixels=0;
   for(const source of deck.slides){const s=pptx.addSlide();s.background={color:source.background.slice(1)};
     for(const e of source.elements){if(e.visible===false)continue;const box={x:e.x/96,y:e.y/96,w:e.w/96,h:e.h/96,rotate:e.rotation};

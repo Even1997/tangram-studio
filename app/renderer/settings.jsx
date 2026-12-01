@@ -33,7 +33,7 @@ export function SettingsWorkspace({openModels,modelsOpen}){
   return <div className="settings-workspace">
     <aside className="settings-nav"><h1>{t('settings')}</h1><div className="settings-search"><Icon name="search"/><Input aria-label={t('searchSettings')} placeholder={t('searchSettings')} allowClear value={query} onChange={e=>setQuery(e.target.value)} /></div>
       <nav aria-label={t('settings')}>{groups.map(([label,ids])=>{const items=filtered.filter(([id])=>ids.includes(id));return items.length?<div className="settings-nav-group" key={label}><span>{t(label)}</span>{items.map(([id,icon])=><Button key={id} icon={icon} aria-current={tab===id?'page':undefined} onClick={()=>open(id)} data-settings-tab={id}>{t(id)}</Button>)}</div>:null})}{!filtered.length&&<p>{t('noResults')}</p>}</nav>
-      <footer>{status==='saveFailed'&&<span className="settings-error">{t(status)}</span>}<small>Tugou {info?.version?`v${info.version}`:''}</small></footer>
+      <footer>{status==='saveFailed'&&<span className="settings-error">{t(status)}</span>}<small>Tangram Studio {info?.version?`v${info.version}`:''}</small></footer>
     </aside>
     <section className="settings-content" aria-label={t(tab)}><div className="settings-content-inner"><header><div><h1>{t(tab)}</h1><p>{t(tab+'Desc')}</p></div>{(busy&&tab!=='updates'||status==='saveFailed')&&<span className={`settings-save${status==='saveFailed'?' is-error':''}`}>{t(busy&&tab!=='updates'?'saving':status)}</span>}</header>
       {(failure||error)&&<div role="alert" className="settings-error">{failure||t('saveFailed')}</div>}{notice&&<p role="status" className="settings-success">{t(notice)}</p>}
@@ -64,7 +64,7 @@ export function SettingsWorkspace({openModels,modelsOpen}){
         <div className="settings-links"><Button icon="export" onClick={()=>perform(()=>window.tugou.settings('releasePage'))}>{t('releases')}</Button></div>
       </>}
       {tab==='about'&&<>
-        <div className="settings-about"><img src="brand/logo.png" alt=""/><div><h2>土狗 <span>Tugou</span></h2><p>{t('aboutTagline')}</p></div></div>
+        <div className="settings-about"><img src="brand/logo.png" alt=""/><div><h2>七巧<span>·Tangram Studio</span></h2><p>{t('aboutTagline')}</p></div></div>
         <Group icon="info" title={t('productInfo')}><Row label={t('currentVersion')}><span>v{info?.version||'—'}</span></Row><Row label={t('platformInfo')}><span>{info?.platform==='darwin'?'macOS':info?.platform==='win32'?'Windows':info?.platform||'—'} · {info?.arch||'—'}</span></Row><Row label={t('license')}><span>Apache-2.0</span></Row></Group>
         <div className="settings-links"><Button icon="export" onClick={()=>perform(()=>window.tugou.settings('sourcePage'))}>{t('source')}</Button><Button icon="sync" onClick={()=>open('updates')}>{t('goToUpdates')}</Button></div>
       </>}

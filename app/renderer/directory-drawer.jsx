@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { Button, Icon } from "./components.jsx";
-import { directoryGroups } from "../core/project-directory.cjs";
-import { entriesOf } from "../core/directory-management.cjs";
 import { entryIconOf, entryTitle } from "./directory-reader.jsx";
+import { ContextMenu, menuAction, useContextMenu } from "./context-menu.jsx";
+import { fileManagerLabel, folderName } from "../core/file-manager.cjs";
 import { dragMaterial } from "./material-drag.js";
 
 const ROOT_ID = "root";
@@ -13,20 +13,18 @@ function compareNames(a, b) {
 }
 
 export function DirectoryDrawer({
-  record,
+  record, entries = [], rootPath,
   activeEntryId,
   onOpen,
+  onOpenFolder,
+  onReveal,
   onOpenFullDirectory,
   onClose,
 }) {
   const doc = record?.document;
-  const [expanded, setExpanded] = useState(() => new Set([ROOT_ID, "cat:canvas", "cat:layers", "cat:ppt"]));
-
-  const entries = useMemo(() => {
-    if (!doc) return [];
-    const groups = directoryGroups(doc);
-    return entriesOf(groups, doc.directory, record?.directoryTimes);
-  }, [doc, record?.directoryTimes]);
+  const menu = useContextMenu();
+  const platform = window.tugou.platform;
+  const [expanded, setExpanded] = useState(() => new Set([ROOT_ID]));
 
   const byId = useMemo(() => new Map(entries.map((item) => [item.id, item])), [entries]);
 
@@ -98,8 +96,10 @@ export function DirectoryDrawer({
   return (
     <aside className="directory-drawer" aria-label="工程目录侧栏">
       <header className="directory-drawer-head">
-        <strong title={doc?.name}>{doc?.name || "当前工程"}</strong>
+        <strong title={rootPath || doc?.name}>{folderName(rootPath, platform) || doc?.name || "当前工程"}</strong>
         <div className="directory-drawer-actions">
+          {rootPath && <Button iconOnly icon="external" aria-label={fileManagerLabel(platform, true, rootPath)}
+            title={fileManagerLabel(platform, true, rootPath)} onClick={() => onReveal(ROOT_ID)} />}
           <Button
             iconOnly
             icon="directory"
@@ -117,11 +117,12 @@ export function DirectoryDrawer({
         </div>
       </header>
       <div className="directory-drawer-tree" role="tree" aria-label="快捷目录">
+        {!rootPath && <Button icon="open" onClick={onOpenFolder}>打开文件夹…</Button>}
         {nodes.map((node) => {
           const { entry } = node;
           const title = entryTitle(entry);
-          const isAsset = !node.isFolder && ["image", "video", "audio", "text", "model"].includes(entry.type);
-          const isActive = activeEntryId === entry.id;
+          const isAsset = !node.isFolder && entry.entityId && ["image", "video", "audio", "text", "model"].includes(entry.type);
+          const isActive = activeEntryId === entry.id || activeEntryId === entry.type+":"+entry.entityId;
           return (
             <div
               key={node.id}
@@ -133,6 +134,7 @@ export function DirectoryDrawer({
               style={{ paddingLeft: 8 + node.depth * 14 }}
               className={`directory-drawer-row${node.isFolder ? " is-folder" : " is-file"}${isActive ? " is-active" : ""}`}
               title={isAsset ? `${title}（可拖入画布或图层）` : title}
+              onContextMenu={(event) => menu.open(event, {entry})}
               onDragStart={isAsset ? (event) => dragMaterial(event, record.id, entry.entityId) : undefined}
               onClick={() => {
                 if (node.isFolder) {
@@ -142,7 +144,9 @@ export function DirectoryDrawer({
                 }
               }}
               onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
+                if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                  menu.open(event, {entry});
+                } else if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
                   if (node.isFolder) {
                     if (node.expandable) toggle(node.id);
@@ -168,6 +172,9 @@ export function DirectoryDrawer({
           );
         })}
       </div>
+      {menu.context && <ContextMenu context={menu.context} close={menu.close}
+        items={[menuAction("system-location", fileManagerLabel(platform, menu.context.entry.type === "folder", menu.context.entry.name),
+          () => onReveal(menu.context.entry.id))]} />}
     </aside>
   );
 }

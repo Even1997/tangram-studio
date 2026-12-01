@@ -1,5 +1,5 @@
 ---
-name: 土狗 · 自由创作工作台
+name: 七巧 · 自由创作工作台
 description: 清晰、克制、自由的桌面创作界面
 colors:
   clear-blue: "#1765d1"
@@ -69,7 +69,7 @@ components:
     height: "36px"
 ---
 
-# Design System: 土狗
+# Design System: 七巧
 
 ## Overview
 

@@ -2,8 +2,8 @@ const fs=require('node:fs/promises'),{EventEmitter}=require('node:events');
 const semver=require('semver');
 const {hashFile,verifiedDownload}=require('./runtime-files.cjs');
 const {safePath}=require('./storage.cjs');
-const API='https://api.github.com/repos/Even1997/tugou/releases/latest';
-const RELEASES='https://github.com/Even1997/tugou/releases';
+const API='https://api.github.com/repos/Even1997/tangram-studio/releases/latest';
+const RELEASES='https://github.com/Even1997/tangram-studio/releases';
 const MAX_DMG_BYTES=4*1024**3;
 
 // Manual DMG replacement: never invokes Squirrel, quits the app or removes quarantine.

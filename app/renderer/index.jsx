@@ -43,6 +43,7 @@ import {specs as officeSpecs,createOffice,validateItem as validateOfficeItem,lim
 import {HomeWorkspace,workspaceNames} from './home.jsx';
 import {ProjectDirectory} from './project-directory.jsx';
 import {DirectoryDrawer} from './directory-drawer.jsx';
+import {useProjectFolder} from './use-project-folder.js';
 import {StudioWorkspace} from './studio.jsx';
 import {UpdatePrompt} from './update-prompt.jsx';
 import {useDevPreview} from './dev-preview.jsx';
@@ -105,7 +106,7 @@ function App() {
   const sessionHydrated = useRef(Boolean(previewBootstrap.snapshot));
   const [hydrating, setHydrating] = useState(() => !previewBootstrap.snapshot && Boolean(initialViewRef.current?.id));
   const [record, setRecord] = useState(previewBootstrap.snapshot?.record||null);
-  useEffect(()=>{document.title=record?.document.name?`${record.document.name} · 土狗`:'土狗';},[record?.document.name]);
+  useEffect(()=>{document.title=record?.document.name?`${record.document.name} · 七巧·Tangram Studio`:'七巧·Tangram Studio';},[record?.document.name]);
   const [requestedWorkspace, setWorkspace] = useState(() => {
     if (previewBootstrap.snapshot?.workspace) return previewBootstrap.snapshot.workspace;
     const saved = initialViewRef.current?.workspace;
@@ -118,7 +119,7 @@ function App() {
   const loadStudios = async (refresh = false) => {
     setStudioError('');
     try {
-      if (!api.listStudios) throw new Error('请重新启动土狗以载入工作室服务');
+      if (!api.listStudios) throw new Error('请重新启动七巧以载入工作室服务');
       const catalog = await api.listStudios(refresh === true);
       if (catalog.retryAt) {
         setStudioRetryAt(catalog.retryAt);
@@ -179,6 +180,7 @@ function App() {
   const [viewedPptId,setViewedPptId]=useState(null);
   const [openTabs,setOpenTabs]=useState([]);
   const [drawerOpen,setDrawerOpen]=useState(false);
+  const [directoryFocus,setDirectoryFocus]=useState(null);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 3400);
@@ -384,7 +386,13 @@ function App() {
     const view=pageViews.current[id+':'+pages.group(doc,'layers').activeId],previous=doc.compositionView;
     return view&&(!previous||view.x!==previous.x||view.y!==previous.y||view.zoom!==previous.zoom)?{...doc,compositionView:view}:doc;
   };
-  const autosave=useAutosave({present,dirtyRef,busyRef,pageDocument,markDirty,setRecord,setProjects});
+  const autosave=useAutosave({present,dirtyRef,busyRef,pageDocument,markDirty,setRecord,setProjects,setNotice});
+  const folder=useProjectFolder({record,present,dirtyRef,busy,busyRef,queue:autosave.queue,setBusy,visible:workspace==='directory'||drawerOpen,report:setError,accept:opened=>{
+    const next=prepareRecord(opened);present.current=next;setRecord(next);
+    history.current={past:[],future:[]};historyMeta.current={past:[],future:[]};
+    if(next.diskNotice)setNotice(next.diskNotice);
+  }});
+  useEffect(()=>{if(record?.diskNotice)setNotice(record.diskNotice);},[record?.diskNotice]);
   const checkPageSwitch=()=>{
     if(busyRef.current)throw Error('请等待当前操作完成');
     if(!present.current)throw Error('请先打开工程');
@@ -429,6 +437,14 @@ function App() {
       setWorkspace('assets');
       setDetailsSession({assetId: entityId});
     }
+  });
+  const openDiskItem=(item,fromDrawer=false)=>run(async()=>{
+    if(!item.relative && !item.id?.startsWith('disk:'))return openDirectoryItem(item);
+    const editable=['canvas','layers','ppt','word','excel'].includes(item.type);
+    if(!editable && fromDrawer){setDirectoryFocus({id:item.id});setDrawerOpen(false);setWorkspace('directory');return;}
+    if(item.type==='file')return folder.reveal(item.id);
+    const opened=await folder.perform('open',{id:item.id});
+    if(opened?.item)await openDirectoryItem(opened.item);
   });
   const editPage=async(action,kind,id,name)=>{
     checkPageSwitch();
@@ -719,6 +735,14 @@ function App() {
       try{
         await autosave.queue.flush();
         const next = prepareRecord(await operation());
+        if (next) setDirectoryFocus(options.keepCurrent ? {id:"root"} : null);
+        if (next && options.keepCurrent && next.id === present.current?.id && next.revision === present.current.revision && !next.recovered) {
+          present.current = next;
+          setRecord(next);
+          setDrawerOpen(false);
+          setWorkspace("directory");
+          return;
+        }
         if (next) {
           history.current = { past: [], future: [] };
           historyMeta.current = { past: [], future: [] };
@@ -744,6 +768,10 @@ function App() {
       }finally{release();}
     });
   };
+  const openFolder = () => switchProject(async () => {
+    const id = await api.projectFolder('openDirectory', present.current?.id);
+    return id ? api.open(id) : null;
+  }, {keepCurrent:true});
   const deleteProject=async project=>{
     if(busyRef.current)throw Error('请等待当前操作完成');
     busyRef.current=true;setBusy(true);
@@ -973,6 +1001,7 @@ function App() {
         saveState={autosave.state}
         save={save}
         create={() => switchProject(() => api.create("未命名创作"))}
+        openFolder={openFolder}
         importProject={() => switchProject(() => api.import())}
         openProject={(id) => switchProject(() => api.open(id))}
         connection={() => setConnectionOpen(true)}
@@ -1029,8 +1058,8 @@ function App() {
           {drawerOpen && canToggleDrawer && (
             <DirectoryDrawer
               record={record}
-              activeEntryId={activeDrawerEntryId}
-              onOpen={openDirectoryItem}
+              entries={folder.entries} rootPath={folder.root} activeEntryId={activeDrawerEntryId}
+              onOpen={item=>openDiskItem(item,true)} onReveal={folder.reveal} onOpenFolder={openFolder}
               onOpenFullDirectory={() => {
                 setDrawerOpen(false);
                 setWorkspace("directory");
@@ -1039,7 +1068,7 @@ function App() {
             />
           )}
           <div className="workspace-stage-main">
-        {workspace === 'directory' ? <ProjectDirectory key={record?.id || 'empty'} record={record} busy={busy} readProject={()=>present.current} applyDirectory={(expected,next)=>{if(present.current?.document!==expected)throw Error('工程已变化，请重试');if(!change(next))throw Error('请等待当前操作完成');}} onOpen={openDirectoryItem} onCreateProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'ppt' ? <PresentationsWorkspace onDeckChange={setViewedPptId} key={record?.id||'empty'} record={record} change={change} disabled={busy} save={save} undo={()=>run(()=>travel('undo'))} redo={()=>run(()=>travel('redo'))} canUndo={Boolean(history.current.past.length)} canRedo={Boolean(history.current.future.length)} focusTarget={pptFocus} createProject={()=>switchProject(()=>api.create('演示文稿工程'),{stay:true})}/> : officeSpec ? <OfficeWorkspace key={workspace+':'+(officeItem?.id || 'empty')} kind={workspace} item={officeItem} hasProject={!!record} disabled={busy} onCreate={()=>createDocumentTab(workspace)} onImport={()=>importOffice(workspace)} onChange={(item,options)=>updateOffice(workspace,item,options)} onExport={()=>run(async()=>{if(await api.exportOffice(workspace,officeItem))setNotice('已导出 '+officeItem.name);})} createProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'home' ? <HomeWorkspace lastWorkspace={lastWorkspace} projects={projects} projectsReady={projectsReady} record={record} dirty={dirty} tasks={tasks} tasksReady={tasksReady} busy={busy} create={()=>switchProject(()=>api.create('未命名创作'))} open={id=>switchProject(()=>api.open(id))} renameProject={(name)=>change({ ...present.current.document, name })} deleteProject={deleteProject} navigate={setWorkspace} showTasks={()=>setTasksOpen(true)}/> : workspace === 'studio' ? <StudioWorkspace studios={studios} studioError={studioError} studioRetryAt={studioRetryAt} onRetry={()=>loadStudios(true)} onStudioAction={onStudioAction} navigate={setWorkspace} previousWorkspace={previousWorkspace} lastWorkspace={lastWorkspace} record={record} busy={busy}/> : workspace === 'settings' ? <SettingsWorkspace openModels={()=>setConnectionOpen(true)} modelsOpen={connectionOpen} /> : workspace === "fonts" ? <FontWorkspace /> : record ? (
+        {workspace === 'directory' ? <ProjectDirectory key={record?.id || 'empty'} record={record} busy={busy} folder={folder} focusEntry={directoryFocus} onError={setError} onOpen={openDiskItem} onOpenFolder={openFolder} onCreateProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'ppt' ? <PresentationsWorkspace onDeckChange={setViewedPptId} key={record?.id||'empty'} record={record} change={change} disabled={busy} save={save} undo={()=>run(()=>travel('undo'))} redo={()=>run(()=>travel('redo'))} canUndo={Boolean(history.current.past.length)} canRedo={Boolean(history.current.future.length)} focusTarget={pptFocus} createProject={()=>switchProject(()=>api.create('演示文稿工程'),{stay:true})}/> : officeSpec ? <OfficeWorkspace key={workspace+':'+(officeItem?.id || 'empty')} kind={workspace} item={officeItem} hasProject={!!record} disabled={busy} onCreate={()=>createDocumentTab(workspace)} onImport={()=>importOffice(workspace)} onChange={(item,options)=>updateOffice(workspace,item,options)} onExport={()=>run(async()=>{if(await api.exportOffice(workspace,officeItem))setNotice('已导出 '+officeItem.name);})} createProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'home' ? <HomeWorkspace openFolder={openFolder} lastWorkspace={lastWorkspace} projects={projects} projectsReady={projectsReady} record={record} dirty={dirty} tasks={tasks} tasksReady={tasksReady} busy={busy} create={()=>switchProject(()=>api.create('未命名创作'))} open={id=>switchProject(()=>api.open(id))} renameProject={(name)=>change({ ...present.current.document, name })} deleteProject={deleteProject} navigate={setWorkspace} showTasks={()=>setTasksOpen(true)}/> : workspace === 'studio' ? <StudioWorkspace studios={studios} studioError={studioError} studioRetryAt={studioRetryAt} onRetry={()=>loadStudios(true)} onStudioAction={onStudioAction} navigate={setWorkspace} previousWorkspace={previousWorkspace} lastWorkspace={lastWorkspace} record={record} busy={busy}/> : workspace === 'settings' ? <SettingsWorkspace openModels={()=>setConnectionOpen(true)} modelsOpen={connectionOpen} /> : workspace === "fonts" ? <FontWorkspace /> : record ? (
           <>
             <div className="document-heading">
               <input
@@ -1174,7 +1203,7 @@ function App() {
           </>
         ) : hydrating ? null : (
           <div className="empty welcome">
-            <span className="eyebrow">土狗 / 创作空间</span>
+            <span className="eyebrow">七巧 / 创作空间</span>
             <h1>把想法，拆成可以组合的素材。</h1>
             <p>从提示词模块开始，保存每一次创作。</p>
             <div className="welcome-actions">

@@ -46,7 +46,7 @@ export function UpdatePrompt(){
   const dmg=current.installMode==='dmg',downloading=current.status==='downloading',ready=current.status==='ready';
   const locked=busy&&(!downloading||confirm);
   return <FormDialog title={t(confirm?'installConfirm':ready?'updateReadyTitle':'updateFoundTitle')} className="update-prompt" close={()=>!locked&&close()}>
-    <div className="update-prompt-version"><img src="brand/logo.png" alt=""/><div><strong>土狗 · v{current.version||opened.version}</strong><span>v{current.currentVersion} → v{current.version||opened.version}</span></div></div>
+    <div className="update-prompt-version"><img src="brand/logo.png" alt=""/><div><strong>七巧 · v{current.version||opened.version}</strong><span>v{current.currentVersion} → v{current.version||opened.version}</span></div></div>
     {confirm?<p>{t('installHint')}</p>:<>
       <div className="update-prompt-notes"><strong>{t('releaseNotes')}</strong><ReleaseNotes text={current.notes||t('updateNoNotes')} onLink={url=>window.tugou.settings('releaseLink',url).catch(()=>setFailure('updateFailed'))}/></div>
       {dmg&&<p className="muted">{t(ready?'dmgInstallHint':'dmgUpdateHint')}</p>}

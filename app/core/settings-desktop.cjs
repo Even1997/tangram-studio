@@ -24,11 +24,11 @@ async function registerSettings({app,window,handle,preferences,projects,fonts,ta
     if(action==='storage')return {bytes:await directorySize(root),cacheBytes:await window.webContents.session.getCacheSize(),dataDir:root};
     if(action==='clearCache'){if(!storageOperation)storageOperation=window.webContents.session.clearCache().finally(()=>{storageOperation=null;});await storageOperation;return true;}
     if(action==='openFolder'){const error=await shell.openPath(root);if(error)throw Error('OPEN_FOLDER_FAILED');return true;}
-    if(action==='releasePage'||action==='sourcePage'){await shell.openExternal(action==='releasePage'?RELEASES:'https://github.com/Even1997/tugou');return true;}
+    if(action==='releasePage'||action==='sourcePage'){await shell.openExternal(action==='releasePage'?RELEASES:'https://github.com/Even1997/tangram-studio');return true;}
     if(action==='releaseLink'){
       if(typeof payload!=='string')throw Error('INVALID_RELEASE_LINK');
       const url=new URL(payload);
-      if(url.origin!=='https://github.com'||url.username||url.password||!/^\/Even1997\/tugou(?:\/|$)/i.test(url.pathname))throw Error('INVALID_RELEASE_LINK');
+      if(url.origin!=='https://github.com'||url.username||url.password||!/^\/Even1997\/tangram-studio(?:\/|$)/i.test(url.pathname))throw Error('INVALID_RELEASE_LINK');
       await shell.openExternal(url.href);return true;
     }
     if(action==='mcpStatus')return mcpStatus();
@@ -48,7 +48,7 @@ async function registerSettings({app,window,handle,preferences,projects,fonts,ta
   const focused=()=>{if(updates.lastAttempt!=null)automatic();};
   window.on('focus',focused);
   const known=new Map(tasks.list().map(t=>[t.id,t.status]));
-  const notify=setInterval(()=>{for(const task of tasks.list()){const before=known.get(task.id);known.set(task.id,task.status);if(before&&before!==task.status&&task.status==='completed'&&preferences.value.notifyTasks&&Notification.isSupported())new Notification({title:'土狗 / Tugou',body:task.label,silent:!preferences.value.sounds}).show();}},2000);notify.unref();
+  const notify=setInterval(()=>{for(const task of tasks.list()){const before=known.get(task.id);known.set(task.id,task.status);if(before&&before!==task.status&&task.status==='completed'&&preferences.value.notifyTasks&&Notification.isSupported())new Notification({title:'七巧·Tangram Studio',body:task.label,silent:!preferences.value.sounds}).show();}},2000);notify.unref();
   window.once('closed',()=>{clearTimeout(start);clearInterval(poll);clearInterval(notify);window.removeListener('focus',focused);});
   return {updates,remember:record=>atomicWrite(path.join(profile,'last-project.json'),JSON.stringify({id:record.id}))};
 }

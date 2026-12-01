@@ -23,6 +23,7 @@ export function useAutosave(context){
       const {name,pageRefs,...metadata}=saved;
       c.present.current={...metadata,document:c.present.current.document};
       c.setRecord(c.present.current);
+      if(saved.diskNotice)c.setNotice?.(saved.diskNotice);
       if(unchanged)c.markDirty(false);
       c.setProjects(list=>list.map(p=>p.id===saved.id?{...p,name:name??saved.document?.name,revision:saved.revision,updatedAt:saved.updatedAt,recovered:false}:p));
     },

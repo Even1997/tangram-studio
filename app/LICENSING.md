@@ -1,6 +1,6 @@
-# 土狗授权范围
+# 七巧授权范围
 
-项目现名为土狗（Tugou），原名图构，历史来源署名继续保留。
+项目现名为七巧·Tangram Studio，曾用名为土狗、图构，历史来源署名继续保留。
 
 项目自有代码采用 Apache License 2.0，版权署名为 Copyright (c) 2026 Even。正式条款见 LICENSE，来源声明见 NOTICE。
 

@@ -1,6 +1,6 @@
 # 可选清理组件
 
-土狗只内置工具目录、安装器和 JSON worker；在用户点击“下载工具”后才安装，读取状态和 MCP 调用不会触发下载。每个工具独立启用，运行时不请求云端模型。
+七巧只内置工具目录、安装器和 JSON worker；在用户点击“下载工具”后才安装，读取状态和 MCP 调用不会触发下载。每个工具独立启用，运行时不请求云端模型。
 
 - `metadata`：固定版本 ExifTool 13.60；Windows 下载 `exiftool-vendored.exe`，macOS 下载 `exiftool-vendored.pl` 并使用系统 `/usr/bin/perl`。归档的 SHA-256 和字节数写在 `components.json`，下载缓存与解压复用应用的安全安装实现。Windows 下载约 10.9 MB，安装约 33 MiB；预留 128 MiB。
 - `watermark`：固定版本 `remove-ai-watermarks[visible]==0.52.0`，仅 `backend=cv2`。Python 3.12.12、uv 和 wheel 依赖分别固定版本/哈希；安装路径独立于抠图环境。三平台锁文件由 uv 编译，禁止源码包安装。禁止隐式下载 LaMa、MI-GAN 等权重，不引入 CUDA。Windows 实测环境约 518 MiB，Python 与缓存另占约 570 MiB；预留 2 GiB。
@@ -9,9 +9,9 @@
 
 ## 开源来源与许可
 
-- [remove-ai-watermarks](https://github.com/wiltodelta/remove-ai-watermarks)：Apache-2.0。土狗未复制其算法源文件；通过独立安装的上游 Python 包调用已公开的可见水印检测和 OpenCV 修复能力。安装包内上游许可证及依赖 `.dist-info` 许可文件保留。
+- [remove-ai-watermarks](https://github.com/wiltodelta/remove-ai-watermarks)：Apache-2.0。七巧未复制其算法源文件；通过独立安装的上游 Python 包调用已公开的可见水印检测和 OpenCV 修复能力。安装包内上游许可证及依赖 `.dist-info` 许可文件保留。
 - [ExifTool](https://github.com/exiftool/exiftool)：与 Perl 相同的 Artistic/GPL 双许可；vendored npm 分发包装为 MIT，不改变 ExifTool 本体许可。保留完整分发内容及许可。
-- [uv](https://github.com/astral-sh/uv)：MIT/Apache-2.0；OpenCV：Apache-2.0；Python、Pillow、NumPy 等分别遵循各自上游许可，依赖不并入土狗源码。
+- [uv](https://github.com/astral-sh/uv)：MIT/Apache-2.0；OpenCV：Apache-2.0；Python、Pillow、NumPy 等分别遵循各自上游许可，依赖不并入七巧源码。
 
 独立下载不是豁免上游许可的方式。后续镜像、二进制重打包或模型替换需再次核对并保留许可与署名。
 

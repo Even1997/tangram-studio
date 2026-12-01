@@ -24,13 +24,17 @@ function activate(doc,kind,id){
 function nameOf(value){if(typeof value!=='string'||!value.trim()||value.trim().length>80)throw Error('页面名称需为 1–80 个字符');return value.trim();}
 function create(doc,kind,name){const g=group(doc,kind),id=globalThis.crypto.randomUUID();return {id,document:activate(setGroup(doc,kind,{...g,items:[...g.items,{id,name:nameOf(name||label(kind)+' '+(g.items.length+1)),content:blank(kind)}]}),kind,id)};}
 function rename(doc,kind,id,name){const g=group(doc,kind);if(!g.items.some(p=>p.id===id))throw Error('页面不存在');return setGroup(doc,kind,{...g,items:g.items.map(p=>p.id===id?{...p,name:nameOf(name)}:p)});}
-function duplicate(doc,kind,id){
-  const original=group(doc,kind).items.find(p=>p.id===id);if(!original)throw Error('页面不存在');
-  const copy=structuredClone(content(doc,kind,id)),objects=kind==='canvas'?copy.tugouCanvas.nodes:copy.layers,ids=new Map(objects.map(n=>[n.id,globalThis.crypto.randomUUID()]));
+function copyContent(kind,data,copyId=()=>globalThis.crypto.randomUUID()){
+  const copy=structuredClone(data),objects=kind==='canvas'?copy.tugouCanvas.nodes:copy.layers,ids=new Map(objects.map(n=>[n.id,copyId(n.id)]));
   for(const n of objects){n.id=ids.get(n.id);if(n.parentId)n.parentId=ids.get(n.parentId);delete n.selected;
     if(n.maskSourceId)n.maskSourceId=ids.get(n.maskSourceId)||n.maskSourceId;
     if(n.data){if(n.data.inputOrder)n.data.inputOrder=n.data.inputOrder.map(id=>ids.get(id)||id);if(n.data.inputRoles)n.data.inputRoles=Object.fromEntries(Object.entries(n.data.inputRoles).map(([id,v])=>[ids.get(id)||id,v]));for(const key of ['sourceNodeId','promptNodeId'])if(n.data[key])n.data[key]=ids.get(n.data[key])||n.data[key];for(const key of ['text','prompt','negativePrompt','camera'])if(typeof n.data[key]==='string')n.data[key]=n.data[key].replace(/@\[node:([^\]]+)\]/g,(match,id)=>ids.has(id)?'@[node:'+ids.get(id)+']':match);delete n.data.generationTaskId;}}
-  if(kind==='canvas')copy.tugouCanvas.edges=copy.tugouCanvas.edges.map(e=>({...e,id:globalThis.crypto.randomUUID(),source:ids.get(e.source),target:ids.get(e.target)}));
+  if(kind==='canvas')copy.tugouCanvas.edges=copy.tugouCanvas.edges.map(e=>({...e,id:copyId(e.id),source:ids.get(e.source),target:ids.get(e.target)}));
+  return copy;
+}
+function duplicate(doc,kind,id){
+  const original=group(doc,kind).items.find(p=>p.id===id);if(!original)throw Error('页面不存在');
+  const copy=copyContent(kind,content(doc,kind,id));
   const created=create(doc,kind,(original.name.slice(0,75)+' 副本'));let next={...created.document};for(const key of fields[kind])delete next[key];Object.assign(next,copy);return {...created,document:next};
 }
 function remove(doc,kind,id){let g=group(doc,kind);if(!g.items.some(p=>p.id===id))throw Error('页面不存在');if(g.items.length===1)throw Error('至少保留一个'+label(kind));let next=doc;if(g.activeId===id)next=activate(doc,kind,g.items.find(p=>p.id!==id).id);g=group(next,kind);return setGroup(next,kind,{...g,items:g.items.filter(p=>p.id!==id)});}
@@ -60,4 +64,4 @@ function validate(doc,validateDocument,allowRefs=false){
     }
   }
 }
-module.exports={kinds,label,group,list,content,activate,create,rename,duplicate,remove,withCanvas,nodePage,undoFocus,validate,storagePage,pageFiles,resident};
+module.exports={kinds,label,group,list,content,activate,create,rename,duplicate,remove,withCanvas,nodePage,undoFocus,validate,storagePage,pageFiles,resident,copyContent};

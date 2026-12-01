@@ -10,7 +10,7 @@ async function migrateCanvases(store, snapshot, inspectImage) {
   const archive = JSON.stringify(snapshot), digest = hash(archive);
   await atomicWrite(await safePath(store.root, 'imports', `${digest}.json`), archive);
   return store.serialize(async () => {
-    const existing = await Promise.all((await store.list()).filter(p => !p.error).map(p => store.read(p.id)));
+    const existing = await Promise.all((await store.list()).filter(p => !p.error).map(p => store.read(p.id,{syncFolder:false})));
     const imported = [];
     for (const source of sources) {
       if (typeof source.id !== 'string' || !Array.isArray(source.nodes) || !Array.isArray(source.connections)) throw new Error('旧画布结构无效，原数据已保留');

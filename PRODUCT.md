@@ -1,4 +1,4 @@
-# 土狗 · Tugou
+# 七巧·Tangram Studio
 
 <!-- impeccable:product-schema 1 -->
 
@@ -33,7 +33,7 @@ web
 
 ## Brand Commitments
 
-沿用“土狗 / Tugou”名称、已有品牌资产和中文产品文案。界面存在多语言支持，应保留已有语义和翻译入口。
+沿用“七巧·Tangram Studio”名称、已有品牌资产和中文产品文案。界面存在多语言支持，应保留已有语义和翻译入口。
 
 ## Evidence on Hand
 

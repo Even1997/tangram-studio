@@ -1,6 +1,6 @@
 const fs=require('node:fs/promises'),path=require('node:path');
 const {atomicWrite}=require('./storage.cjs');
-const RELEASES='https://github.com/Even1997/tugou/releases';
+const RELEASES='https://github.com/Even1997/tangram-studio/releases';
 // No provider URL, executable path or credential is accepted from the renderer.
 class Updates {
   constructor({updater,profile,version,supported,guard,prepare,beforeInstall=async()=>{},emit=()=>{},now=Date.now}){

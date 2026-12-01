@@ -22,7 +22,7 @@ const {WorkflowService}=require('./core/workflow-service.cjs');
 const {saveMedia,importMedia,mediaResponse}=require('./core/media.cjs');
 const {pngName,exportDefaultPath,rememberExportDirectory}=require('./core/image-export.cjs');
 
-app.setName('TugouIndependent');
+app.setName('七巧·Tangram Studio');
 if(process.platform==='win32')app.setAppUserModelId('app.tugou.studio');
 app.setPath('userData', path.resolve(process.env.TUGOU_DATA_DIR || path.join(app.getPath('appData'), 'TugouIndependent')));
 protocol.registerSchemesAsPrivileged([{ scheme: 'tugou-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
@@ -49,7 +49,7 @@ function startMain() {
   // Squirrel closes Mac windows before app.before-quit during an update.
   autoUpdater.on('before-quit-for-update',()=>{quitting=true;closing=true;app.releaseSingleInstanceLock();});
   app.on('activate',()=>{if(window&&!window.isDestroyed()){if(window.isMinimized())window.restore();window.show();window.focus();}});
-  app.whenReady().then(boot).catch((error) => { dialog.showErrorBox('土狗启动失败', error.message); app.quit(); });
+  app.whenReady().then(boot).catch((error) => { dialog.showErrorBox('七巧启动失败', error.message); app.quit(); });
 }
 if (app.requestSingleInstanceLock()) {
   startMain();
@@ -62,9 +62,10 @@ if (app.requestSingleInstanceLock()) {
 
 async function boot() {
   const preferences=new (require('./core/preferences.cjs').Preferences)(app.getPath('userData'));await preferences.init();
-  app.setAboutPanelOptions({applicationName:'土狗',iconPath:path.join(__dirname,'assets/brand/icon.png')});
+  app.setAboutPanelOptions({applicationName:'七巧·Tangram Studio',iconPath:path.join(__dirname,'assets/brand/icon.png')});
   const root = path.join(app.getPath('userData'), 'workspace');
   const projects = new ProjectStore(root);
+  projects.editorHasChanges=()=>dirty;
   const studios = new (require('./core/studio-market.cjs').StudioMarket)();
   const connections = new ConnectionStore(root, safeStorage);
   tasks = new TaskQueue(root);
@@ -101,6 +102,7 @@ async function boot() {
     try {
       const url = new URL(request.url);
       const name = url.pathname.slice(1);
+      if(url.hostname==='project-file')return await require('./core/disk-directory-desktop.cjs').projectFileResponse(projects,url,request);
       if(url.hostname==='builtin-font'){
         const font=require('./core/builtin-fonts.cjs').builtinFonts.flatMap(require('./core/font-weights.cjs').fontFaces).find(f=>f.id===name);
         if(!font)return new Response(null,{status:404});
@@ -137,7 +139,7 @@ async function boot() {
     } catch { return new Response(null, { status: 404 }); }
   });
   window = new BrowserWindow({
-    title: '土狗', ...require('./core/desktop-platform.cjs').initialWindowBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea), ...require('./core/desktop-platform.cjs').windowChrome(process.platform),
+    title: '七巧·Tangram Studio', ...require('./core/desktop-platform.cjs').initialWindowBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea), ...require('./core/desktop-platform.cjs').windowChrome(process.platform),
     backgroundColor: '#15171c', show: false, icon: path.join(__dirname, 'assets/brand/icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -213,7 +215,7 @@ async function boot() {
     return {...metadata,name:snapshot.name};
   });
   handle('import', async () => {
-    const choice = await dialog.showOpenDialog(window, { title: '只读导入旧版工程', properties: ['openFile'], filters: [{ name: '土狗工程', extensions: ['json'] }] });
+    const choice = await dialog.showOpenDialog(window, { title: '只读导入旧版工程', properties: ['openFile'], filters: [{ name: '七巧工程', extensions: ['json'] }] });
     return choice.canceled ? null : projects.importLegacy(choice.filePaths[0]);
   });
   handle('connection', () => connections.publicSettings());
@@ -227,6 +229,7 @@ async function boot() {
   handle('generateWorkflow',(id,document,nodeId)=>workflow.start(id,document,nodeId));
   handle('retryWorkflow',id=>workflow.retry(id));
   const directoryImports=new Map();
+  require('./core/disk-directory-desktop.cjs').registerDiskDirectory({projects,window,handle,dialog,imports:directoryImports,shell:require('electron').shell});
   const officeSpec = kind => {
     const {specs} = require('./core/office.cjs');
     if (!Object.hasOwn(specs,kind)) throw Error('未知文档类型');
@@ -397,7 +400,7 @@ async function boot() {
       const targets=await require('./core/image-export.cjs').batchTargets(choice.filePaths[0],name,format);
       return {files:targets.map(target=>{const token=randomUUID();exports.set(token,{target,exclusive:true,format});return {token,name:path.basename(target)};})};
     }
-    const choice=await dialog.showSaveDialog(window,{title:`保存 ${format.toUpperCase()}`,defaultPath:await imageDestination(pngName(name||'土狗').replace(/\.(png|gif|psd|pptx)$/i,'')+'.'+format),filters:[{name:format==='pptx'?'PowerPoint 演示文稿':format==='psd'?'Photoshop 文档':format==='svg'?'矢量路径':format==='gif'?'GIF 动图':'PNG 图片',extensions:[format]}]});
+    const choice=await dialog.showSaveDialog(window,{title:`保存 ${format.toUpperCase()}`,defaultPath:await imageDestination(pngName(name||'七巧').replace(/\.(png|gif|psd|pptx)$/i,'')+'.'+format),filters:[{name:format==='pptx'?'PowerPoint 演示文稿':format==='psd'?'Photoshop 文档':format==='svg'?'矢量路径':format==='gif'?'GIF 动图':'PNG 图片',extensions:[format]}]});
     if(choice.canceled||!choice.filePath)return null;
     const target=await safePath(path.dirname(choice.filePath),path.basename(choice.filePath));
     const token=randomUUID();exports.set(token,{target,format});return {token};
@@ -491,7 +494,7 @@ async function boot() {
     window.close();
   });
   const refreshShortcuts=()=>{if(process.platform==='darwin')Menu.setApplicationMenu(Menu.buildFromTemplate([
-    {label:'土狗',submenu:[{role:'about'},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]},
+    {label:'七巧',submenu:[{role:'about'},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]},
     {label:'编辑',submenu:require('./core/mac-menu.cjs').editMenu(preferences.value.shortcuts,command=>window.webContents.send('tugou:command',command))},
     {label:'窗口',submenu:[{label:'关闭窗口',accelerator:'Cmd+W',click:()=>window.close()},{role:'minimize'},{role:'zoom'},{role:'front'}]}
   ]));};

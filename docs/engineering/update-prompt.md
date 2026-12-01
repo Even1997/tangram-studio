@@ -13,7 +13,7 @@
 
 Windows electron-updater 的 GitHubProvider 从 Atom feed 读取已转换的 HTML；Mac 控制器读取 Release body 的 Markdown。原来两处直接使用 pre 文本节点，导致标签或 Markdown 符号可见。后端传输和更新状态保持原样，两处界面共用 `app/renderer/release-notes.jsx`。
 
-使用 [Marked](https://marked.js.org/#usage) 处理 Markdown／HTML，再由 [DOMPurify](https://github.com/cure53/DOMPurify) 按静态排版标签与属性白名单清理。禁止外部图片、SVG、iframe、样式、事件、表单和危险 URI；不放宽现有 CSP。仅保留 `https://github.com/Even1997/tugou` 及其子路径的链接，点击后通过设置 IPC 交给系统浏览器；主进程再次验证来源、仓库路径及无用户凭证，不接受 file、javascript、http、其他站点或其他仓库。
+使用 [Marked](https://marked.js.org/#usage) 处理 Markdown／HTML，再由 [DOMPurify](https://github.com/cure53/DOMPurify) 按静态排版标签与属性白名单清理。禁止外部图片、SVG、iframe、样式、事件、表单和危险 URI；不放宽现有 CSP。仅保留 `https://github.com/Even1997/tangram-studio` 及其子路径的链接，点击后通过设置 IPC 交给系统浏览器；主进程再次验证来源、仓库路径及无用户凭证，不接受 file、javascript、http、其他站点或其他仓库。
 
 新增 marked 18.1.2、dompurify 3.4.17 为锁定的前端构建依赖，第三方许可由现有构建收集流程纳入。全依赖与运行时审计均为 0 已知漏洞（证据 `app/test-results/release-notes-audit.json`、`release-notes-runtime-audit.json`）。渲染结果只在说明文本变化时重新解析，不随下载百分比重复处理；输入沿用核心层 20,000 字符上限。与 v0.8.6 渲染产物相比，JS 增加 81,559 字节、CSS 增加 1,338 字节；没有引入运行时 CDN。
 

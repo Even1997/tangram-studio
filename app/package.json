@@ -1,8 +1,8 @@
 {
-  "name": "tugou-app",
+  "name": "tangram-studio",
   "version": "0.8.27",
   "private": true,
-  "description": "土狗独立桌面实现",
+  "description": "七巧·Tangram Studio 本地创作工作台",
   "main": "main.cjs",
   "scripts": {
     "build": "node build.cjs",

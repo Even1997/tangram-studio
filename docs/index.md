@@ -14,7 +14,7 @@
 
 ## 开发文档
 
-- [v0.8.27 发布说明与下载](https://github.com/Even1997/tugou/releases/tag/v0.8.27)
+- [v0.8.27 发布说明与下载](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.27)
 - [v0.8.27 Mac 修订包验收](engineering/release-v0.8.27-mac.md)
 - [v0.8.23 发布说明](releases/v0.8.23.md)
 - [v0.8.23 发布验收](engineering/release-v0.8.23.md)
@@ -34,7 +34,7 @@
 - [v0.8.14 发布验收](engineering/release-v0.8.14.md)
 
 - [PPT 模块、开源方案与验收边界](engineering/presentations.md)
-- [土狗 PPT 设计标准：内容、视觉、方案板、生图联动与验收](engineering/ppt-design-standard.md)
+- [七巧 PPT 设计标准：内容、视觉、方案板、生图联动与验收](engineering/ppt-design-standard.md)
 
 - [MCP 全量创作命令与任务调用](engineering/mcp-creative-commands.md)
 - [MCP 当前验收与发布边界](engineering/mcp-readiness-review.md)
@@ -68,7 +68,7 @@
 - [图像工具顶部导航与素材侧栏](engineering/tools-navigation-materials.md)
 - [中文输入法标点重复修复与验收](engineering/canvas-ime-input.md)
 - [生图尺寸、分辨率、质量与 MCP 验收](engineering/image-generation-parameters.md)
-- [土狗设置页与更新方案（待确认）](engineering/settings-update-proposal.md)
+- [七巧设置页与更新方案（待确认）](engineering/settings-update-proposal.md)
 
 - [字体素材图闭环与 MCP](engineering/independent-font-pipeline.md)
 

@@ -146,7 +146,7 @@ function validateCanvas(graph) {
 }
 
 class ProjectStore {
-  constructor(root) { this.root = path.resolve(root); this.pending = Promise.resolve(); this.resourceChecks=new Map(); }
+  constructor(root) { this.root = path.resolve(root); this.pending = Promise.resolve(); this.resourceChecks=new Map(); this.folders=new (require('./project-folders.cjs').ProjectFolders)(this); }
 
   serialize(operation) {
     const next = this.pending.then(operation);
@@ -219,22 +219,34 @@ class ProjectStore {
     }
   }
 
-  async read(id, {metadataOnly=false}={}) {
-    const {record, recovered} = await this.readSnapshot(id,metadataOnly?'index':'all');
-    return { ...record, recovered };
+  async diskInfo(id,background=false){
+    const binding=await this.folders.state(id);
+    if(!binding)return {};
+    const info={diskFolder:binding.root};
+    if(background&&this.editorHasChanges?.())return info;
+    try{const result=await this.folders.refresh(id);if(result.warning)info.diskNotice=result.warning;}
+    catch(error){info.diskNotice=error.message;}
+    return info;
+  }
+
+  async read(id,{metadataOnly=false,syncFolder=!metadataOnly}={}) {
+    const info=syncFolder?await this.diskInfo(id,true):{};
+    const {record,recovered}=await this.readSnapshot(id,metadataOnly?'index':'all');
+    return {...record,recovered,...info};
   }
 
   async readEditor(id) {
+    const diskInfo=await this.diskInfo(id);
     const opened=await this.readSnapshot(id,'editor');
     const {record,recovered}=opened;
-    if(recovered||record.version!==1||!Object.values(record.document.pages||{}).some(group=>group.items.length>1))return {...record,recovered};
+    if(recovered||record.version!==1||!Object.values(record.document.pages||{}).some(group=>group.items.length>1))return {...record,recovered,...diskInfo};
     // Convert an existing multi-page project once, preserving its original file as the backup.
     return this.serialize(async()=>{
       const current=await this.readSnapshot(id,'editor');
-      if(current.record.version!==1||current.recovered)return {...current.record,recovered:current.recovered};
+      if(current.record.version!==1||current.recovered)return {...current.record,recovered:current.recovered,...diskInfo};
       await this.writeRecord(current.record,current);
       const split=await this.readSnapshot(id,'editor');
-      return {...split.record,recovered:split.recovered};
+      return {...split.record,recovered:split.recovered,...diskInfo};
     });
   }
 
@@ -278,7 +290,7 @@ class ProjectStore {
 
   remove(id, expectedRevision, tasks) {
     return this.serialize(async () => {
-      const record = await this.read(id);
+      const record = await this.read(id,{syncFolder:false});
       if (record.revision !== expectedRevision) throw new Error('工程已更新，请刷新列表后再删除');
       if (tasks.list().some(t => t.context?.projectId === id && (['queued','running'].includes(t.status) || tasks.completions?.has(t.id)))) throw new Error('工程仍有任务未结束，请等待完成后再删除');
       // Keep shared resources and a private recovery copy; stale saves cannot recreate the project.
@@ -358,20 +370,27 @@ class ProjectStore {
       if (record.revision !== expectedRevision) throw new Error('工程已更新，请重新打开后再保存，避免覆盖');
       validateDocument(snapshot,true);
       await this.verifyResources(snapshot);
-      return this.writeRecord({ ...record, document: snapshot, revision: record.revision + 1, updatedAt: new Date().toISOString() }, previous);
+      const binding=await this.folders.state(id);
+      if(binding)await atomicWrite(await this.folders.journalFile(id),JSON.stringify({revision:record.revision,document:snapshot}));
+      const diskInfo=await this.folders.push(id,snapshot,binding);
+      const saved=await this.writeRecord({ ...record, document: snapshot, revision: record.revision + 1, updatedAt: new Date().toISOString() }, previous);
+      // A committed revision also acknowledges the journal if cleanup is interrupted.
+      if(binding)await this.folders.finishSave(id).catch(()=>{});
+      return {...saved,...diskInfo};
     });
   }
 
+  writeEmptyProject(id, name) {
+    const record = {
+      format: 'tugou-project', version: 1, id, revision: 1, updatedAt: new Date().toISOString(),
+      document: { id, name, width: 1024, height: 1536, background: '#fffdf8', modules: [], recipes: [], assets: [], layers: [], jobs: [] },
+    };
+    validateDocument(record.document);
+    return this.writeRecord(record);
+  }
+
   create(name = '未命名创作') {
-    return this.serialize(async () => {
-      const id = randomUUID();
-      const record = {
-        format: 'tugou-project', version: 1, id, revision: 1, updatedAt: new Date().toISOString(),
-        document: { id, name, width: 1024, height: 1536, background: '#fffdf8', modules: [], recipes: [], assets: [], layers: [], jobs: [] },
-      };
-      validateDocument(record.document);
-      return this.writeRecord(record);
-    });
+    return this.serialize(() => this.writeEmptyProject(randomUUID(), name));
   }
 
   importLegacy(filename) {
@@ -385,7 +404,7 @@ class ProjectStore {
       const digest = hash(bytes);
       for (const item of await this.list()) {
         if (!item.error) {
-          const existing = await this.read(item.id);
+          const existing = await this.read(item.id,{syncFolder:false});
           if (existing.origin?.sha256 === digest) return existing;
         }
       }

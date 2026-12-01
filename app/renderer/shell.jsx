@@ -31,6 +31,7 @@ export function StudioHeader({
   save,
   create,
   importProject,
+  openFolder,
   openProject,
   connection,
   tasks,
@@ -156,6 +157,7 @@ export function StudioHeader({
                   </div>
                 )}
                 <div className="popover-divider" role="separator" />
+                <Button icon="open" disabled={busy} onClick={openFolder}>打开文件夹…</Button>
                 <Button icon="add" disabled={busy} onClick={create}>
                   {t("create")}
                 </Button>
@@ -206,6 +208,7 @@ export function StudioHeader({
                   <div className="popover-divider" role="separator" />
                 </div>
               )}
+              <Button icon="open" disabled={busy} onClick={openFolder}>打开文件夹…</Button>
               <Button icon="add" disabled={busy} onClick={create}>
                 {t("create")}
               </Button>

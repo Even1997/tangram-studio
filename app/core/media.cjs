@@ -35,7 +35,8 @@ async function importMedia(root,files,{onProgress,signal}={}){
 }
 
 async function mediaResponse(file,range,{method='GET',signal}={}){
-  const size=(await fs.stat(file)).size,type=mime[path.extname(file).slice(1)]||'application/octet-stream';
+  const ext=path.extname(file).slice(1).toLowerCase();
+  const size=(await fs.stat(file)).size,type=mime[ext]||({mov:'video/quicktime',m4v:'video/mp4',mkv:'video/x-matroska',avi:'video/x-msvideo',aac:'audio/aac',bmp:'image/bmp',avif:'image/avif'})[ext]||'application/octet-stream';
   const headers={'Content-Type':type,'Accept-Ranges':'bytes','Access-Control-Allow-Origin':'*'};
   const invalid=()=>new Response(null,{status:416,headers:{...headers,'Content-Range':'bytes */'+size}});
   let start=0,end=size-1;

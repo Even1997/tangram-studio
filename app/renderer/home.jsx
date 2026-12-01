@@ -6,7 +6,7 @@ import {ContextMenu,useContextMenu,menuAction as item,menuDivider as divider} fr
 import {RemovalDialog} from './removal-dialog.jsx';
 import './home.css';
 
-const verifyPrompt='请连接土狗，先调用 get_state 查看当前工程，再调用 list_commands 查看画布可用命令。只读取信息，暂不修改工程或生成图片。';
+const verifyPrompt='请连接七巧，先调用 get_state 查看当前工程，再调用 list_commands 查看画布可用命令。只读取信息，暂不修改工程或生成图片。';
 const pageSize=6;
 export const workspaceNames={directory:'目录',prompts:'提示词工作台',canvas:'无限画布',layers:'图层编辑器',ppt:'PPT',word:'Word 文档',excel:'Excel 工作簿',tools:'图像工具',assets:'素材库',fonts:'字体'};
 const moduleCards=[
@@ -22,7 +22,7 @@ const moduleCards=[
 const taskLabels={queued:'排队中',running:'进行中',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'已中断',review:'待确认'};
 const previewSrc=asset=>asset?.resource?`tugou-media://resource/${asset.resource}`:asset?.dataUrl?.startsWith('/api/studio/resource/')?`tugou-media://resource/${asset.dataUrl.split('/').at(-1)}`:asset?.dataUrl?.startsWith('data:image/')?asset.dataUrl:undefined;
 
-export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksReady,busy,create,open,renameProject,deleteProject,navigate,showTasks,lastWorkspace}){
+export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksReady,busy,create,open,openFolder,renameProject,deleteProject,navigate,showTasks,lastWorkspace}){
   const {t,locale}=usePreferences();
   const [mcp,setMcp]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[configOpen,setConfigOpen]=useState(false);
   const [guideOpen,setGuideOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0),[promptCopied,setPromptCopied]=useState(false);
@@ -51,7 +51,7 @@ export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksRe
         <h1>首页</h1>
         <section className="home-stats" aria-label="创作统计">{stats.map(([label,value,hint])=><article key={label} title={hint}><strong aria-label={`${label}数量`}>{value===null?'—':value.toLocaleString(locale)}</strong><span>{label}</span></article>)}</section>
       </div>
-      <div className="home-actions"><Button type="default" icon="studio" onClick={()=>navigate('studio')}>工作室</Button><Button type="default" icon="connect" onClick={()=>setGuideOpen(true)}>MCP 连接</Button><Button primary className="home-create" icon="add" disabled={busy} onClick={create}>新建工程</Button></div>
+      <div className="home-actions"><Button type="default" icon="studio" onClick={()=>navigate('studio')}>工作室</Button><Button type="default" icon="connect" onClick={()=>setGuideOpen(true)}>MCP 连接</Button><Button icon="open" disabled={busy} onClick={openFolder}>打开文件夹…</Button><Button primary className="home-create" icon="add" disabled={busy} onClick={create}>新建工程</Button></div>
     </header>
 
     <section className="home-section home-current">
@@ -67,7 +67,7 @@ export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksRe
           </div>
         </>:<>
           <h3>从一个工程开始</h3>
-          <p>新建工程，或打开下方最近保存的工程；所有模块共用同一本机工程与素材库。</p>
+          <p>选择磁盘上的文件夹，或从下方继续最近的工程。</p>
           <div className="home-actions"><Button primary icon="add" disabled={busy} onClick={create}>创建新工程</Button><Button icon="tools" disabled={busy} onClick={()=>navigate('tools')}>图像工具</Button></div>
         </>}
       </div>
@@ -167,7 +167,7 @@ export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksRe
               <div className="home-step-head">
                 <div>
                   <h3>启用本地服务</h3>
-                  <p>连接时保持土狗运行，客户端是否连通需在第 3 步验证。</p>
+                  <p>连接时保持七巧运行，客户端是否连通需在第 3 步验证。</p>
                 </div>
                 <div className="home-actions">
                   <Button primary={!mcp?.enabled} className={mcp?.enabled?'home-step-enabled':undefined} icon={mcp?.enabled?'check':undefined} disabled={pending||!mcp||mcp.enabled} onClick={()=>perform(async()=>setMcp(await window.tugou.settings('mcpEnable',true)))}>{mcp?.enabled?'已启用 MCP':'启用 MCP'}</Button>
@@ -198,7 +198,7 @@ export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksRe
           </li>
         </ol>
         {error&&<p role="alert" className="home-error">{error}</p>}{notice&&<p role="status" className="home-notice">{notice}</p>}
-        <p className="home-mcp-footnote"><Icon name="info"/><span>使用本机 stdio 连接，仅支持 URL 的客户端暂不可用。生成任务使用土狗配置的供应商，按其服务规则计费。</span></p>
+        <p className="home-mcp-footnote"><Icon name="info"/><span>使用本机 stdio 连接，仅支持 URL 的客户端暂不可用。生成任务使用七巧配置的供应商，按其服务规则计费。</span></p>
       </section>
     </FormDialog>}
   </div></div>;

@@ -26,7 +26,7 @@
     ${If} $2 == 0
       ${ExitDo}
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "土狗还在运行，或无法确认它已退出。请保存工程并关闭旧版土狗，然后点击重试。" /SD IDCANCEL IDRETRY +3
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "七巧还在运行，或无法确认它已退出。请保存工程并关闭旧版七巧，然后点击重试。" /SD IDCANCEL IDRETRY +3
     SetErrorLevel 2
     Quit
   ${Loop}

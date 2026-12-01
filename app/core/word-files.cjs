@@ -141,6 +141,6 @@ async function writeWord(item){
     children.push(...render(block));
   }
   const styles={paragraphStyles:[{id:tableSeparator,name:'表格间距',basedOn:'Normal',run:{size:6},paragraph:{spacing:{before:0,after:0,line:60,lineRule:LineRuleType.EXACT}}}]};
-  return Packer.toBuffer(new Document({title:item.name,creator:'土狗',styles,numbering:{config:numbering},sections:[{children}]}));
+  return Packer.toBuffer(new Document({title:item.name,creator:'Tangram Studio',styles,numbering:{config:numbering},sections:[{children}]}));
 }
 module.exports={readWord,writeWord};

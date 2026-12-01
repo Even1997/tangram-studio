@@ -1,7 +1,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),{EventEmitter}=require('node:events');
 const {safePath}=require('./storage.cjs'),{verifiedDownload,hashFile}=require('./runtime-files.cjs');
 const {builtinFonts}=require('./builtin-fonts.cjs'),{fontFaces}=require('./font-weights.cjs');
-const release='https://github.com/Even1997/tugou/releases/download/font-assets-v1/';
+const release='https://github.com/Even1997/tangram-studio/releases/download/font-assets-v1/';
 const assetName=face=>face.sha256+path.extname(face.file);
 class FontDownloads extends EventEmitter {
   constructor(root,{faces=builtinFonts.flatMap(fontFaces),download=verifiedDownload}={}){

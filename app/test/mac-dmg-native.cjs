@@ -12,7 +12,7 @@ app.whenReady().then(async()=>{
   const size=fs.statSync(original).size,digest=await hashFile(original),opened=[];
   server=http.createServer((req,res)=>{res.writeHead(200,{'Content-Length':size});fs.createReadStream(original).pipe(res);});await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const realFetch=global.fetch;global.fetch=(url,options)=>realFetch(`http://127.0.0.1:${server.address().port}/dmg`,options);
-  const updater=new MacDmgUpdater({profile,version:'0.0.0',openPath:async file=>{opened.push(file);return '';},fetchRelease:async()=>({ok:true,json:async()=>({tag_name:'v'+version,draft:false,prerelease:false,assets:[{name,browser_download_url:`https://github.com/Even1997/tugou/releases/download/v${version}/${name}`,size,digest:'sha256:'+digest}]})})});
+  const updater=new MacDmgUpdater({profile,version:'0.0.0',openPath:async file=>{opened.push(file);return '';},fetchRelease:async()=>({ok:true,json:async()=>({tag_name:'v'+version,draft:false,prerelease:false,assets:[{name,browser_download_url:`https://github.com/Even1997/tangram-studio/releases/download/v${version}/${name}`,size,digest:'sha256:'+digest}]})})});
   let progressed=false;updater.on('download-progress',p=>{if(p.transferred>0)progressed=true;});
   await updater.checkForUpdates();check('packaged controller selects native architecture',updater.asset.name===name);
   await updater.downloadUpdate();check('full release DMG streams and verifies',progressed&&fs.statSync(updater.file).size===size&&(await hashFile(updater.file))===digest);

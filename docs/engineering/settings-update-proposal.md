@@ -24,7 +24,7 @@
 
 ## 发布与实现
 
-沿用现有Git remote指向的公开发布候选仓库 `Even1997/tugou`，最终以用户开源仓库为准。主进程使用 `electron-updater`，通过固定GitHub Releases源获得版本、安装包与校验元数据；前端只接收状态并发出检查、下载、安装请求，不提供任意下载地址或执行文件路径。发布令牌只在CI secrets中保存，不进入应用或源码。
+沿用现有Git remote指向的公开发布候选仓库 `Even1997/tangram-studio`，最终以用户开源仓库为准。主进程使用 `electron-updater`，通过固定GitHub Releases源获得版本、安装包与校验元数据；前端只接收状态并发出检查、下载、安装请求，不提供任意下载地址或执行文件路径。发布令牌只在CI secrets中保存，不进入应用或源码。
 
 Windows使用NSIS安装版；Mac需签名并提供DMG和更新用ZIP，按arm64/x64分别发布。GitHub Actions在明确发布tag后构建，Release附件包含安装包、blockmap和latest.yml／latest-mac.yml。日常提交不发布，预发布不推送给稳定版用户。
 

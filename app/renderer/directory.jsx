@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, EmptyState, Icon, Input } from "./components.jsx";
+import { Button, EmptyState, FormDialog, Icon, Input } from "./components.jsx";
 import { ContextMenu, menuAction, menuDivider, useContextMenu } from "./context-menu.jsx";
 import { Select } from "./select.jsx";
 import {
@@ -20,6 +20,7 @@ import {
   thumbSrcOf,
   typeMetaOf,
 } from "./directory-reader.jsx";
+import {fileManagerLabel, folderName} from "../core/file-manager.cjs";
 import "./directory.css";
 
 const ROOT_ID = "root";
@@ -69,6 +70,7 @@ function excerptOf(entry) {
 export function DirectoryWorkspace({
   record,
   entries = [],
+  rootPath, focusEntry, onOpenFolder, onChooseFolder, onReveal, onRefresh,
   importProgress,
   cancelImport,
   onManage,
@@ -103,8 +105,10 @@ export function DirectoryWorkspace({
   const noticeTimerRef = useRef(null);
 
   const projectId = record?.id ?? null;
-  const projectName = record?.document?.name || record?.name || "当前工程";
+  const projectName = folderName(rootPath, window.tugou.platform) || record?.document?.name || record?.name || "当前工程";
+  const openedFocus = useRef(null);
   const isBusy = Boolean(busy || pending);
+  const systemTrash = window.tugou.platform === "darwin" ? "废纸篓" : "系统回收站";
 
   useEffect(() => {
     setNav({ stack: [ROOT_ID], index: 0 });
@@ -216,6 +220,10 @@ export function DirectoryWorkspace({
     return map;
   }, [list, parentOf]);
 
+  const folderContentsLabel = entry => entry.trashed
+    ? "还原后可查看内容"
+    : `${childrenMap.get(entry.id)?.length || 0} 项`;
+
   const rawCurrentId = nav.stack[nav.index] || ROOT_ID;
   const currentId =
     rawCurrentId === ROOT_ID || rawCurrentId === TRASH_ID || byId.has(rawCurrentId)
@@ -313,6 +321,13 @@ export function DirectoryWorkspace({
     }
   }, [nav, byId, currentId, currentEntry, navigateTo, parentOf]);
 
+  useEffect(() => {
+    if (focusEntry && focusEntry !== openedFocus.current && (focusEntry.id === ROOT_ID || byId.has(focusEntry.id))) {
+      openedFocus.current = focusEntry;
+      navigateTo(focusEntry.id, {clearQuery:true});
+    }
+  }, [focusEntry, byId, navigateTo]);
+
   const goForward = useCallback(() => {
     setError("");
     for (let i = nav.index + 1; i < nav.stack.length; i += 1) {
@@ -360,7 +375,7 @@ export function DirectoryWorkspace({
 
   const locationPathOf = useCallback(
     (parentId) => {
-      if (parentId === ROOT_ID) return projectName;
+      if (parentId === ROOT_ID) return rootPath || projectName;
       if (parentId === TRASH_ID) return "回收站";
       const parts = [];
       const visited = new Set();
@@ -370,7 +385,7 @@ export function DirectoryWorkspace({
         parts.push(entryTitle(cur));
         const pid = parentOf(cur);
         if (pid === ROOT_ID) {
-          parts.push(projectName);
+          parts.push(rootPath || projectName);
           break;
         }
         if (pid === TRASH_ID) {
@@ -379,9 +394,9 @@ export function DirectoryWorkspace({
         }
         cur = byId.get(pid);
       }
-      return parts.reverse().join(" / ") || projectName;
+      return parts.reverse().join(window.tugou.platform === "win32" ? "\\" : "/") || projectName;
     },
-    [byId, parentOf, projectName],
+    [byId, parentOf, projectName, rootPath],
   );
 
   const shouldOpenInEditor = useCallback(
@@ -783,14 +798,14 @@ export function DirectoryWorkspace({
       const shouldLeaveCurrent =
         currentId === entry.id || (currentEntry && isDescendantOrSelf(currentEntry.id, entry.id));
       try {
-        await runManage("trash", { id: entry.id });
+        const restoreId = await runManage("trash", { id: entry.id });
         setClipboard((prev) => {
           if (!prev) return null;
           const rest = prev.ids.filter((id) => id !== entry.id);
           return rest.length ? { ...prev, ids: rest } : null;
         });
         if (shouldLeaveCurrent) navigateTo(fallbackParent);
-        showNotice(`已将「${entryTitle(entry)}」移入回收站`, entry.id);
+        showNotice(`已将「${entryTitle(entry)}」移入回收站`, restoreId || entry.id);
       } catch {}
     },
     [
@@ -871,6 +886,31 @@ export function DirectoryWorkspace({
     setDialog({ kind: "mkdir", parentId });
   }, []);
 
+  const trashCount = childrenMap.get(TRASH_ID)?.length || 0;
+  const openEmptyTrash = useCallback(() => {
+    const ids = (childrenMap.get(TRASH_ID) || []).map(entry => entry.id);
+    if (ids.length && !isBusy && rootPath) setDialog({ kind: "emptyTrash", ids });
+  }, [childrenMap, isBusy, rootPath]);
+
+  async function confirmEmptyTrash() {
+    if (isBusy || dialog?.kind !== "emptyTrash") return;
+    try {
+      const result = await runManage("emptyTrash", { ids: dialog.ids });
+      if (!result) return;
+      clearSelection(true);
+      if (result.failed.length) {
+        const first = result.failed[0];
+        setError(`已移入${systemTrash} ${result.moved} 项，${result.failed.length} 项未能移入。${first.name ? "「" + first.name + "」" : ""}${first.message}。可重试或还原。`);
+      } else {
+        showNotice(result.moved ? `已将 ${result.moved} 项移入${systemTrash}` : "所选项目已移出工程回收站");
+      }
+    } catch {
+      // runManage displays the error in the directory.
+    } finally {
+      setDialog(null);
+    }
+  }
+
   const openNewTextDialog = useCallback((parentId) => {
     setError("");
     setDialog({ kind: "newText", parentId });
@@ -904,8 +944,8 @@ export function DirectoryWorkspace({
   );
 
   const handleEditText = useCallback(
-    async (id, text) => {
-      await runManage("editText", { id, text }, { silentError: true });
+    async (id, text, stamp) => {
+      await runManage("editText", { id, text, stamp }, { silentError: true });
       showNotice("已保存文本");
     },
     [runManage, showNotice],
@@ -1044,7 +1084,7 @@ export function DirectoryWorkspace({
           info: {
             name: projectName,
             typeLabel: "根目录",
-            location: projectName,
+            location: rootPath || projectName,
             childCount: (childrenMap.get(ROOT_ID) || []).length,
             createdAt: record?.createdAt ?? record?.document?.createdAt,
             updatedAt: record?.updatedAt ?? record?.document?.updatedAt,
@@ -1074,13 +1114,13 @@ export function DirectoryWorkspace({
           location: locationPathOf(pid),
           bytes: target.bytes,
           meta: entryMeta(target),
-          childCount: isFolder(target) ? (childrenMap.get(target.id) || []).length : undefined,
+          childCount: isFolder(target) && !target.trashed ? (childrenMap.get(target.id) || []).length : undefined,
           createdAt: target.createdAt,
           updatedAt: target.updatedAt,
         },
       });
     },
-    [projectName, childrenMap, record, parentOf, locationPathOf],
+    [projectName, rootPath, childrenMap, record, parentOf, locationPathOf],
   );
 
   // Move dialog target folder list (non-trashed folder hierarchy).
@@ -1120,10 +1160,15 @@ export function DirectoryWorkspace({
   const contextMenuItems = useMemo(() => {
     const ctx = menu.context;
     if (!ctx) return [];
+    const systemItem = (id, folder, name) => menuAction(
+      "system-location", fileManagerLabel(window.tugou.platform, folder, name), () => onReveal(id),
+    );
 
     if (ctx.kind === "root") {
       return [
         menuAction("open-root", "打开根目录", () => navigateTo(ROOT_ID, { clearQuery: true })),
+        systemItem(ROOT_ID, true, rootPath),
+        menuAction("bind-root", "重新关联工程文件夹…", onChooseFolder, {disabled: isBusy}),
         menuAction("mkdir-root", "新建文件夹", () => openMkdirDialog(ROOT_ID), {
           disabled: isBusy || !onManage,
         }),
@@ -1142,7 +1187,10 @@ export function DirectoryWorkspace({
     }
 
     if (ctx.kind === "trash") {
-      return [menuAction("open-trash", "打开回收站", () => navigateTo(TRASH_ID, { clearQuery: true }))];
+      return [
+        menuAction("open-trash", "打开回收站", () => navigateTo(TRASH_ID, { clearQuery: true })),
+        menuAction("empty-trash", "清空工程回收站…", openEmptyTrash, { disabled: !trashCount || isBusy }),
+      ];
     }
 
     if (ctx.kind === "blank") {
@@ -1164,6 +1212,7 @@ export function DirectoryWorkspace({
       ];
       if (folderInTrash) {
         return [
+          ...(targetFolderId === TRASH_ID ? [menuAction("empty-trash", "清空工程回收站…", openEmptyTrash, { disabled: !trashCount || isBusy }), menuDivider] : []),
           ...sortSubmenu,
           menuDivider,
           menuAction("props-blank", "属性", () =>
@@ -1172,6 +1221,7 @@ export function DirectoryWorkspace({
         ];
       }
       return [
+        systemItem(targetFolderId, true, byId.get(targetFolderId)?.name || rootPath),
         menuAction("mkdir-blank", "新建文件夹", () => openMkdirDialog(targetFolderId), {
           disabled: isBusy || !onManage,
         }),
@@ -1242,18 +1292,6 @@ export function DirectoryWorkspace({
           if (!ctx.inReader) {
             items.push(menuAction("read-file", "查看内容", () => navigateTo(entry.id)));
           }
-          items.push(
-            menuAction("open-editor", typeMeta.openLabel, () => onOpen?.(entry), {
-              disabled: !onOpen,
-            }),
-          );
-          if (EXPORTABLE_TYPES.has(entry.type)) {
-            items.push(
-              menuAction("export-file", "导出文件", () => handleExport(entry), {
-                disabled: isBusy || !onManage,
-              }),
-            );
-          }
         }
         if (restoreAnchor) {
           items.push(menuDivider);
@@ -1297,6 +1335,7 @@ export function DirectoryWorkspace({
       const items = [];
       if (folder) {
         items.push(menuAction("open-folder", "打开文件夹", () => navigateTo(entry.id, { clearQuery: true })));
+        items.push(systemItem(entry.id, true, entry.name));
         items.push(
           menuAction("mkdir-sub", "新建子文件夹", () => openMkdirDialog(entry.id), {
             disabled: isBusy || !onManage,
@@ -1324,11 +1363,10 @@ export function DirectoryWorkspace({
         if (!ctx.inReader && !shouldOpenInEditor(entry)) {
           items.push(menuAction("read-file", "查看内容", () => navigateTo(entry.id)));
         }
-        items.push(
-          menuAction("open-editor", typeMeta.openLabel, () => onOpen?.(entry), {
-            disabled: !onOpen,
-          }),
-        );
+        if (entry.type !== "file") {
+          items.push(menuAction("open-editor", typeMeta.openLabel, () => onOpen?.(entry), { disabled: !onOpen }));
+        }
+        items.push(systemItem(entry.id, false, entry.name));
         if (EXPORTABLE_TYPES.has(entry.type)) {
           items.push(
             menuAction("export-file", "导出文件", () => handleExport(entry), {
@@ -1374,6 +1412,8 @@ export function DirectoryWorkspace({
     return [];
   }, [
     menu.context,
+    openEmptyTrash,
+    trashCount,
     navigateTo,
     openMkdirDialog,
     openNewTextDialog,
@@ -1381,6 +1421,9 @@ export function DirectoryWorkspace({
     handleExport,
     isBusy,
     onManage,
+    onReveal,
+    onChooseFolder,
+    rootPath,
     handlePaste,
     canPasteInto,
     openPropertiesFor,
@@ -1699,6 +1742,10 @@ export function DirectoryWorkspace({
   return (
     <section className="directory-workspace" aria-label="目录" onKeyDown={handleWorkspaceKeyDown}>
       <aside className="directory-tree-pane" aria-label="目录树">
+        <div className="disk-folder-controls">
+          <Button icon="open" disabled={isBusy} onClick={onOpenFolder}>打开文件夹…</Button>
+          <Button iconOnly icon="refresh" aria-label="刷新磁盘目录" disabled={isBusy} onClick={onRefresh}/>
+        </div>
         <div className="directory-tree" role="tree" aria-label="目录树">
           {treeNodes.map((node, index) => {
             const isSelected =
@@ -1757,6 +1804,7 @@ export function DirectoryWorkspace({
                       type="button"
                       tabIndex={-1}
                       className={`directory-tree-disclosure${node.expandable ? "" : " is-placeholder"}`}
+                      aria-hidden={!node.expandable || undefined}
                       aria-label={node.expanded ? `折叠 ${node.label}` : `展开 ${node.label}`}
                       disabled={!node.expandable}
                       onClick={(event) => {
@@ -1822,6 +1870,11 @@ export function DirectoryWorkspace({
                 })}
               </ol>
             </nav>
+            {rootPath && !inTrashView && (
+              <Button icon="external" className="directory-system-location" onClick={() => onReveal(currentId)}>
+                {fileManagerLabel(window.tugou.platform, !viewingFile, currentEntry?.name || rootPath)}
+              </Button>
+            )}
           </div>
 
           {!viewingFile ? (
@@ -2036,6 +2089,7 @@ export function DirectoryWorkspace({
         {viewingFile ? (
           <DirectoryReader
             entry={currentEntry}
+            projectId={projectId}
             siblings={readerSiblings}
             trashed={inTrashView}
             restoreTarget={restoreAnchorForReader}
@@ -2062,7 +2116,8 @@ export function DirectoryWorkspace({
             {inTrashView && currentFolderId === TRASH_ID ? (
               <div className="directory-trash-hint">
                 <Icon name="info" />
-                <span>移入回收站的条目仅从目录视图隐藏，不影响原素材库或工程编辑内容，可随时还原。</span>
+                <span>可在这里还原文件。清空后，文件会移入{systemTrash}。</span>
+                <Button size="small" disabled={!trashCount || isBusy} onClick={openEmptyTrash}>清空工程回收站…</Button>
               </div>
             ) : null}
 
@@ -2125,7 +2180,6 @@ export function DirectoryWorkspace({
                       const isDragging = draggedId === entry.id;
                       const sizeText = isKnownBytes(entry.bytes) ? formatBytes(entry.bytes) : "";
                       const updatedText = formatDate(entry.updatedAt);
-                      const subCount = folder ? (childrenMap.get(entry.id) || []).length : null;
                       const searchPath = term && parentOf(entry) !== currentFolderId ? locationPathOf(parentOf(entry)) : "";
 
                       return (
@@ -2184,7 +2238,7 @@ export function DirectoryWorkspace({
                               {searchPath ? (
                                 <small title={searchPath}>{searchPath}</small>
                               ) : folder ? (
-                                <small>{subCount} 项</small>
+                                <small>{folderContentsLabel(entry)}</small>
                               ) : entryMeta(entry) ? (
                                 <small>{entryMeta(entry)}</small>
                               ) : null}
@@ -2235,7 +2289,6 @@ export function DirectoryWorkspace({
                     const isDragging = draggedId === entry.id;
                     const snippet = excerptOf(entry);
                     const sizeText = isKnownBytes(entry.bytes) ? formatBytes(entry.bytes) : "";
-                    const subCount = folder ? (childrenMap.get(entry.id) || []).length : null;
 
                     return (
                       <div
@@ -2284,7 +2337,7 @@ export function DirectoryWorkspace({
                           ) : (
                             <span className="directory-thumb-fallback" aria-hidden="true">
                               <Icon name={iconName} />
-                              <small>{folder ? `${subCount} 项` : typeMeta.label}</small>
+                              <small>{folder ? folderContentsLabel(entry) : typeMeta.label}</small>
                             </span>
                           )}
                           <Button
@@ -2302,7 +2355,7 @@ export function DirectoryWorkspace({
                           <strong title={title}>{title}</strong>
                           <span>
                             {folder
-                              ? `${typeMeta.label} · ${subCount} 项`
+                              ? typeMeta.label + " · " + folderContentsLabel(entry)
                               : [typeMeta.label, sizeText || entryMeta(entry)].filter(Boolean).join(" · ")}
                           </span>
                         </div>
@@ -2337,13 +2390,17 @@ export function DirectoryWorkspace({
                   <EmptyState
                     compact
                     icon="delete"
-                    title={currentFolderId === TRASH_ID ? "回收站为空" : "此已删除文件夹为空"}
+                    title={currentFolderId === TRASH_ID ? "回收站为空" : "还原后可查看文件夹内容"}
                     description={
                       currentFolderId === TRASH_ID
                         ? "从目录移入回收站的文件或文件夹会暂存在这里，随时可以还原。"
                         : undefined
                     }
-                  />
+                  >
+                    {currentFolderId !== TRASH_ID && currentFolderEntry ? (
+                      <Button disabled={isBusy} onClick={() => handleRestore(currentFolderEntry.id)}>还原文件夹</Button>
+                    ) : null}
+                  </EmptyState>
                 ) : (
                   <EmptyState
                     compact
@@ -2364,6 +2421,16 @@ export function DirectoryWorkspace({
         className="directory-context-menu"
         items={contextMenuItems}
       />
+
+      {dialog?.kind === "emptyTrash" ? (
+        <FormDialog title="清空工程回收站？" width={420} close={() => !isBusy && setDialog(null)}>
+          <p>将这 {dialog.ids.length} 项移入{systemTrash}。保留文件名和文件夹内容。</p>
+          <div className="dialog-footer">
+            <Button autoFocus disabled={isBusy} onClick={() => setDialog(null)}>取消</Button>
+            <Button primary loading={pending} disabled={isBusy} onClick={confirmEmptyTrash}>移入{systemTrash}</Button>
+          </div>
+        </FormDialog>
+      ) : null}
 
       {dialog?.kind === "mkdir" ? (
         <NameDialog

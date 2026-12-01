@@ -6,9 +6,9 @@ const {atomicWrite, safePath} = require('./storage.cjs');
 const {verifiedDownload, extractArchive, hashFile} = require('./runtime-files.cjs');
 const channel = require('./ppt-channel.json');
 
-const releases = 'https://api.github.com/repos/Even1997/tugou/releases';
+const releases = 'https://api.github.com/repos/Even1997/tangram-studio/releases';
 const zipName = version => 'tugou-ppt-api2-'+version+'.zip';
-const zipUrl = version => 'https://github.com/Even1997/tugou/releases/download/studio-ppt-v'+version+'/'+zipName(version);
+const zipUrl = version => 'https://github.com/Even1997/tangram-studio/releases/download/studio-ppt-v'+version+'/'+zipName(version);
 const legacyFiles = ['editor.js','editor.css','exporter.cjs','NOTICE.txt'];
 const validVersion = value => typeof value==='string' && /^\d+\.\d+\.\d+$/.test(value) && semver.valid(value)===value;
 function validMcp(commands) {
@@ -112,7 +112,7 @@ class StudioRegistry {
     const installed = version ? await this.manifest(await safePath(this.root,'releases',version),version) : null;
     return [{id:'ppt',mcp:installed?.mcp || [],availableMcp:offer.mcp || [],name:'PPT 工作室',version:version||offer.version,installedVersion:version,
       availableVersion:offer.version,updateAvailable:!!version&&semver.gt(offer.version,version),
-      bytes:offer.bytes,registered:!!version,publisher:'土狗',source:'官方独立组件',
+      bytes:offer.bytes,registered:!!version,publisher:'七巧',source:'官方独立组件',
       description:'在画布上编排演示文稿，编辑文字和图片，放映或导出可编辑的 PowerPoint 文件。',
       features:['画布排版','富文本编辑','幻灯片放映','PPTX 导出']}];
   }

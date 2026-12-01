@@ -89,7 +89,7 @@ def make_plan(job, out):
             # No grid strokes inside extraction cells: labels live in the manifest.
             cells.append(dict(character=char, id=glyph_name(char), box=[x, y, x + cell, y + cell],
                               baseline=cell * .72, emPixels=cell * .68, originX=cell * .1))
-        draw.text((96, 28), f'Tugou atlas {len(pages) + 1} - keep corner markers unchanged', fill='black')
+        draw.text((96, 28), f'Tangram Studio atlas {len(pages) + 1} - keep corner markers unchanged', fill='black')
         filename = f'template-{len(pages)}.png'
         image.save(out / filename)
         pages.append(dict(page=len(pages), width=width, height=height, markers=markers, cells=cells, template=filename))

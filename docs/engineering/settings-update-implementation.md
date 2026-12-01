@@ -14,7 +14,7 @@
 
 ## 更新机制
 
-使用固定 GitHub Releases 源 Even1997/tugou 和 electron-updater 6.8.11。前端不接收任意更新地址、可执行文件路径或发布令牌。当前 app/package.json 与根 VERSION 统一为 0.8.1，没有打 tag 或发布 Release。
+使用固定 GitHub Releases 源 Even1997/tangram-studio 和 electron-updater 6.8.11。前端不接收任意更新地址、可执行文件路径或发布令牌。当前 app/package.json 与根 VERSION 统一为 0.8.1，没有打 tag 或发布 Release。
 
 安装版启动后延迟检查，一天最多自动检查一次；手动检查不受此限制。自动下载默认关闭，安装始终需要用户点击确认。进度来自 updater 的实际事件，下载校验 SHA512，失败不显示为“已是最新版”。预览／便携版说明需要安装版并提供发布页入口。
 
