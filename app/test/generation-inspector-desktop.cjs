@@ -19,7 +19,7 @@ app.on('browser-window-created',(_,w)=>{
   const node=async id=>(await call('get_object',{kind:'canvasNode',id})).object;
   const click=async(selector,text)=>{await js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>${text?`e.textContent.trim()===${JSON.stringify(text)}`:'true'});if(!e||e.disabled)throw Error('Unavailable control');e.click()})()`);await delay(150);};
   const type=async(label,value)=>{await js(`(()=>{const e=document.querySelector('.generation-inspector [aria-label="${label}"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}))})()`);await delay(150);};
-  const capture=async name=>{w.showInactive();await delay(120);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());w.hide();};
+  const capture=async name=>{w.showInactive();await delay(120);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
   try{
    w.setSize(1380,900);await wait(`!!document.querySelector('.studio-header')`);
    await run('project.create',{name:'生成台设置检查'});

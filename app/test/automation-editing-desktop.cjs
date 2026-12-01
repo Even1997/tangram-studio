@@ -7,6 +7,7 @@ const cold=process.argv.includes('--arrangement-cold');
 const stress=cold||process.argv.includes('--arrangement-stress'),baseline=process.argv.includes('--reference');
 process.env.TUGOU_DATA_DIR=profile;if(process.env.TUGOU_TEST_APP)delete process.env.TUGOU_BUILD_DIR;else process.env.TUGOU_BUILD_DIR=path.join(out,'build');delete process.env.TUGOU_DEV_PREVIEW;process.argv.push('--mcp-enable');
 fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...require('../core/preference-values.cjs').defaults,autoCheck:false,notifyTasks:false}));
+require('./font-cache-fixture.cjs')(profile,[{...require('../core/builtin-fonts.cjs').builtinFonts.find(f=>f.family==='Source Han Sans SC'),variants:[]}]);
 const report={checks:[],errors:[],tasks:[]},sleep=ms=>new Promise(r=>setTimeout(r,ms));let transport,finished=false;
 const check=(name,ok)=>{assert.ok(ok,name);report.checks.push(name);console.log('PASS '+name);};
 const finish=code=>{if(finished)return;finished=true;fs.writeFileSync(path.join(out,stress?(`arrangement-${cold?'cold-':''}${baseline?'before':'after'}.json`):'report.json'),JSON.stringify(report,null,2));transport?.close();app.exit(code);};

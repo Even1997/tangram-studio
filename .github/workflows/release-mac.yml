@@ -14,7 +14,7 @@ permissions:
   actions: read
   contents: read
 concurrency:
-  group: mac-release-${{ inputs.tag || github.ref }}
+  group: mac-release-${{ inputs.tag || inputs.candidate_run || github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -107,15 +107,26 @@ jobs:
           compression-level: 0
           retention-days: 3
       - name: Test packaged PPT MCP, element effects, PSD and photo editing
+        id: editing
         if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
         run: |
-          node_modules/.bin/electron test/presentation-mcp-desktop.cjs
-          node_modules/.bin/electron test/element-effects-desktop.cjs
-          node_modules/.bin/electron test/psd-desktop.cjs
-          node_modules/.bin/electron test/photo-desktop.cjs
+          failed=0
+          for suite in presentation-mcp element-effects psd photo; do
+            node_modules/.bin/electron "test/$suite-desktop.cjs" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure() && steps.editing.outcome == 'failure'
+        with:
+          name: editing-diagnostics-${{ matrix.arch }}
+          path: |
+            app/test-results/presentation-mcp/*.json
+            app/test-results/element-effects/*.json
+            app/test-results/psd/*.json
+            app/test-results/photo-retouch/*.json
       - name: Test packaged PPT zoom and canvas panning
         if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         id: ppt_zoom
@@ -131,18 +142,27 @@ jobs:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: node_modules/.bin/electron test/ppt-radius-desktop.cjs
       - name: Test packaged full MCP creative commands
+        id: mcp
         if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
           TUGOU_TEST_OUTPUT: test-results/mcp-regression
         run: |
-          sudo purge
-          node_modules/.bin/electron test/workspace-mcp-desktop.cjs
-          sudo purge
-          node_modules/.bin/electron test/automation-editing-desktop.cjs
-          sudo purge
-          node_modules/.bin/electron test/automation-desktop.cjs
+          failed=0
+          for suite in workspace-mcp automation-editing automation; do
+            sudo purge
+            node_modules/.bin/electron "test/$suite-desktop.cjs" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure() && steps.mcp.outcome == 'failure'
+        with:
+          name: mcp-diagnostics-${{ matrix.arch }}
+          path: |
+            app/test-results/mcp-parity/report.json
+            app/test-results/mcp-full/*.json
+            app/test-results/mcp-regression/*.json
       - name: Test packaged canvas tools, local generation regions and material deletion
         if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
         env:

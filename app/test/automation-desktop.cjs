@@ -25,7 +25,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
  try{
   w.showInactive();
   await require('./automation-session-checks.cjs').prepare({profile,js,check,sleep});
-  w.showInactive();
+  w.hide();
   const descriptor=path.join(profile,'mcp-session.json');for(let i=0;!fs.existsSync(descriptor)&&i<100;i++)await sleep(50);assert.ok(fs.existsSync(descriptor));
   const invalid=path.join(profile,'invalid-session.json'),descriptorValue=JSON.parse(fs.readFileSync(descriptor));fs.writeFileSync(invalid,JSON.stringify({...descriptorValue,token:'0'.repeat(64)}));
   const rejected=await require('../core/mcp.cjs').bridge(invalid,'get_state',{});check('invalid bridge credential is refused',!rejected.ok&&rejected.error.code==='UNAUTHORIZED');

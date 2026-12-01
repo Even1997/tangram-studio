@@ -17,7 +17,7 @@ app.on('browser-window-created',(_,w)=>{
   const call=async(method,args={})=>{const r=await bridge(path.join(profile,'mcp-session.json'),method,args,{reconnectTimeoutMs:0,signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error(JSON.stringify(r.error));return r.value;};
   const run=async(command,args={})=>{const r=await call('run_command',{command,args,expectedRevision:(await call('get_state')).revision});await delay(150);return r;};
   const click=async(selector,text)=>{await js(`(()=>{const e=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>${text?`e.textContent.trim()===${JSON.stringify(text)}`:'true'});if(!e)throw Error('Missing '+${JSON.stringify(selector)});e.click()})()`);await delay(150);};
-  const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());w.hide();};
+  const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());};
   try{
    w.setSize(1380,900);await wait(`!!document.querySelector('.studio-header')`);
    const bytes=await require('sharp')({create:{width:800,height:600,channels:4,background:'#a9bacd'}}).png().toBuffer();
