@@ -10,6 +10,10 @@ on:
         description: Re-test the identical DMG and ZIP from an earlier run of this workflow
         required: false
         default: ''
+      resume_checks:
+        description: Verify the same candidate and rerun native checks without a prior pass
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
@@ -106,9 +110,41 @@ jobs:
             app/release/SHA256SUMS-mac-*.txt
           compression-level: 0
           retention-days: 3
+      - name: Collect passed checks for the identical native package
+        id: coverage
+        if: inputs.resume_checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ -z "$RELEASE_TAG" && "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > "$RUNNER_TEMP/candidate.json"
+          jq -e '.status == "completed"' "$RUNNER_TEMP/candidate.json"
+          source="$(jq -r '.head_sha' "$RUNNER_TEMP/candidate.json")"
+          git -C .. diff --exit-code "$source" HEAD -- . ':!.github/workflows/release-mac.yml'
+          git show "$source:.github/workflows/release-mac.yml" > "$RUNNER_TEMP/previous-release.yml"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          node <<'JS'
+          const fs=require('node:fs'),yaml=require('js-yaml'),path=require('node:path');
+          const temp=file=>path.join(process.env.RUNNER_TEMP,file);
+          const workflow=file=>yaml.load(fs.readFileSync(file,'utf8')).jobs.build;
+          const previous=workflow(temp('previous-release.yml')),current=workflow('../.github/workflows/release-mac.yml');
+          const job=JSON.parse(fs.readFileSync(temp('jobs.json'))).jobs.find(j=>j.name.startsWith('build ('+process.env.ARCH+', '));
+          if(!job||job.status!=='completed')throw Error('Missing completed native verification job');
+          for(const key of ['runs-on','defaults','env','strategy'])if(JSON.stringify(previous[key])!==JSON.stringify(current[key]))throw Error('Native runner configuration changed, run the complete workflow');
+          const passed=[];
+          for(const step of current.steps.filter(s=>s.run)){
+            const old=previous.steps.find(s=>s.name===step.name);
+            if(!old||old['continue-on-error']||old.run!==step.run||JSON.stringify(old.env)!==JSON.stringify(step.env))continue;
+            if(job.steps.some(s=>s.name===step.name&&s.conclusion==='success'))passed.push(step.name);
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'passed='+JSON.stringify(passed)+'\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Previously passed on the identical package and test source: '+job.html_url+'\n\n'+passed.map(s=>'- '+s).join('\n')+'\n');
+          JS
       - name: Test packaged PPT MCP, element effects, PSD and photo editing
         id: editing
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged PPT MCP, element effects, PSD and photo editing') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -143,7 +179,7 @@ jobs:
         run: node_modules/.bin/electron test/ppt-radius-desktop.cjs
       - name: Test packaged full MCP creative commands
         id: mcp
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged full MCP creative commands') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -164,7 +200,7 @@ jobs:
             app/test-results/mcp-full/*.json
             app/test-results/mcp-regression/*.json
       - name: Test packaged canvas tools, local generation regions and material deletion
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged canvas tools, local generation regions and material deletion') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -181,31 +217,31 @@ jobs:
           TUGOU_MAC_QA_BUNDLE: release/${{ matrix.bundle }}/Tugou.app
         run: node_modules/.bin/electron test/mac-release-desktop.cjs
       - name: Test packaged cloud fonts, progress, weights and offline export
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged cloud fonts, progress, weights and offline export') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_FONT_QA_OUT: test-results/font-downloads-native
         run: node_modules/.bin/electron test/font-downloads-desktop.cjs
       - name: Test packaged pages and confirmation buttons
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged pages and confirmation buttons') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_PAGE_QA_OUT: test-results/pages-native
         run: node_modules/.bin/electron test/pages-desktop.cjs
       - name: Test packaged image concurrency, settings and process restart
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged image concurrency, settings and process restart') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: |
           node_modules/.bin/electron test/generation-concurrency-desktop.cjs
           node_modules/.bin/electron test/generation-concurrency-desktop.cjs --reopen
       - name: Test packaged release notes, safe links and update prompts
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged release notes, safe links and update prompts') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: node_modules/.bin/electron test/update-prompt-desktop.cjs
       - name: Test packaged image times, empty composition, inspector and save locations
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged image times, empty composition, inspector and save locations') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: |
@@ -215,7 +251,7 @@ jobs:
           node_modules/.bin/electron test/image-save-desktop.cjs
           node_modules/.bin/electron test/image-save-desktop.cjs --reopen
       - name: Test GIF codec and packaged animation, sliders and canvas panning
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test GIF codec and packaged animation, sliders and canvas panning') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: |
@@ -236,12 +272,12 @@ jobs:
           (async()=>{let last;const end=Date.now()+90000;while(Date.now()<end){try{const r=await bridge(path.join(process.env.TUGOU_DATA_DIR,'mcp-session.json'),'get_state',{},{reconnectTimeoutMs:0,signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error(JSON.stringify(r.error));console.log('Packaged executable MCP ready:',r.value.capabilities.commands);return;}catch(e){last=e;await new Promise(r=>setTimeout(r,1000));}}throw last;})().catch(e=>{console.error(e);process.exitCode=1;});
           JS
       - name: Test packaged comparison modes and synchronized navigation
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged comparison modes and synchronized navigation') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
         run: node_modules/.bin/electron test/comparison-view-desktop.cjs
       - name: Test packaged canvas image comparison and prompt previews
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged canvas image comparison and prompt previews') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -249,7 +285,7 @@ jobs:
           node_modules/.bin/electron test/canvas-image-compare-desktop.cjs
           node_modules/.bin/electron test/prompt-hover-desktop.cjs
       - name: Verify full DMG download and native mount
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Verify full DMG download and native mount') }}
         env:
           TUGOU_MAC_QA_BUNDLE: release/${{ matrix.bundle }}/Tugou.app
         run: node_modules/.bin/electron test/mac-dmg-native.cjs
@@ -257,7 +293,7 @@ jobs:
         if: steps.ppt_zoom.outcome != 'success' || steps.ppt_radius.outcome != 'success'
         run: exit 1
       - name: Verify slide fitting and overlays in both motion modes
-        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Verify slide fitting and overlays in both motion modes') }}
         env:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tugou.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tugou.app/Contents/MacOS/Tugou
@@ -330,7 +366,7 @@ jobs:
             app/test-results/update-prompt/*.png
           retention-days: 14
   publish:
-    if: inputs.tag != ''
+    if: inputs.tag != '' && !inputs.resume_checks
     needs: build
     runs-on: ubuntu-latest
     permissions:
