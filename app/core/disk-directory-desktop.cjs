@@ -30,6 +30,7 @@ function registerDiskDirectory({projects,window,handle,dialog,imports,shell,plat
       return isBinding?folders.bind(id,directory,input.revision):folders.openDirectory(directory);
     }
     if(action==='list')return folders.list(id);
+    if(action==='needsRefresh')return folders.needsRefresh(id);
     if(action==='refresh')return folders.refresh(id);
     if(action==='open')return folders.refresh(id,disk.fromId(input.id));
     if(action==='manage')return folders.manage(id,input.action,input.payload,file=>shell.trashItem(file));

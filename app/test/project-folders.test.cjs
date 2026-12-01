@@ -11,6 +11,18 @@ async function fixture(t){
   return {base,root,store,rec,folders:store.folders};
 }
 const writeText=(doc,text)=>({...doc,body:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text}]}]}});
+test('self writes leave editors available while external work edits request a refresh',async t=>{
+  const {root,store,rec,folders}=await fixture(t);
+  await folders.bind(rec.id,root,rec.revision);
+  const result=await folders.manage(rec.id,'createFile',{parentId:'root',type:'word',name:'会议纪要'});
+  const file=await folders.file(rec.id,result.id);
+  assert.equal(await folders.needsRefresh(rec.id),false);
+  await fs.rename(file,path.join(path.dirname(file),'修改名称.docx'));
+  assert.equal(await folders.needsRefresh(rec.id),true);
+  await folders.refresh(rec.id);
+  assert.equal(await folders.needsRefresh(rec.id),false);
+  assert.equal((await store.readSnapshot(rec.id)).record.document.wordDocuments[0].name,'修改名称');
+});
 test('autosave and initial folder binding keep rendered images in the project resource store',async t=>{
   const {root,rec,store,folders}=await fixture(t);
   const bytes=await fs.readFile(path.join(__dirname,'../assets/brand/logo.png'));

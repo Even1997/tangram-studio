@@ -48,8 +48,14 @@ export function useProjectFolder({record,present,dirtyRef,busy,busyRef,queue,set
     let active=true,timer;
     if(!id||!root)return;
     const refresh=()=>{
-      clearTimeout(timer);timer=setTimeout(()=>{
-        if(active)perform('refresh',{},true).catch(e=>{if(active)current.current.report(e.message);});
+      clearTimeout(timer);timer=setTimeout(async()=>{
+        try{
+          // Saves also notify the file watcher. Check disk stamps before locking the editor.
+          const changed=await window.tugou.projectFolder('needsRefresh',id);
+          if(!active||current.current.id!==id||current.current.root!==root)return;
+          if(changed)await perform('refresh',{},true);
+          else if(current.current.visible)await list(id);
+        }catch(e){if(active)current.current.report(e.message);}
       },120);
     };
     const off=window.tugou.onProjectFolderChange(changed=>{if(changed===id)refresh();});

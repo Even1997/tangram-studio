@@ -334,6 +334,23 @@ class ProjectFolders {
     }
     return {root,changed:modelChanged,revision:prev.record.revision+(modelChanged?1:0),warning:warnings.join('；'),item:selectedItem};
   }
+  async needsRefresh(id){
+    return this.store.serialize(async()=>{
+      const state=await this.state(id);
+      if(!state)return false;
+      if(state.initializing||state.layoutMove||state.writing||await disk.optional(await this.journalFile(id)))return true;
+      const root=await this.root(state,id);
+      let scanned;
+      const listing=()=>scanned??=disk.scan(root,id);
+      for(const link of Object.values(state.links)){
+        if(!link.relative)continue;
+        if(link.adoptName||link.migratedTrash)return true;
+        const found=await this.locate(root,id,link,listing);
+        if(found ? link.absent||found.relative!==link.relative||disk.stamp(found.stat)!==link.stamp : !link.absent)return true;
+      }
+      return false;
+    });
+  }
   async refresh(id,selected,opening=false){
     return this.store.serialize(async()=>{
       const state=await this.state(id);
