@@ -28,7 +28,7 @@ app.on('browser-window-created',(_,w)=>{
       const job=async(command,args={})=>{const {taskId}=await run(command,{...args,requestId:'r'+(++request)}),task=await wait(taskId);assert.equal(task.status,'completed',task.message);return (await run('task.result',{id:taskId})).result;};
       await run('project.create',{name:'MCP 全量创作验收'});const initial=await state();
       if(stress){await stressArrangement(call,run,state,object,js,w);check('no renderer errors',!report.errors.length);finish(0);return;}
-      report.commandCount=initial.capabilities.commands;check('all extended commands discoverable',report.commandCount===require('../core/automation-commands.cjs').listCommands().length);
+      report.commandCount=initial.capabilities.commands;check('all extended commands discoverable',report.commandCount===require('../core/automation-commands.cjs').listCommands().length+require('../core/cut-channel.json').offer.mcp.length);
       const board=(await run('artboard.create',{name:'animation',width:32,height:32})).id;
       await checkArrangement(call,run,state,object,board);
       for(const [name,color] of [['red','#ff0000'],['blue','#0000ff']])fs.writeFileSync(path.join(initial.filesRoot,name+'.png'),await sharp({create:{width:32,height:32,channels:4,background:color}}).png().toBuffer());

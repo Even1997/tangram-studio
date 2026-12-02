@@ -48,7 +48,9 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
   const step=(name,command,args={})=>({name,command,args}),ref=name=>({$ref:name+'.id'});
   await run('project.save');
   const summary=await value('list_commands'),full=await value('list_commands',{schemas:true});report.discoverySummaryBytes=Buffer.byteLength(JSON.stringify(summary));report.discoveryFullBytes=Buffer.byteLength(JSON.stringify(full));
-  check('compact discovery retains all commands with fewer schema tokens',summary.total===require('../core/automation-commands.cjs').listCommands().length&&summary.total===full.total&&!summary.commands[0].inputSchema&&report.discoverySummaryBytes<report.discoveryFullBytes/2);
+  const expectedNames=[...require('../core/automation-commands.cjs').listCommands(),...require('../core/cut-channel.json').offer.mcp].map(c=>c.name).sort();
+  assert.deepEqual(summary.commands.map(c=>c.name).sort(),expectedNames);
+  check('compact discovery retains all commands with fewer schema tokens',summary.total===expectedNames.length&&summary.total===full.total&&!summary.commands[0].inputSchema&&report.discoverySummaryBytes<report.discoveryFullBytes/2);
   assert.deepEqual(summary.commands.map(c=>c.name),full.commands.map(c=>c.name));
   const focused=await value('list_commands',{domain:'scene.camera',search:'activate',schemas:true});check('command search returns focused schema on demand',focused.commands.length===1&&focused.commands[0].name==='scene.camera.activate'&&!!focused.commands[0].inputSchema);
   check('SDK initializes actual stdio MCP and discovers tools',(await client.listTools()).tools.length===8);
