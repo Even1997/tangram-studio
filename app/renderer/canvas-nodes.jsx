@@ -1,4 +1,4 @@
-import {videoChoices,videoSettingsError} from '../core/video-settings.cjs';
+import {nativeModels,videoChoices,videoSettingsError,connectionVideoProtocol} from '../core/video-settings.cjs';
 import {AssetTime} from './asset-time.jsx';
 import React,{createContext,useContext,useLayoutEffect,useMemo,useRef,useState,memo} from 'react';
 import {Handle,Position,NodeResizer,useUpdateNodeInternals} from '@xyflow/react';
@@ -7,7 +7,8 @@ import {types,retiredMode,videoModes,resolveVideoMode,connectedImages,labels,nod
 import {nodeStatus} from '../core/prompts.cjs';
 import {analysisKinds} from '../core/analysis-draft.cjs';
 import {CanvasMediaPreview} from './media-preview.jsx';
-import {GenerationChoice,ModelChoice,sizeDescription,VideoOutputChoices} from './generation-choice.jsx';
+import {GenerationChoice,ModelChoice,sizeDescription} from './generation-choice.jsx';
+import {VideoOutputChoices} from './video-output-choices.jsx';
 import {GenerationProgress,GenerationOutput} from './generation-progress.jsx';
 import {imageSettingsError,imageResultWarning} from '../core/image-settings.cjs';
 import './canvas-nodes.css';
@@ -16,7 +17,7 @@ import {assetUrl} from './canvas.jsx';
 export const CanvasContext=createContext(null);
 const modes=[['image','生图','assets'],['text','文本','text']];
 const taskLabels={queued:'排队中',running:'生成中',completed:'已完成',failed:'生成失败',cancelled:'已取消',interrupted:'已中断'};
-const numericLimits={seconds:{min:1,max:120,step:1},count:{min:1,max:15,step:1}};
+const numericLimits={count:{min:1,max:15,step:1}};
 
 export function GroupNode({id,data}){
   const {patch,disabled}=useContext(CanvasContext),[editing,setEditing]=useState(false);
@@ -119,7 +120,9 @@ function GenerationDesk({node}){
   const field=(label,key,type='text')=><label>{label}<Input aria-label={`生成台${label}`} type={type} {...numericLimits[key]} disabled={locked||!!inherited||(panorama&&key==='size')} value={panorama&&key==='size'?'2048x1024':settings[key]??''} placeholder={key==='size'?'auto 或 1024x1536':undefined} onChange={e=>patch(id,{[key]:type==='number'?Number(e.target.value):e.target.value})}/></label>;
   const choice=(label,key)=><div className="generation-field"><span>{label}</span><GenerationChoice kind={key} model={settings.model||shared} mode={mode} aria-label={`生成台${label}`} disabled={locked||!!inherited} value={settings[key]} onChange={value=>patch(id,{[key]:value})}/></div>;
   const error=nodeErrors[id]||(task?.status==='failed'?task.message:'');
-  const parameterError=mode==='image'?imageSettingsError(settings.model||shared,settings):mode==='video'?videoSettingsError(settings.model||shared,connection?.videoProtocol,{...settings,videoMode}):'';
+  const videoProtocol=connectionVideoProtocol(connection,settings.model||shared);
+  const framesAllowed=mode==='video'&&videoChoices(settings.model||shared,videoProtocol).modes.includes('frames');
+  const parameterError=mode==='image'?imageSettingsError(settings.model||shared,settings):mode==='video'?videoSettingsError(settings.model||shared,videoProtocol,{...settings,videoMode}):'';
   const readiness=compiled.error||parameterError||(connection&&!hasModel?'选择模型后即可生成':'');
   const output=document.assets.find(a=>a.id===d.outputAssetId);
   const outputWarning=output&&imageResultWarning(output.generation?.requestedSize,output.width,output.height);
@@ -136,9 +139,9 @@ function GenerationDesk({node}){
     {panorama?<NodeResults node={node} disabled={locked}/>:!assembling&&prompt}
     {mode==='video'&&<div className="video-input-mode nodrag">
       <span role="status">{frames?'首尾帧':`自动 · ${videoModes[videoMode]}`}</span>
-      <label title={connection?.videoProtocol==='sora'?'Sora 协议只支持文字或单张首帧':undefined}>指定首尾帧
+      <label title={framesAllowed?undefined:'当前模型不支持首尾帧'}>指定首尾帧
         <button type="button" className="settings-switch" role="switch" aria-label="指定首尾帧" aria-checked={!!frames}
-          disabled={locked||(!frames&&connection?.videoProtocol==='sora')} onClick={()=>patch(id,{videoMode:frames?'auto':'frames'})}><span/></button>
+          disabled={locked||(!frames&&!framesAllowed)} onClick={()=>patch(id,{videoMode:frames?'auto':'frames'})}><span/></button>
       </label>
     </div>}
     {frames&&<VideoFrames node={node} pair={frames} disabled={locked}/>}
@@ -147,15 +150,15 @@ function GenerationDesk({node}){
     {mode==='image'&&compiled.result?.references.some(r=>r.maskId)&&<small className="desk-hint"><Icon name="brush"/> 局部生图 · 修改已涂画区域</small>}
     {panorama?prompt:active&&<GenerationProgress task={task} compact/>}
     {panorama?<div className="panorama-view"><small>{output?`${output.width} × ${output.height}`:'2:1 · 2048 × 1024 请求尺寸'}</small><div>{output&&<Button iconOnly icon="camera" onClick={()=>openNodeScene(id)}>环视全景</Button>}{generate}</div></div>:<div className="desk-controls nodrag" onFocus={refreshConnection}>
-      <ModelChoice value={settings.model} shared={shared} disabled={locked||!!inherited} onChange={model=>patch(id,{model})} openConnection={openConnection}/>
+      <ModelChoice models={mode==='video'?(connection?.videoModels?.length?connection.videoModels:nativeModels[videoProtocol]):undefined} value={settings.model} shared={shared} disabled={locked||!!inherited} onChange={model=>patch(id,{model})} openConnection={openConnection}/>
       <div className="desk-output-row">
-        {mode==='video'?<VideoOutputChoices settings={settings} model={settings.model||shared} protocol={connection?.videoProtocol} disabled={locked||!!inherited} onChange={values=>patch(id,values)}/>:<ToolPopover downward label={mode==='image'?sizeDescription(settings.size):'更多参数'} description={mode==='image'?sizeLabel:'输出设置'} icon="selection" showLabel triggerClassName="generation-size" className="desk-popover">
+        {mode==='video'?<VideoOutputChoices videoMode={videoMode} settings={settings} model={settings.model||shared} protocol={videoProtocol} disabled={locked||!!inherited} onChange={values=>patch(id,values)}/>:<ToolPopover downward label={mode==='image'?sizeDescription(settings.size):'更多参数'} description={mode==='image'?sizeLabel:'输出设置'} icon="selection" showLabel triggerClassName="generation-size" className="desk-popover">
           <h3>输出规格</h3>
           {(mode==='image')&&<>{choice('尺寸','size')}{choice('质量','quality')}</>}
           {mode==='text'&&field('负面提示词','negativePrompt')}
         </ToolPopover>}
         {mode==='image'&&<Input className="generation-count nowheel" aria-label="生成台数量" title="生成数量（1–15 张）" type="number" {...numericLimits.count} suffix="张" disabled={locked||!!inherited} value={settings.count??1} onChange={e=>patch(id,{count:Number(e.target.value)})}/>}
-        <ToolPopover label="更多生成参数" icon="settings" className="desk-popover">{mode==='video'&&!videoChoices(settings.model||shared,connection?.videoProtocol).known&&<>{field('自定义时长（秒）','seconds','number')}{field('自定义尺寸','size')}</>}{field('负面提示词','negativePrompt')}</ToolPopover>
+        <ToolPopover label="更多生成参数" icon="settings" className="desk-popover">{field('负面提示词','negativePrompt')}</ToolPopover>
       </div>
       {generate}
     </div>}

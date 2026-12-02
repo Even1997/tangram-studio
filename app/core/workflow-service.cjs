@@ -4,13 +4,39 @@ const {safePath,atomicWrite,validateDocument}=require('./storage.cjs');
 const {saveImage,referenceBytes}=require('./generation.cjs');
 const {boundedBytes,requestImages,imageProgress}=require('./image-api.cjs');
 const {validateImageSettings,imageResultWarning}=require('./image-settings.cjs');
-const {videoBody,generateVideo}=require('./video-generation.cjs');
+const {resolveVideoProtocol,officialVideoProtocol}=require('./video-settings.cjs');
+const {videoBody,compatibleVideoBody,generateVideo}=require('./video-generation.cjs');
 const fail=s=>Object.assign(Error(s),{safeMessage:s});
-const endpoint=(settings,route)=>settings.baseUrl.replace(/\/$/,'')+(settings.baseUrl.endsWith('/v1')?'':'/v1')+route;
-async function call(settings,route,signal,body){
+function endpoint(settings,route,version){
+  const base=settings.baseUrl.replace(/\/$/,'');
+  if(version&&['minimax','ark'].includes(resolveVideoProtocol(base)))return new URL(version+route,base).href;
+  if(version)return base.replace(/\/(?:api\/v3|v[12])$/,'')+version+route;
+  return base+(base.endsWith('/v1')?'':'/v1')+route;
+}
+async function rejectedVideoRoute(response){
+  const bytes=await boundedBytes(response,8192).catch(()=>null);
+  if(!bytes){await response.body?.cancel().catch(()=>{});return false;}
+  const message=bytes.toString().trim();
+  let data;
+  try{data=JSON.parse(message);}catch{/* A missing route is often reported as plain text. */}
+  if(data?.id||data?.task_id||data?.task||data?.data?.id||data?.data?.task_id)return false;
+  if(response.status===405||response.status===415)return true;
+  const code=data?.error?.code||data?.code;
+  if(code)return ['route_not_found','endpoint_not_found','unknown_endpoint'].includes(code);
+  const detail=data?.detail??data?.error?.message??message;
+  return !message||/^(?:404(?: page)? )?not found[.!]?$/i.test(detail)||/^cannot POST \/\S+$/i.test(detail);
+}
+async function call(settings,route,signal,body,version){
   const form=body instanceof FormData;
-  const response=await fetch(endpoint(settings,route),{method:body?'POST':'GET',headers:{Authorization:`Bearer ${settings.apiKey}`,...(body&&!form?{'Content-Type':'application/json'}:{})},...(body?{body:form?body:JSON.stringify(body)}:{}),signal,redirect:'error'});
-  if(!response.ok){await response.body?.cancel();throw fail(`模型请求失败（HTTP ${response.status}），请检查模型和参数`);}
+  const response=await fetch(endpoint(settings,route,version),{method:body?'POST':'GET',headers:{Authorization:`Bearer ${settings.apiKey}`,...(body&&!form?{'Content-Type':'application/json'}:{})},...(body?{body:form?body:JSON.stringify(body)}:{}),signal,redirect:'error'});
+  if(!response.ok){
+    const status=response.status;
+    let routeRejected=false;
+    if(body&&['/video_generation','/contents/generations/tasks','/videos'].includes(route)&&[404,405,415].includes(status)){
+      routeRejected=await rejectedVideoRoute(response);
+    }else await response.body?.cancel();
+    throw Object.assign(fail(`模型请求失败（HTTP ${status}），请检查模型和参数`),{httpStatus:status,routeRejected});
+  }
   return response;
 }
 async function json(response){try{return JSON.parse((await boundedBytes(response,32*1024*1024)).toString());}catch{throw fail('模型响应不是有效 JSON');}}
@@ -33,6 +59,7 @@ class WorkflowService{
     const saved=await this.connections.readPrivate(c.mode),model=c.model||saved[`${c.mode}Model`]||(c.mode==='image'?saved.model:c.mode==='text'?saved.analysisModel:'');
     if(!saved.baseUrl||!saved.apiKey||!model)throw fail('请在模型连接或节点参数中填写对应模型');
     const settings={...saved,model},refs=[];
+    if(c.mode==='video')settings.videoProtocol=resolveVideoProtocol(saved.baseUrl,saved.videoProtocol,model);
     if(c.mode==='image')validateImageSettings(model,c);
     let referenceTotal=0;
     for(const ref of c.references){
@@ -48,6 +75,9 @@ class WorkflowService{
       refs.push({...ref,bytes,mimeType:asset.mimeType||`image/${asset.resource?.endsWith('.jpg')?'jpeg':asset.resource?.split('.').at(-1)||'png'}`});
     }
     const videoRequest=c.mode==='video'?videoBody(c,model,refs,settings.videoProtocol):null;
+    const autoGateway=videoRequest&&settings.videoProtocol!=='json'&&!officialVideoProtocol(saved.baseUrl)&&
+      (!saved.videoProtocol||['auto','json'].includes(saved.videoProtocol));
+    const requestedSize=videoRequest?.resolution?[videoRequest.resolution,videoRequest.ratio].filter(Boolean).join(' · '):c.size;
     let mask;
     if(c.mode==='image'&&refs.some(r=>r.maskId)){
       if(!refs[0]?.maskId||refs.filter(r=>r.maskId).length!==1)throw fail('局部生图区域绑定无效，请重新涂画');
@@ -75,7 +105,8 @@ class WorkflowService{
         const text=responses?(payload.output_text||payload.output?.flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('\n')):payload.choices?.[0]?.message?.content;if(typeof text!=='string'||!text.trim())throw fail('文本模型未返回文本');
         assets.push({kind:'text',text,name:(label||'文本')+' · 结果'});
       }else if(c.mode==='video'){
-        assets.push(await generateVideo({root:this.root,settings,body:videoRequest,call,json,signal,stage,journal,persist:()=>this.tasks.persist()}));
+        assets.push(await generateVideo({root:this.root,settings,body:videoRequest,call,json,signal,stage,journal,persist:()=>this.tasks.persist(),
+          compatibleBody:autoGateway?()=>compatibleVideoBody(c,model,refs,videoRequest):null}));
       }else if(c.mode==='image'){
         const outcomes=await Promise.allSettled(Array.from({length:c.count},async(_,index)=>{
           const progress=imageProgress(this.tasks,journal,index);
@@ -93,7 +124,7 @@ class WorkflowService{
       }
       cancelSignal.throwIfAborted();
       await stage('saving');
-      assets.forEach((a,i)=>Object.assign(a,{id:`${id}-${i}`,name:`${label||'生成'} · ${i+1}`,generation:{taskId:id,nodeId,model,requestedSize:c.size,quality:c.quality||'auto',prompt:c.prompt}}));
+      assets.forEach((a,i)=>Object.assign(a,{id:`${id}-${i}`,name:`${label||'生成'} · ${i+1}`,generation:{taskId:id,nodeId,model,requestedSize,quality:c.quality||'auto',prompt:c.prompt}}));
       if(c.mode==='image'){
         journal.actualSizes=assets.map(a=>`${a.width}x${a.height}`);
         const warnings=[...new Set(assets.map(a=>imageResultWarning(c.size,a.width,a.height)).filter(Boolean))];
@@ -101,7 +132,7 @@ class WorkflowService{
       }
       const result={id,kind:'workflow',projectId,nodeId,mode:c.mode,createdAt:new Date().toISOString(),prompt:c.prompt,references:c.references,assets};
       await atomicWrite(await safePath(this.root,'results',id+'.json'),JSON.stringify(result));return id;
-    },{kind:'workflow',projectId,nodeId,model,mode:c.mode,requestedSize:c.size,quality:c.quality||'auto',count:c.count,outputNodes:true});
+    },{kind:'workflow',projectId,nodeId,model,mode:c.mode,requestedSize,quality:c.quality||'auto',count:c.count,outputNodes:true});
     try{await atomicWrite(await safePath(this.root,'requests',task.id+'.json'),JSON.stringify(request));ready();}
     catch(error){failed(error);await this.tasks.cancel(task.id);throw error;}
     return {id:task.id};

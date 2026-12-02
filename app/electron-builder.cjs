@@ -4,6 +4,12 @@ module.exports = {
   copyright: 'Copyright (c) 2026 Even',
   executableName: 'Tugou',
   asar: true,
+  extraResources: [{from:'studios/cut',to:'cut',filter:['cut-'+require('./core/cut-channel.json').offer.version+'.tar.gz']}],
+  beforePack: async () => {
+    const {offer}=require('./core/cut-channel.json');
+    const file=require('node:path').join(__dirname,'studios','cut','cut-'+offer.version+'.tar.gz');
+    if(await require('./core/runtime-files.cjs').hashFile(file)!==offer.sha256) throw Error('内置剪辑包校验失败');
+  },
   compression: 'maximum',
   electronLanguages: ['zh-CN', 'zh-TW', 'en-US', 'ja', 'ko'],
   publish: [{provider:'github',owner:'Even1997',repo:'tangram-studio',releaseType:'release'}],

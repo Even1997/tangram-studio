@@ -12,9 +12,10 @@ export const workspaceNames={directory:'目录',prompts:'提示词工作台',can
 const moduleCards=[
   ['canvas','无限画布','节点串联生图与工具',true],
   ['layers','图层编辑器','多画板排版与蒙版',true],
-  ['word','Word 文档','撰写正文、设置标题并导出 DOCX',false],
-  ['excel','Excel 工作簿','编辑表格、计算数据并导出 XLSX',false],
+  ['cut','剪辑','多轨视频剪辑',false],
   ['ppt','PPT','大纲、设计与讲稿',false],
+  ['word','Word 文档','撰写与排版',false],
+  ['excel','Excel 工作簿','表格与计算',false],
   ['prompts','提示词','可复用模块与配方',true],
   ['tools','图像工具','抠图、超分与 GIF',true],
   ['fonts','字体','图集识别导出字库',false],
@@ -22,7 +23,7 @@ const moduleCards=[
 const taskLabels={queued:'排队中',running:'进行中',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'已中断',review:'待确认'};
 const previewSrc=asset=>asset?.resource?`tugou-media://resource/${asset.resource}`:asset?.dataUrl?.startsWith('/api/studio/resource/')?`tugou-media://resource/${asset.dataUrl.split('/').at(-1)}`:asset?.dataUrl?.startsWith('data:image/')?asset.dataUrl:undefined;
 
-export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksReady,busy,create,open,openFolder,renameProject,deleteProject,navigate,showTasks,lastWorkspace}){
+export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksReady,busy,create,open,openFolder,renameProject,deleteProject,navigate,showTasks,lastWorkspace,cutPending,onOpenCut,onSwitchProject}){
   const {t,locale}=usePreferences();
   const [mcp,setMcp]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[configOpen,setConfigOpen]=useState(false);
   const [guideOpen,setGuideOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0),[promptCopied,setPromptCopied]=useState(false);
@@ -41,58 +42,40 @@ export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksRe
   const pageCount=Math.max(1,Math.ceil(matching.length/pageSize)),currentPage=Math.min(page,pageCount-1),recent=matching.slice(currentPage*pageSize,(currentPage+1)*pageSize);
   const time=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'时间未记录';
   const mcpStatus=<span className={`home-mcp-status ${mcp?.enabled?'enabled':''}`} role="status">{mcp?(mcp.enabled?'本地服务已启用':'本地服务未启用'):'读取状态中'}</span>;
-  const quickTargets=['canvas','prompts','layers','ppt'].filter(id=>id!==lastWorkspace).slice(0,3);
   const thumbs=(record?.document?.assets||[]).filter(a=>!a.kind||a.kind==='image').map(a=>({id:a.id,name:a.name,src:previewSrc(a)})).filter(a=>a.src).slice(-3).reverse();
-  const quickCards=[['canvas','无限画布'],['layers','图层编辑'],['ppt','PPT 设计']];
+
   const recentTasks=(tasks||[]).slice(-3).reverse();
   return <div className="home-workspace"><div className="home-content">
     <header className="home-heading">
       <div>
-        <h1>首页</h1>
+        <h1>创作工作台</h1>
         <section className="home-stats" aria-label="创作统计">{stats.map(([label,value,hint])=><article key={label} title={hint}><strong aria-label={`${label}数量`}>{value===null?'—':value.toLocaleString(locale)}</strong><span>{label}</span></article>)}</section>
       </div>
-      <div className="home-actions"><Button type="default" icon="studio" onClick={()=>navigate('studio')}>工作室</Button><Button type="default" icon="connect" onClick={()=>setGuideOpen(true)}>MCP 连接</Button><Button icon="open" disabled={busy} onClick={openFolder}>打开文件夹…</Button><Button primary className="home-create" icon="add" disabled={busy} onClick={create}>新建工程</Button></div>
+      <div className="home-actions"><Button type="default" icon="connect" onClick={()=>setGuideOpen(true)}>MCP 连接</Button><Button icon="open" disabled={busy} onClick={openFolder}>打开文件夹…</Button><Button primary className="home-create" icon="add" disabled={busy} onClick={create}>新建工程</Button></div>
     </header>
 
-    <section className="home-section home-current">
-      <div className="home-current-main">
-        <header><h2><Icon name={lastWorkspace||'open'}/>继续创作</h2>{record&&<span className="home-current-count">{record.document.assets.length} 项素材</span>}</header>
-        {record?<>
-          <h3 title={record.document.name}>{record.document.name}</h3>
-          <p>{lastWorkspace?`返回${workspaceNames[lastWorkspace]}继续编辑，保留当前未保存的内容。`:'从下方或左侧选择工作区，自由开始创作。'}</p>
-          <div className="home-actions">
-            {lastWorkspace&&<Button primary icon={lastWorkspace} disabled={busy} onClick={()=>navigate(lastWorkspace)}>继续{workspaceNames[lastWorkspace]}</Button>}
-            {quickTargets.map(id=><Button key={id} icon={id} disabled={busy} onClick={()=>navigate(id)}>{workspaceNames[id]}</Button>)}
-            {lastWorkspace!=='tools'&&<Button icon="tools" disabled={busy} onClick={()=>navigate('tools')}>图像工具</Button>}
-          </div>
-        </>:<>
-          <h3>从一个工程开始</h3>
-          <p>选择磁盘上的文件夹，或从下方继续最近的工程。</p>
-          <div className="home-actions"><Button primary icon="add" disabled={busy} onClick={create}>创建新工程</Button><Button icon="tools" disabled={busy} onClick={()=>navigate('tools')}>图像工具</Button></div>
-        </>}
-      </div>
-      <div className="home-spotlight-gallery">
-        {[0,1,2].map(index=>{
-          const item=thumbs[index];
-          const [fallbackId,fallbackLabel]=quickCards[index];
-          const unavailable=!record&&!item&&!['ppt','studio'].includes(fallbackId);
-          return <button key={index} type="button" data-unavailable={unavailable||undefined} disabled={busy||unavailable} className="home-art-slot" onClick={()=>navigate(item?'assets':fallbackId)} title={item?`在素材库查看 ${item.name||'素材'}`:`打开${fallbackLabel}`}>
-            {item?<><img src={item.src} alt={item.name||''} draggable={false}/><span>{item.name||'工程素材'}</span></>:<div className="home-art-empty"><Icon name={fallbackId}/><span>{fallbackLabel}</span></div>}
+    <section className="home-section home-launcher" aria-label="工作区快捷入口">
+      <header><div className="home-project-context"><Icon name="directory"/><label htmlFor="home-project-picker">当前项目</label>
+        <select id="home-project-picker" aria-label="切换当前项目" disabled={busy||cutPending||!projects.length}
+          value={record?.id||''} onChange={event=>onSwitchProject(event.target.value)}>
+          {!record&&<option value="">选择项目</option>}
+          {projects.map(p=><option key={p.id} value={p.id} disabled={!!p.error}>{nameOf(p)}</option>)}
+        </select></div>
+      </header>
+      <div className="home-modules">
+        {moduleCards.slice(0,6).map(([id,title,desc,needsProject])=>{
+          const isCut=id==='cut', unavailable=needsProject&&!record;
+          const detail=isCut&&cutPending?cutPending:desc;
+          return <button key={id} type="button" data-module={id} className="home-module-card" disabled={busy||unavailable||(isCut&&cutPending)}
+            title={unavailable?'先打开或新建工程后使用':detail} onClick={isCut?onOpenCut:()=>navigate(id)}>
+            <span className="home-module-icon"><Icon name={id}/></span><strong>{title}</strong><small>{detail}</small>
           </button>;
         })}
       </div>
-    </section>
-
-    <section className="home-modules" aria-label="工作区快捷入口">
-      {moduleCards.map(([id,title,desc,needsProject])=>{
-        const unavailable=needsProject&&!record;
-        const disabled=busy||unavailable;
-        return <button key={id} type="button" data-module={id} data-unavailable={unavailable||undefined} className={`home-module-card${lastWorkspace===id?' is-last':''}`} disabled={disabled} onClick={()=>navigate(id)} title={unavailable?'先打开或新建工程后使用':`${title}：${desc}`}>
-          <span className="home-module-icon"><Icon name={id}/></span>
-          <strong>{title}</strong>
-          <small>{desc}</small>
-        </button>;
-      })}
+      <div className="home-workbench-links">
+        {moduleCards.slice(6).map(([id,title,,needsProject])=><Button key={id} icon={id} disabled={busy||(needsProject&&!record)} onClick={()=>navigate(id)}>{title}</Button>)}
+        {lastWorkspace&&record&&<Button icon="history" disabled={busy} onClick={()=>navigate(lastWorkspace)}>继续{workspaceNames[lastWorkspace]}</Button>}
+      </div>
     </section>
 
     <section className="home-section home-recent-section" aria-label="工程列表">

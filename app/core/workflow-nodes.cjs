@@ -1,3 +1,4 @@
+const {MAX_VIDEO_SECONDS,validVideoSeconds}=require('./video-settings.cjs');
 const types=['textgen','image','video','audio','panorama','config','director'];
 const retiredMode=node=>modeOf(node)==='audio';
 const videoModes={text:'文生视频',first:'首帧生视频',references:'多图参考',frames:'首尾帧'};
@@ -191,7 +192,7 @@ function compileWorkflow(document,id){
       refs.splice(0,refs.length,first,last);
     }
     data.videoMode=method;data.seconds=Number(data.seconds??4);
-    if(!Number.isInteger(data.seconds)||data.seconds<1||data.seconds>120)throw Error('视频时长须为 1–120 秒的整数');
+    if(!validVideoSeconds(data.seconds))throw Error(`视频时长须为 1–${MAX_VIDEO_SECONDS} 秒的整数`);
   }
   if(mode==='image'&&refs.some(r=>r.kind!=='image'))throw Error('图片模型只接受图片参考，请移除视频/音频输入');
   if(mode==='text'&&refs.some(r=>r.kind!=='image'))throw Error('当前文本接口支持文字和图片输入');

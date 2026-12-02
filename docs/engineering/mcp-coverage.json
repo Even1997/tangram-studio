@@ -1,7 +1,7 @@
 {
   "scope": "独立桌面 app 的业务 IPC 与主要编辑动作；不包含历史 web 项目、第三方模型内部功能和每个视觉控件",
   "ipc": [
-    {"area":"工作室组件管理","status":"uiOnly","handlers":["listStudios","studioAction"],"commands":[],"note":"在工作室检查版本、安装、升级和卸载签名组件。PPT、Word 和 Excel 随主程序提供。"},
+    {"area":"工作室组件管理","status":"uiOnly","handlers":["listStudios","studioAction"],"commands":[],"note":"在设置的更新页查看内置剪辑的版本、检查和应用签名更新。PPT、Word 和 Excel 随主程序提供。"},
     {"area":"工程目录导入","status":"partial","handlers":["importDirectoryFiles","cancelDirectoryImport"],"commands":["directory.importFile","directory.exportFile"],"note":"MCP 通过受控相对路径逐文件流式复制。系统选择框与界面的批量导入取消仍属桌面操作。"},
     {"area":"真实项目目录","status":"partial","handlers":["projectFolder"],"commands":["directory.list","directory.readText","directory.createFolder","directory.createFile","directory.writeText","directory.rename","directory.copy","directory.move","directory.trash","directory.restore","directory.emptyTrash","asset.addFromDirectory"],"note":"真实工程目录和回收站可读写。绑定外部目录和 Finder 或资源管理器定位由桌面界面操作。"},
     {"area":"Word 与 Excel 文件交换","status":"covered","handlers":["importOffice","exportOffice"],"commands":["word.import","word.export","excel.import","excel.export"],"note":"从 filesRoot 导入为工程副本或导出独立 .docx、.xlsx。"},
@@ -30,7 +30,10 @@
     {"area":"画板 PNG / GIF 导出","status":"covered","handlers":["chooseExport","cancelExport","writeExport"],"commands":["artboard.export","artboard.timeline","artboard.exportAnimation","task.result","task.cancel"],"note":"PNG 单帧或 GIF 帧范围异步导出，帧号从 1 起；受控目录、不覆盖文件。PSD 复用界面保存位置令牌，但需专用编码写入；PSD 未接 MCP，见对应条目"},
     {"area":"GIF 编码","status":"covered","handlers":["encodeGif"],"commands":["gif.create","task.result","task.cancel"],"note":"有序图片、逐帧时长、尺寸与循环；输出素材可直接加入图层或画布"},
     {"area":"原生编辑和剪贴板","status":"uiOnly","handlers":["editCommand"],"commands":["history.undo","history.redo"],"note":"业务对象复制使用 canvas.duplicate / layer.duplicate，撤销重做已有命令；系统剪贴板和输入框剪切仍由用户控制"},
-    {"area":"宿主窗口、剪贴板和脏状态","status":"uiOnly","handlers":["copyText","copyImage","dirty","closeReady","window"],"commands":[],"note":"编辑自动更新脏状态，关闭窗口时由渲染进程回报保存结果"}
+    {"area":"宿主窗口、剪贴板和脏状态","status":"uiOnly","handlers":["copyText","copyImage","dirty","closeReady","window"],"commands":[],"note":"编辑自动更新脏状态，关闭窗口时由渲染进程回报保存结果。剪辑工作室的拖动、最小化、最大化、还原和关闭均为桌面操作。MCP 可通过 cut.timeline.get 核对重开后的时间线。"}
+  ],
+  "studioComponents": [
+    {"id":"cut","version":"0.1.14","commands":["cut.timeline.list","cut.timeline.create","cut.timeline.open","cut.media.list","cut.media.inspect","cut.media.frame","cut.timeline.get","cut.timeline.preview","cut.timeline.edit","cut.timeline.undo","cut.clip.append","cut.clip.trim","cut.export.start","cut.export.status"],"note":"从内置或更新后的签名清单动态发现。素材支持按磁盘子目录浏览；首页和顶栏定位到项目剪辑目录；目录与 MCP 使用同一份时间线。选择本地 ZIP 导入保留在界面。支持分镜、片段剪辑、已有字幕文案和混音。转场、特效、关键帧和自定义导出参数仍在工作台操作。"}
   ],
   "editor": [
     {"area":"Office 编辑器","status":"partial","commands":["word.open","word.setContent","excel.open","excel.addSheet","excel.renameSheet","excel.removeSheet","excel.formatRange","excel.mergeRange","excel.editRowsColumns"],"note":"支持指定文稿、富文本及工作表编排。界面内的选区和鼠标操作由用户控制。"},

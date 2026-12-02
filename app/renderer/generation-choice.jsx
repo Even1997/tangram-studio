@@ -1,36 +1,16 @@
-import {Select} from './select.jsx';
+import {EditableSelect,Select} from './select.jsx';
 import React,{useState} from 'react';
 import {Input,Button,ToolPopover} from './components.jsx';
 import {ratioOf} from './generation-sizes.js';
 import {imageCapabilities,imageSettingsError,resolutionOf,sizeFor,qualityLabels} from '../core/image-settings.cjs';
 export {sizeDescription} from './generation-sizes.js';
 
-import {videoChoices} from '../core/video-settings.cjs';
-
-export function VideoOutputChoices({settings,model,protocol,disabled,onChange}){
-  const seconds=settings.seconds??4,size=settings.size||'1280x720';
-  const choices=videoChoices(model,protocol);
-  return <div className="video-output-choices nodrag nowheel">
-    <label><span>时长</span><Select aria-label="视频时长" value={seconds} disabled={disabled} showSearch={false} onChange={e=>onChange({seconds:Number(e.target.value)})}>
-      {!choices.seconds.includes(seconds)&&<option value={seconds} disabled={choices.known}>{seconds} 秒{choices.known?'（不可用）':''}</option>}
-      {choices.seconds.map(n=><option key={n} value={n}>{n} 秒</option>)}
-    </Select></label>
-    <label><span>尺寸</span><Select aria-label="视频尺寸" value={size} disabled={disabled} showSearch={false} onChange={e=>onChange({size:e.target.value})}>
-      {!choices.sizes.includes(size)&&<option value={size} disabled={choices.known}>{size.replace('x',' × ')}{choices.known?'（不可用）':''}</option>}
-      {choices.sizes.map(v=>{
-        const [w,h]=v.split('x').map(Number);
-        return <option key={v} value={v}>{v==='auto'?'自动':(w===h?'方形':w>h?'横屏':'竖屏')+' · '+v.replace('x',' × ')}</option>;
-      })}
-    </Select></label>
-  </div>;
-}
-
-export function ModelChoice({value,shared,disabled,onChange,openConnection}){
+export function ModelChoice({value,shared,disabled,onChange,openConnection,models}){
   const [mode,setMode]=useState(value?'custom':'shared'),[draft,setDraft]=useState(value||'');
   return <ToolPopover label={value||shared||'选择模型'} icon="model" showLabel description={value?'单独指定':'共享模型'} triggerClassName="generation-model" className="desk-popover model-picker" onOpenChange={open=>{if(open){setMode(value?'custom':'shared');setDraft(value||'');}}}>
     <h3>选择模型</h3>
     <div className="choice-tabs" data-keep-open role="group" aria-label="模型来源">{[['shared','沿用共享'],['custom','单独指定']].map(([id,label])=><Button key={id} aria-pressed={mode===id} disabled={disabled} onClick={()=>setMode(id)}>{label}</Button>)}</div>
-    {mode==='shared'?<div className="shared-model"><strong>{shared||'尚未配置模型'}</strong><small>来自模型连接，随共享设置更新</small></div>:<label>完整模型 ID<Input aria-label="生成台模型" value={draft} disabled={disabled} placeholder="填写服务商提供的模型 ID" onChange={e=>setDraft(e.target.value)}/></label>}
+    {mode==='shared'?<div className="shared-model"><strong>{shared||'尚未配置模型'}</strong><small>来自模型连接，随共享设置更新</small></div>:<label>完整模型 ID{models?<EditableSelect aria-label="生成台模型" options={models} value={draft} disabled={disabled} onChange={setDraft}/>: <Input aria-label="生成台模型" value={draft} disabled={disabled} placeholder="填写服务商提供的模型 ID" onChange={e=>setDraft(e.target.value)}/>}</label>}
     <div className="node-popup-actions"><Button onClick={openConnection}>模型连接</Button><Button primary disabled={disabled||(mode==='custom'&&!draft.trim())} onClick={()=>onChange(mode==='shared'?'':draft.trim())}>应用模型</Button></div>
   </ToolPopover>;
 }

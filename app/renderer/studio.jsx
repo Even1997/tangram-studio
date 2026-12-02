@@ -481,7 +481,7 @@ export function StudioWorkspace({
               const isBusy = busy || retrying || Boolean(pending);
               const features = Array.isArray(item.features) ? item.features.filter(Boolean) : [];
               const itemError = actionError?.id === item.id ? actionError.message : "";
-              const iconName = item.id === "ppt" ? "ppt" : "studio";
+              const iconName = item.id === "cut" ? "video" : item.id === "ppt" ? "ppt" : "studio";
 
               return (
                 <article
@@ -516,7 +516,7 @@ export function StudioWorkspace({
                         <dd>{formatVersion(item.version)}</dd>
                       </div>
                       <div>
-                        <dt>下载大小</dt><dd>{Math.ceil(item.bytes / 1024)} KiB</dd>
+                        <dt>下载大小</dt><dd>{item.bytes >= 1048576 ? (item.bytes / 1048576).toFixed(1) + " MiB" : Math.ceil(item.bytes / 1024) + " KiB"}</dd>
                       </div>
                       <div>
                         <dt>发布者</dt>
@@ -554,7 +554,7 @@ export function StudioWorkspace({
                       {item.registered ? (
                         <>
                           {item.updateAvailable && <Button disabled={isBusy || retrying} onClick={() => handleAction(item, "update")}>{pending === "update" ? "正在更新…" : "更新到 " + formatVersion(item.availableVersion)}</Button>}
-                          <Button primary disabled={isBusy} onClick={() => !isBusy && navigate(item.id)}>
+                          <Button primary disabled={isBusy} onClick={() => item.id === "cut" ? handleAction(item, "open") : navigate(item.id)}>
                             打开
                           </Button>
                           <Button

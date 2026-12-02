@@ -55,6 +55,19 @@ test('video references, frames, protocol limits and streamed results survive can
   assert.equal(replaced.edges.length,0);
   assert.equal(connectFrame(empty,assets,desk.id,desk.id,'first'),null);
   const sora={prompt:'日出',videoMode:'text',seconds:8,size:'1280x720'};
+  for(const protocol of ['json','multipart']){
+    const body=videoBody({...sora,seconds:30},'fixture',[],protocol);
+    assert.equal(protocol==='json'?body.seconds:body.get('seconds'),'30');
+    assert.throws(()=>videoBody({...sora,seconds:31},'fixture',[],protocol),/1–30/);
+  }
+  const {validate}=require('../core/automation-commands.cjs');
+  for(const command of ['canvas.create','canvas.update']){
+    const args=command==='canvas.create'?{type:'video',position:{x:0,y:0}}:{id:'fixture'};
+    validate(command,{...args,properties:{seconds:30}});
+    assert.throws(()=>validate(command,{...args,properties:{seconds:31}}));
+  }
+  const originalSeconds=desk.data.seconds;
+  desk.data.seconds=31;assert.throws(compile,/1–30/);desk.data.seconds=originalSeconds;
   assert.throws(()=>videoBody({...sora,seconds:5},'sora-2',[],'sora'),/时长/);
   assert.throws(()=>videoBody({...sora,size:'1920x1080'},'sora-2',[],'sora'),/尺寸/);
   assert.equal(videoBody({...sora,seconds:16,size:'1920x1080'},'sora-2-pro',[],'sora').get('seconds'),'16');
@@ -107,4 +120,94 @@ test('generated image replacement and angle tools preserve generation parameters
   assert.equal(next.tugouCanvas.nodes[0].data.outputAssetId,'new');assert.deepEqual(next.tugouCanvas.nodes[0].data.outputAssetIds,['old','new']);assert.equal(next.tugouCanvas.nodes[0].data.prompt,n.data.prompt);assert.deepEqual(next.tugouCanvas.edges,document.tugouCanvas.edges);assert.equal(document.tugouCanvas.nodes[0].data.outputAssetId,'old');
   assert.ok(require('../core/canvas-view.cjs').angleRequest(next,n.id,'new',{}));
   assert.throws(()=>require('../core/canvas-media.cjs').replaceCanvasAsset(next,n.id,'old',asset),/已变化/);
+});
+
+test('native video model profiles produce supported request bodies and reject unavailable options',()=>{
+  const {videoBody}=require('../core/video-generation.cjs');
+  const {nativeModels,videoChoices}=require('../core/video-settings.cjs');
+  const ref={mimeType:'image/png',bytes:Buffer.from('fixture')};
+  const make=(protocol,model,seconds,mode='text',extra={})=>videoBody({prompt:'海面',videoMode:mode,seconds,...extra},model,
+    mode==='text'?[]:mode==='first'?[ref]:[ref,ref],protocol);
+  const ark=nativeModels.ark;
+  for(const [model,max] of [[ark[0],30],[ark[1],15],[ark[2],15],[ark[3],12]]){
+    assert.equal(make('ark',model,max).duration,max);
+    assert.throws(()=>make('ark',model,max+1),/时长/);
+  }
+  assert.throws(()=>make('ark',ark[2],5,'text',{videoResolution:'1080p'}),/分辨率/);
+  assert.throws(()=>make('ark',ark[3],5,'references'),/输入方式/);
+  assert.equal(make('ark',ark[0],10,'frames').ratio,'adaptive');
+  for(const model of nativeModels.minimax.filter(m=>m.startsWith('MiniMax-H3'))){
+    const min=model.endsWith('Max')?5:4;
+    const p=make('minimax',model,min,'references');
+    assert.deepEqual(p.content.slice(1).map(i=>i.role),['reference_image','reference_image']);
+    assert.equal(p.resolution,'768P');assert.equal(make('minimax',model,15,'first').ratio,'adaptive');
+    assert.throws(()=>make('minimax',model,16),/时长/);assert.throws(()=>make('minimax',model,min-1),/时长/);
+    if(model!=='MiniMax-H3')assert.throws(()=>make('minimax',model,8,'text',{videoResolution:'2K'}),/分辨率/);
+    else assert.equal(make('minimax',model,8,'text',{videoResolution:'2K'}).resolution,'2K');
+  }
+  const fast='MiniMax-Hailuo-2.3-Fast',legacy='MiniMax-Hailuo-02';
+  assert.throws(()=>make('minimax',fast,6,'text'),/输入方式/);
+  assert.ok(make('minimax',fast,10,'first').first_frame_image);
+  assert.throws(()=>make('minimax','MiniMax-Hailuo-2.3',6,'frames'),/输入方式/);
+  assert.throws(()=>make('minimax',legacy,10,'frames',{videoResolution:'1080P'}),/分辨率/);
+  assert.throws(()=>make('minimax',legacy,6,'text',{videoResolution:'512P'}),/分辨率/);
+  assert.equal(make('minimax',legacy,6,'first',{videoResolution:'512P'}).resolution,'512P');
+  assert.throws(()=>make('minimax','MiniMax-H3-Image',5),/模型 ID/);
+  assert.deepEqual(videoChoices('', 'ark').models,ark);
+});
+
+test('third-party video models keep gateway IDs and path prefixes, and an uncertain creation is never repeated',async t=>{
+  const {matchVideoModel,videoChoices}=require('../core/video-settings.cjs');
+  const {videoBody}=require('../core/video-generation.cjs');
+  const h3='team/MiniMax-H3-Highspeed',seedance='bytedance/seedance-2.0-fast';
+  assert.equal(matchVideoModel(h3).model,'MiniMax-H3-Highspeed');
+  assert.equal(matchVideoModel(seedance).model,'doubao-seedance-2-0-fast-260128');
+  assert.equal(matchVideoModel('vendor/MiniMax-H3-Image'),undefined);
+  assert.equal(matchVideoModel('vendor/hailuo-2.3-upscaler'),undefined);
+  assert.deepEqual(videoChoices(h3,'minimax').resolutions,['768P','480P']);
+  const still={mimeType:'image/png',bytes:Buffer.from('frame')};
+  const legacy=videoBody({prompt:'镜头',seconds:6,videoMode:'first'},'relay/Hailuo-2.3-Fast',[still],'minimax');
+  assert.ok(legacy.first_frame_image);assert.equal(legacy.model,'relay/Hailuo-2.3-Fast');
+
+  const root=await fs.mkdtemp(path.join(await fs.realpath(require('node:os').tmpdir()),'tangram-relay-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const store=new ProjectStore(root);await store.init();
+  const record=await store.create('第三方网关'),tasks=new TaskQueue(root);await tasks.init();
+  const settings={baseUrl:'https://relay.invalid/custom/v1',apiKey:'fixture',videoModel:'other-default',videoProtocol:'auto'};
+  const service=new WorkflowService(store,{readPrivate:async()=>settings},tasks),desk=workflowNode('video',{x:0,y:0});
+  Object.assign(desk.data,{model:h3,prompt:'海岸',seconds:10,videoRatio:'9:16',videoResolution:'768P'});
+  const doc={...record.document,tugouCanvas:{version:1,nodes:[desk],edges:[],viewport:{x:0,y:0,zoom:1}}};
+  let scenario,posts;
+  t.mock.method(global,'fetch',async(address,init={})=>{
+    const url=new URL(address);
+    if(url.hostname==='cdn.invalid'){
+      assert.equal(new Headers(init.headers).has('Authorization'),false);
+      return new Response(require('./workflow-fixtures.cjs').video);
+    }
+    assert.equal(url.origin,'https://relay.invalid');
+    if(init.method==='POST'){
+      const body=JSON.parse(init.body);posts.push(url.pathname);assert.equal(body.model,desk.data.model);
+      if(url.pathname==='/custom/v1/videos'){
+        assert.equal(body.seconds,'10');assert.equal(body.resolution,'720p');assert.equal(body.ratio,'9:16');assert.equal(body.size,'720x1280');
+        return Response.json({status:'completed',video_url:'https://cdn.invalid/result.mp4'});
+      }
+      if(scenario==='missing')return new Response('404 page not found',{status:404});
+      if(scenario==='timeout')throw new DOMException('simulated response timeout','TimeoutError');
+      if(scenario==='throttled')return new Response('',{status:429});
+      if(scenario==='bad-model')return Response.json({error:{code:'model_not_found'}},{status:404});
+      if(scenario==='unknown-result')return new Response('?',{status:200});
+      assert.equal(body.model,h3);assert.equal(body.duration,10);assert.equal(body.ratio,'9:16');return Response.json({task_id:'123'});
+    }
+    assert.equal(url.pathname,'/custom/v2/query/video_generation/123');
+    if(scenario==='lost-task')return new Response('Not Found',{status:404});
+    return Response.json({task:{status:'succeeded',content:{url:'https://cdn.invalid/result.mp4'}}});
+  });
+  for(scenario of ['native','missing','timeout','throttled','bad-model','unknown-result','lost-task']){
+    posts=[];const ark=scenario==='missing';
+    Object.assign(desk.data,{model:ark?seedance:h3,videoResolution:ark?'720p':'768P'});
+    const task=await service.start(record.id,doc,desk.id);await tasks.execution;
+    const entry=tasks.list().find(v=>v.id===task.id);
+    assert.deepEqual(posts,ark?['/custom/api/v3/contents/generations/tasks','/custom/v1/videos']:['/custom/v2/video_generation'],scenario);
+    assert.equal(entry.status,['native','missing'].includes(scenario)?'completed':'failed',scenario+' '+entry.message);
+  }
 });

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, protocol, nativeImage, clipboard, Menu, autoUpdater, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, protocol, nativeTheme, nativeImage, clipboard, Menu, autoUpdater, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
@@ -70,7 +70,32 @@ async function boot() {
     packaged:app.isPackaged,platform:process.platform,executable:process.execPath,source:__dirname,documents:app.getPath('documents'),
   }));
   projects.editorHasChanges=()=>dirty;
-  const studios = new (require('./core/studio-market.cjs').StudioMarket)();
+  const cutAppearance=()=>({
+    theme:preferences.value.theme==='system'?(nativeTheme.shouldUseDarkColors?'dark':'light'):preferences.value.theme,
+    language:require('./core/preference-values.cjs').languageFor(preferences.value,app.getLocale())
+  });
+  async function cutContext(projectId) {
+    if (!projectId) throw Error('请先打开七巧项目');
+    await projects.folders.ensureDefault(projectId);
+    return projects.serialize(async () => {
+      const state = await projects.folders.state(projectId);
+      const directory = await projects.folders.writableRoot(state,projectId);
+      const {record} = await projects.readSnapshot(projectId,'index');
+      const files = require('./core/cut-project.cjs').cutProjectFiles(projects,projectId,directory);
+      return {id:projectId,name:record.document.name,directory,files,
+        appearance:cutAppearance};
+    });
+  }
+  const cut = new (require('./core/cut-studio.cjs').CutStudio)({
+    bundleDir:app.isPackaged ? path.join(process.resourcesPath,'cut') : undefined,
+    profile:app.getPath('userData'), channel:path.join(app.getPath('appData'),'TangramStudioChannels','cut'),
+    onPrepare:message=>{if(window && !window.isDestroyed())window.webContents.send('tugou:cut-prepare',message);},
+    viewer:require('./core/cut-window.cjs').cutViewer(),projectContext:cutContext,
+  });
+  const syncCutAppearance=()=>cut.viewer.syncAppearance(cutAppearance());
+  nativeTheme.on('updated',syncCutAppearance);
+  app.once('will-quit',()=>nativeTheme.removeListener('updated',syncCutAppearance));
+  const studios = new (require('./core/studio-market.cjs').StudioMarket)({cut});
   const connections = new ConnectionStore(root, safeStorage);
   tasks = new TaskQueue(root);
   await projects.init();
@@ -173,7 +198,12 @@ async function boot() {
       throw error;
     }
   });
-  handle('studioAction',(id,action)=>studios.change(id,action));
+  handle('studioAction',async (id,action,projectId,assetId,input)=>{
+    if (id === 'cut' && ['open','append','browse','list','create','select','import'].includes(action)) {
+      return await cut.change(id, action, {...await cutContext(projectId),assetId,input}) ?? null;
+    }
+    return studios.change(id,action);
+  });
   let development;
   if(!app.isPackaged&&process.env.TUGOU_DEV_PREVIEW==='1'&&process.env.TUGOU_BUILD_DIR){
     const {DevPreview,buildPreview}=require('./core/dev-preview.cjs');
@@ -511,7 +541,7 @@ async function boot() {
   })().catch(error=>{automation=null;throw error;});
   try{if(await require('./core/automation-startup.cjs').automationEnabled(app.getPath('userData'),mcpRequested))await enableAutomation();}
   catch(error){dialog.showErrorBox('MCP 启用失败',error.message);}
-  settings=await require('./core/settings-desktop.cjs').registerSettings({app,window,handle,preferences,projects,fonts,tasks,refreshShortcuts,
+  settings=await require('./core/settings-desktop.cjs').registerSettings({app,window,handle,preferences,onPreferences:syncCutAppearance,projects,fonts,tasks,refreshShortcuts,
     isDirty:()=>dirty,isBusy:async()=>activeOperations>1||!!subjectController||!!(automation&&(await automation).isBusy()),
     enableMcp:enableAutomation,
     prepareMcpUpdate:async()=>{

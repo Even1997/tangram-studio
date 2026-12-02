@@ -86,14 +86,14 @@ const WORKSPACES = [
   ["tools", "图像工具", "tools", "tools gongju 裁剪 抠图 超分"],
   ["assets", "素材库", "assets", "assets sucai 图片"],
   ["fonts", "字体", "fonts", "fonts ziti"],
-  ["studio", "工作室", "studio", "studio gongzuoshi 工作室 组件 可选 官方"],
+  ["cut", "剪辑", "cut", "jianji 剪辑 视频 时间线"],
   ["settings", "设置", "settings", "settings shezhi 偏好 快捷键"],
 ];
 
 export function CommandPalette({
   close,
   workspace,
-  setWorkspace,
+  setWorkspace, onOpenCut,
   projects = [],
   record,
   openProject,
@@ -134,7 +134,7 @@ export function CommandPalette({
         title: `前往 ${title}`,
         subtitle: workspace === id ? "当前所在" : "切换工作区",
         keywords: `${title} ${keywords}`,
-        run: () => setWorkspace(id),
+        run: id === "cut" ? onOpenCut : () => setWorkspace(id),
       });
     }
 
@@ -213,7 +213,7 @@ export function CommandPalette({
         return terms.every((term) => hay.includes(term));
       })
       .slice(0, 32);
-  }, [query, workspace, projects, record, dirty]);
+  }, [query, workspace, projects, record, dirty, onOpenCut]);
 
   useEffect(() => {
     setActiveIndex(0);

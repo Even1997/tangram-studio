@@ -63,6 +63,16 @@
 :root[data-theme="light"] .home-module-card[data-module="fonts"] { --mod-color:#be185d; --mod-bg:#fdf0f6; }
 .home-module-card:hover:not(:disabled) { border-color:var(--line-strong); background:var(--surface); }
 .home-module-card.is-last { border-color:var(--accent-line); }
+.home-launcher { padding:16px 18px 10px; }
+.home-launcher>header { margin-bottom:14px; }
+.home-project-context { display:flex; align-items:center; gap:8px; min-width:0; color:var(--muted); font-size:12px; }
+.home-project-context label { white-space:nowrap; }
+.home-project-context select { min-width:0; max-width:260px; color:var(--text); background:var(--panel); border:0; font:inherit; font-weight:600; cursor:pointer; }
+.home-launcher .home-module-card { position:relative; min-height:94px; box-shadow:none; }
+.home-module-card[data-module="cut"] { --mod-color:var(--success); --mod-bg:color-mix(in srgb,var(--success) 12%,var(--panel)); }
+.home-module-status { position:absolute; top:10px; right:10px; font-size:11px; font-style:normal; color:var(--accent); }
+.home-workbench-links { margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
+.home-workbench-links .ant-btn { border:0; background:transparent; box-shadow:none; font-size:12px; color:var(--muted); }
 .home-module-card[data-unavailable="true"] { opacity:.5; cursor:default; }
 .home-module-icon { display:grid; place-items:center; width:30px; height:30px; border-radius:8px; background:var(--mod-bg); color:var(--mod-color); font-size:15px; margin-bottom:2px; transition:transform 140ms var(--ease-ui); }
 .home-module-card:hover:not(:disabled) .home-module-icon { transform:scale(1.04); }

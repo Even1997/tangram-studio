@@ -1,3 +1,4 @@
+import {CutTimelineList} from './cut-directory.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, FormDialog, Icon, Input } from "./components.jsx";
 import { ContextMenu, menuAction, menuDivider, useContextMenu } from "./context-menu.jsx";
@@ -74,7 +75,7 @@ export function DirectoryWorkspace({
   entries = [],
   rootPath, focusEntry, onChooseFolder, onReveal, onRefresh,
   importProgress,
-  cancelImport,
+  cancelImport, onOpenCut, onCutVideo,
   onManage,
   onOpen,
   onCreateProject,
@@ -225,7 +226,7 @@ export function DirectoryWorkspace({
 
   const folderContentsLabel = entry => entry.trashed
     ? "还原后可查看内容"
-    : `${childrenMap.get(entry.id)?.length || 0} 项`;
+    : `${(childrenMap.get(entry.id)?.length || 0)+(entry.timelines?.length || 0)} 项`;
 
   const rawCurrentId = nav.stack[nav.index] || ROOT_ID;
   const currentId =
@@ -432,14 +433,14 @@ export function DirectoryWorkspace({
 
   const treeNodes = useMemo(() => {
     const nodes = [];
-    const totalFileCount = list.filter((item) => !isFolder(item) && !isTrashed(item)).length;
+    const totalFileCount = list.reduce((n,item)=>n+(isTrashed(item)?0:isFolder(item)?item.timelines?.length||0:1),0);
     const walk = (folderId, label, icon, level, entry, visited) => {
       if (visited.has(folderId)) return;
       const nextVisited = new Set(visited);
       nextVisited.add(folderId);
       const children = childrenMap.get(folderId) || [];
       const folders = children.filter(isFolder).sort(compareNames);
-      const directCount = children.length;
+      const directCount = children.length + (entry?.timelines?.length || 0);
       const isExpanded = folders.length > 0 && expanded.has(folderId);
       nodes.push({
         id: folderId,
@@ -1143,6 +1144,7 @@ export function DirectoryWorkspace({
     );
 
     function createItems(parentId) {
+      if(byId.get(parentId)?.cutWorkspace && onOpenCut)return [menuAction('new-timeline','新建时间线',()=>onOpenCut('new'),{disabled:isBusy})];
       const category = categoryForFolder(byId.get(parentId)?.relative);
       const types = category ? [category] : Object.keys(workCategories);
       return types.map(type => menuAction("create-" + type, "新建" + workCategories[type],
@@ -1345,6 +1347,7 @@ export function DirectoryWorkspace({
         if (!ctx.inReader && !shouldOpenInEditor(entry)) {
           items.push(menuAction("read-file", "查看内容", () => navigateTo(entry.id)));
         }
+        if(entry.type==="video"&&onCutVideo)items.push(menuAction("cut-video","加入剪辑",()=>onCutVideo(entry),{disabled:isBusy}));
         if (entry.type !== "file") {
           items.push(menuAction("open-editor", typeMeta.openLabel, () => onOpen?.(entry), { disabled: !onOpen }));
         }
@@ -1393,7 +1396,7 @@ export function DirectoryWorkspace({
 
     return [];
   }, [
-    menu.context,
+    menu.context, onCutVideo, onOpenCut,
     openEmptyTrash,
     trashCount,
     navigateTo,
@@ -1869,6 +1872,10 @@ export function DirectoryWorkspace({
                   })}
                 </ol>
               </nav>
+              {currentFolderEntry?.cutWorkspace && onOpenCut && <>
+                <Button primary icon="add" disabled={isBusy} onClick={()=>onOpenCut('new')}>新建时间线</Button>
+                <Button icon="import" disabled={isBusy} onClick={()=>onOpenCut('import')}>导入剪辑工程</Button>
+              </>}
               <Button iconOnly icon="refresh" aria-label="刷新磁盘目录" title="刷新磁盘目录" disabled={isBusy} onClick={onRefresh}/>
               {rootPath && !inTrashView && (
                 <Button iconOnly icon="external" className="directory-system-location" aria-label={systemLocationLabel} title={systemLocationLabel} onClick={() => onReveal(currentId)}/>
@@ -1911,6 +1918,7 @@ export function DirectoryWorkspace({
                 title={sortDir === "asc" ? "升序" : "降序"}
                 onClick={() => setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))}
               />
+              {(!currentFolderEntry?.cutWorkspace || sortedItems.length > 0) && <>
               <div className="directory-view-switch" role="group" aria-label="视图方式">
                 <Button
                   iconOnly
@@ -1941,7 +1949,8 @@ export function DirectoryWorkspace({
               >
                 {selectionMode ? "退出多选" : "多选"}
               </Button>
-              {!inTrashView ? (
+              </>}
+              {!inTrashView && !currentFolderEntry?.cutWorkspace ? (
                 <>
                   <Button
                     type="default"
@@ -2128,6 +2137,8 @@ export function DirectoryWorkspace({
               </div>
             ) : null}
 
+            {currentFolderEntry?.cutWorkspace && <CutTimelineList timelines={currentFolderEntry.timelines || []}
+              query={term} sortBy={sortBy} sortDir={sortDir} open={id=>onOpenCut('select',{timelineId:id})}/>}
             {sortedItems.length > 0 ? (
               effectiveViewMode === "list" ? (
                 <div className="directory-table">
@@ -2373,7 +2384,7 @@ export function DirectoryWorkspace({
                   })}
                 </div>
               )
-            ) : (
+            ) : currentFolderEntry?.cutWorkspace ? null : (
               <div className="directory-empty-wrap">
                 {term ? (
                   <EmptyState

@@ -82,22 +82,34 @@ async function readBounded(file,limit) {
     return buffer;
   }finally{await handle.close();}
 }
-async function scan(root,projectId) {
+async function scan(root,projectId,include) {
   await safePath(root);
   const entries=[], queue=[{relative:'',dir:root}];
   for(let i=0;i<queue.length;i++){
-    const {relative,dir}=queue[i];
+    const {relative,dir,cutWorkspace}=queue[i];
     let names;try{await resolveFile(root,relative);names=await fs.readdir(dir,{withFileTypes:true});}catch(e){if(i&&(['EACCES','EPERM','ENOENT','ENOTDIR'].includes(e.code)||e.message.includes('链接目录')))continue;throw e;}
     for(let j=0;j<names.length;j+=32){
       await Promise.all(names.slice(j,j+32).map(async item=>{
+        if(cutWorkspace&&['.freecut-workspace.json','index.json','README.md','projects','media','content'].includes(item.name))return;
         if(reserved(item.name)||item.isSymbolicLink()||!item.isDirectory()&&!item.isFile())return;
         try{validName(item.name);}catch{return;}
-        const rel=join(relative,item.name),file=path.join(dir,item.name),s=await optional(file);
+        const rel=join(relative,item.name);
+        if(include&&!include(rel))return;
+        const file=path.join(dir,item.name),s=await optional(file);
         if(!s||(!s.isDirectory()&&!s.isFile()))return;
         const folder=s.isDirectory(),type=folder?'folder':typeOf(item.name);
         const row={id:diskId(rel),relative:rel,parentId:diskId(relative),name:item.name,type,
           identity:identity(s),stamp:stamp(s),createdAt:new Date(Number(s.birthtimeMs)).toISOString(),updatedAt:new Date(Number(s.mtimeMs)).toISOString()};
-        if(folder)queue.push({relative:rel,dir:file});
+        if(folder){
+          if(rel==='剪辑'){
+            const marker=await optional(path.join(file,'.freecut-workspace.json'));
+            if(marker?.isFile()&&marker.size<=4096n){
+              const info=await fs.readFile(await safePath(file,'.freecut-workspace.json'),'utf8').then(JSON.parse).catch(()=>null);
+              if(info?.schemaVersion)row.cutWorkspace=true;
+            }
+          }
+          queue.push({relative:rel,dir:file,cutWorkspace:row.cutWorkspace});
+        }
         else{
           row.bytes=Number(s.size);
           if(['image','video','audio'].includes(type)){

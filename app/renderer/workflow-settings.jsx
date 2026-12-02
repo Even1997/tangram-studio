@@ -4,7 +4,8 @@ import {Collapse} from 'antd';
 import {Button,Input,TextArea,Icon} from './components.jsx';
 import {modeOf,retiredMode,inputsOf,nodeName,connectedFrames} from '../core/workflow-nodes.cjs';
 import {MediaPreview} from './media-preview.jsx';
-import {GenerationChoice,VideoOutputChoices} from './generation-choice.jsx';
+import {GenerationChoice} from './generation-choice.jsx';
+import {VideoOutputChoices} from './video-output-choices.jsx';
 import './workflow-settings.css';
 
 export function WorkflowSettings({node,document,compiled,patch,run,openScene,disabled,task,sharedModel,videoProtocol}){
@@ -20,7 +21,7 @@ export function WorkflowSettings({node,document,compiled,patch,run,openScene,dis
   const basics=<div className="inspector-generation-body">
     <label className="inspector-field"><span className="inspector-model-label">模型<small>{inherited?'继承上游':settings.model?'单独指定':'共享连接'}</small></span><Input prefix={<Icon name="model"/>} aria-label="模型（留空使用共享连接）" value={settings.model||''} placeholder={sharedModel||'沿用共享模型'} disabled={busy||inherited} onChange={e=>patch({model:e.target.value})}/></label>
     {inherited&&<p className="inspector-inherited">参数沿用上游生成台</p>}
-    {mode==='video'&&<VideoOutputChoices settings={settings} model={settings.model||sharedModel} protocol={videoProtocol} disabled={busy||inherited} onChange={patch}/>}
+    {mode==='video'&&<VideoOutputChoices videoMode={compiled?.videoMode||(frames?'frames':'text')} settings={settings} model={settings.model||sharedModel} protocol={videoProtocol} disabled={busy||inherited} onChange={patch}/>}
     {node.type==='panorama'?<label>全景请求尺寸<Input aria-label="全景请求尺寸" disabled value="2048 × 1024（2:1）"/></label>:(mode==='image')&&choice('生成尺寸','size')}
     {mode==='image'&&<label className="inspector-count"><span>生成数量</span><Input aria-label="生成数量" type="number" min={1} max={15} step={1} suffix="张" value={settings.count??1} disabled={busy||inherited} onChange={e=>patch({count:Number(e.target.value)})}/></label>}
   </div>;

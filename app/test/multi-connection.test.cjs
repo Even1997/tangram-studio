@@ -56,3 +56,21 @@ test('actual workflow image/text and vision requests reach their assigned URL wi
  const {AnalysisService}=require('../core/analysis.cjs'),analysis=new AnalysisService(projects,store,tasks);const doc={...record.document,assets:[{id:'source',name:'图',dataUrl:`data:image/png;base64,${png}`} ]};const task=await analysis.start(record.id,doc,'source');await tasks.execution;assert.equal(tasks.list().find(t=>t.id===task.id).status,'completed');const last=requests.at(-1);assert.equal(last.provider,'b');assert.equal(last.auth,'Bearer key-b');assert.equal(last.body.model,'vision-b');
  const snapshot=await fs.readFile(path.join(root,'tasks.json'),'utf8');assert.ok(!snapshot.includes('key-a')&&!snapshot.includes('key-b'));
 });
+
+test('video auto detection follows the video Key and preserves gateway protocols',async t=>{
+ const {resolveVideoProtocol}=require('../core/video-settings.cjs'),{store}=await fixture(t);
+ const mini=profile('b','key-b','https://api.minimax.io/v1');
+ mini.videoModel='MiniMax-H3';mini.videoProtocol='json';
+ await setup(store,profile('a','key-a','https://ark.cn-beijing.volces.com/api/v3'),mini);
+ const settings=await store.publicSettings();
+ assert.equal(settings.videoBaseUrl,mini.baseUrl);assert.equal(settings.videoProtocol,'minimax');
+ for(const address of ['https://api.minimax.cn','https://api.minimaxi.com/v1','https://api.minimax.chat'])assert.equal(resolveVideoProtocol(address),'minimax');
+ assert.equal(resolveVideoProtocol('https://ark.ap-southeast.bytepluses.com/api/v3'),'ark');
+ for(const address of ['https://gateway.example/v1','https://api.minimax.cn.example','https://ark.cn-beijing.volces.com.example']){
+   assert.equal(resolveVideoProtocol(address,'auto','MiniMax-H3'),'minimax');
+   assert.equal(resolveVideoProtocol(address,'auto','unknown'),'json');
+   assert.equal(resolveVideoProtocol(address,'gateway-json','MiniMax-H3'),'json');
+   assert.equal(resolveVideoProtocol(address,'multipart','MiniMax-H3'),'multipart');
+ }
+ assert.equal(resolveVideoProtocol('https://gateway.example','minimax'),'minimax');
+});

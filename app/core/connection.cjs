@@ -1,3 +1,4 @@
+const {videoProtocols,resolveVideoProtocol}=require('./video-settings.cjs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { atomicWrite, safePath } = require('./storage.cjs');
@@ -27,7 +28,7 @@ function connectionSettings(update,previous,index) {
     ...((update.models??previous.models)?{providerId:update.providerId??previous.providerId,endpointId:update.endpointId??previous.endpointId,models:modelList(update.models??previous.models)}:{}),
     ...Object.fromEntries(Object.values(purposes).map(key=>[key,String(update[key]??previous[key]??'').trim()])),
     textApiMode:['chat','responses'].includes(update.textApiMode??previous.textApiMode)?(update.textApiMode??previous.textApiMode):'chat',
-    videoProtocol:['json','multipart','sora'].includes(update.videoProtocol??previous.videoProtocol)?(update.videoProtocol??previous.videoProtocol):'json',apiKey};
+    videoProtocol:videoProtocols.includes(update.videoProtocol??previous.videoProtocol)?(update.videoProtocol??previous.videoProtocol):'auto',apiKey};
 }
 
 function connectionAddress(value) {
@@ -77,7 +78,11 @@ class ConnectionStore {
     for(const [purpose,field] of Object.entries(purposes)){
       const selected=selectedConnection(db,purpose);settings[field]=selected[field]||(purpose==='text'?selected.analysisModel:'')||'';
     }
-    settings.videoProtocol=selectedConnection(db,'video').videoProtocol||'json';
+    const video=selectedConnection(db,'video');
+    settings.videoBaseUrl=video.baseUrl;
+    settings.videoModels=(video.models||[]).filter(item=>item.purposes.includes('video')).map(item=>item.id);
+    settings.videoProtocolSetting=video.videoProtocol||'auto';
+    settings.videoProtocol=resolveVideoProtocol(video.baseUrl,video.videoProtocol,video.videoModel);
     return settings;
   }
   async probe(input, includeModels = false, timeoutMs = 15000) {
@@ -88,7 +93,7 @@ class ConnectionStore {
     const apiKey = input?.clearKey === true ? '' : (typeof input?.apiKey === 'string' && input.apiKey.trim() ? input.apiKey.trim() : previous.apiKey);
     if (!baseUrl || !apiKey) throw new Error('请先填写 API 地址和密钥');
     if (/[\r\n]/.test(apiKey)) throw new Error('密钥不能包含换行');
-    const endpoint = baseUrl + (baseUrl.endsWith('/v1') ? '' : '/v1') + '/models';
+    const endpoint = resolveVideoProtocol(baseUrl)==='ark'?new URL('/api/v3/models',baseUrl).href:baseUrl + (baseUrl.endsWith('/v1') ? '' : '/v1') + '/models';
     const started = Date.now(), signal = AbortSignal.timeout(timeoutMs);
     let response;
     try {

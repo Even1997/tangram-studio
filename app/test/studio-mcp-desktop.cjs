@@ -25,7 +25,7 @@ async function desktop() {
       };
       const run=async(command,args={})=>call('run_command',{command,args,expectedRevision:(await call('get_state')).structuredContent.revision});
       for (const [domain,count] of [['ppt',24],['word',5],['excel',5]]) assert.equal((await call('list_commands',{domain})).structuredContent.total,count);
-      assert.deepEqual(await win.webContents.executeJavaScript('window.tugou.listStudios(true)'),[]);
+      assert.deepEqual(await win.webContents.executeJavaScript('window.tugou.listStudios().then(items=>items.map(item=>item.id))'),['cut']);
       const name='办公验收 '+Date.now();
       await run('project.create',{name});
       const {presentationId,slideId}=(await run('ppt.create',{name:'内置演示'})).structuredContent;

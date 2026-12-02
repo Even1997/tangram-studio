@@ -54,6 +54,7 @@ import { CanvasNodeMenu } from './canvas-node-menu.jsx';
 import {ContextMenu,useContextMenu,menuAction as item,menuDivider as divider} from './context-menu.jsx';
 import {types as workflowTypes,nodeName,nodeWidth,compileWorkflow,workflowNode,inputsOf,connectedFrames,pinnedFrameNodes,connectFrame} from '../core/workflow-nodes.cjs';
 import {CanvasContext,ContentNode,GroupNode} from './canvas-nodes.jsx';
+import {connectionVideoProtocol} from '../core/video-settings.cjs';
 import {WorkflowSettings} from './workflow-settings.jsx';
 import {MediaPreview} from './media-preview.jsx';
 import {SceneView} from './scene-view.jsx';
@@ -148,6 +149,7 @@ function CanvasWorkspace({
   editImages,
   addToLayers,
   addToPpt,
+  addToCut,
   pinAsset,
   rateAsset,
   showDetails,
@@ -754,6 +756,7 @@ function CanvasWorkspace({
     const multiple=active.length>1;
     const asset=document.assets.find(a=>a.id===(c.assetId||target.data.assetId||target.data.outputAssetId));
     const image=asset&&(!asset.kind||asset.kind==='image');
+    const video=asset&&asset.kind==='video';
     const arrangeNodesForMenu=layoutSelection(nodes,ids),sameParent=new Set(arrangeNodesForMenu.map(n=>n.parentId||null)).size<=1;
     return [
       ...(!multiple?[item('locate','定位节点',()=>locateNode(target.id)),item('rename',target.type==='group'?'重命名分组…':'重命名节点…',()=>setRenameNodeId(target.id),{disabled:blocked})]:[]),
@@ -772,6 +775,9 @@ function CanvasWorkspace({
         ...(addToPpt?[item('ppt','发送到 PPT',()=>addToPpt(asset),{disabled:blocked})]:[]),
         item('replace','替换图片…',()=>setReplacement({nodeId:target.id,assetId:asset.id}),{disabled:blocked||asset.id!==(target.data.assetId||target.data.outputAssetId)}),
         item('tools','处理图片…',()=>editImages([asset.id],'resize',[target.id]),{disabled:blocked}),
+      ]:[]),
+      ...(!multiple&&video&&addToCut?[divider,
+        item('add-to-cut','加入剪辑',()=>addToCut(asset),{disabled:blocked}),
       ]:[]),
       ...(!multiple&&target.type==='text'&&target.data.text?[item('copy-text','复制文字',()=>run(()=>window.tugou.copyText(target.data.text)))]:[]),
       divider,
@@ -1287,7 +1293,7 @@ function CanvasWorkspace({
                 )}
                 {node.type==='group'&&<label>分组名称<Input aria-label="分组名称" disabled={disabled} value={node.data.name} onChange={e=>patchNode({name:e.target.value})}/></label>}
                 {node.type==='imageTool'&&<CanvasToolSettings projectId={projectId} change={next=>change({...next,tugouCanvas:{...next.tugouCanvas,viewport:flow.getViewport()}})} key={`tool-${node.id}`} node={node} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)}/>}
-                {workflowTypes.includes(node.type)&&<WorkflowSettings node={node} compiled={compiled?.result} videoProtocol={connection?.videoProtocol} sharedModel={node.type==='video'||node.type==='config'&&node.data.mode==='video'?connection?.videoModel:connection?.model} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)} run={run} openScene={()=>setSceneNode(node.id)} openPanorama={()=>setSceneNode(node.id)}/>}
+                {workflowTypes.includes(node.type)&&<WorkflowSettings node={node} compiled={compiled?.result} videoProtocol={connectionVideoProtocol(connection,compiled?.result?.model||node.data.model||connection?.videoModel)} sharedModel={node.type==='video'||node.type==='config'&&node.data.mode==='video'?connection?.videoModel:connection?.model} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)} run={run} openScene={()=>setSceneNode(node.id)} openPanorama={()=>setSceneNode(node.id)}/>}
                 {workflowTypes.includes(node.type)&&node.type!=='director'&&(compiled.error?<p role="alert">{compiled.error}</p>:<details><summary>合成提示词</summary><PromptPreview document={document} result={compiled.result}/></details>)}
                 {node.type === "asset" && (
                   <label>

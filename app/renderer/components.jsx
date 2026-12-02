@@ -17,7 +17,7 @@ import {
   theme as antTheme,
 } from "antd";
 import {
-  GalleryHorizontalEnd, Play, ArrowLeft, Circle, House, PenLine, ArrowLeftRight, Camera, Video, Volume2, Cpu, Square,
+  GalleryHorizontalEnd, Play, ArrowLeft, Circle, House, PenLine, ArrowLeftRight, Camera, Video, Volume2, Cpu, Square, Scissors,
   WandSparkles, LayoutGrid, SquarePen, LayoutDashboard, Layers, Images, Plus, Search,
   Trash2, Copy, Upload, Download, Save, Settings, Sun, Moon,
   Ellipsis, Undo2, Redo2, X, Minus, Expand, Eye, EyeOff,
@@ -53,7 +53,7 @@ const icons = {
   edit: PenLine,
   replace: ArrowLeftRight,
   camera: Camera,
-  video: Video,
+  video: Video, cut: Scissors,
   audio: Volume2,
   model: Cpu,
   stop: Square,
@@ -341,12 +341,14 @@ export function ToolPopover({
   className = "",
   showLabel = false,
   description,
+  disabled = false,
   triggerClassName = "",
   onOpenChange,
   downward = false,
 }) {
   const [open, setOpen] = useState(false);
   const trigger=useRef(null),[availableHeight,setAvailableHeight]=useState();
+  useEffect(()=>{if(disabled)setOpen(false);},[disabled]);
   useLayoutEffect(()=>{
     if(!open||!downward)return;
     let frame;
@@ -362,7 +364,7 @@ export function ToolPopover({
   },[open,onOpenChange]);
   return (
     <Popover
-      open={open}
+      open={open && !disabled}
       onOpenChange={value=>{setOpen(value);onOpenChange?.(value);}}
       trigger="click"
       placement="bottomLeft"
@@ -386,7 +388,7 @@ export function ToolPopover({
         </div>
       }
     >
-      {showLabel ? <Button ref={trigger} className={triggerClassName} icon={icon} aria-label={label} title={label} aria-expanded={open}>{description ? <span className="control-copy"><strong>{label}</strong><small>{description}</small></span> : label}{description && <Icon name="collapse" className="control-chevron"/>}</Button> : <IconButton ref={trigger} className={triggerClassName} label={label} icon={icon} aria-expanded={open} />}
+      {showLabel ? <Button ref={trigger} disabled={disabled} className={triggerClassName} icon={icon} aria-label={label} aria-description={description} title={label} aria-expanded={open && !disabled}>{description ? <span className="control-copy"><strong>{label}</strong><small>{description}</small></span> : label}{description && <Icon name="collapse" className="control-chevron"/>}</Button> : <IconButton ref={trigger} disabled={disabled} className={triggerClassName} label={label} icon={icon} aria-expanded={open && !disabled} />}
     </Popover>
   );
 }

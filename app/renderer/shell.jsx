@@ -24,7 +24,7 @@ export function StudioHeader({
   onCreateTab,
   drawerOpen = false,
   canToggleDrawer = false,
-  onToggleDrawer,
+  onToggleDrawer, onOpenCut, cutPending,
   busy,
   dirty,
   saveState,
@@ -71,7 +71,7 @@ export function StudioHeader({
   const hasUpdate =
     ["available", "ready"].includes(update?.status) && update.skippedVersion !== update.version;
   const showEditHistory = Boolean(
-    record && !["home", "settings", "fonts", "studio"].includes(workspace),
+    record && !["home", "settings", "fonts"].includes(workspace),
   );
 
   const handleDragHover = (event, allowed, onEnter) => {
@@ -219,6 +219,7 @@ export function StudioHeader({
             </ToolPopover>
           )}
 
+          {record&&onOpenCut&&<Button icon="cut" disabled={busy||cutPending} onClick={onOpenCut} title="查看当前项目的剪辑目录">剪辑</Button>}
           {tabs.length > 0 && <span className="studio-tab-sep" aria-hidden="true" />}
 
           <div className="studio-tab-strip" ref={tabStripRef}>
@@ -324,9 +325,7 @@ export function StudioHeader({
             <Button icon="fonts" disabled={busy} onClick={() => setWorkspace("fonts")}>
               字体制作
             </Button>
-            <Button icon="studio" disabled={busy} onClick={() => setWorkspace("studio")}>
-              工作室（应用扩展）
-            </Button>
+            <Button icon="cut" disabled={busy||cutPending} onClick={onOpenCut}>剪辑</Button>
           </ToolPopover>
         </div>
 
@@ -460,9 +459,7 @@ export function StudioHeader({
             triggerClassName={hasUpdate ? "has-update" : ""}
             className="studio-system-menu"
           >
-            <Button icon="studio" onClick={() => setWorkspace("studio")}>
-              工作室
-            </Button>
+
             <Button icon="settings" onClick={() => setWorkspace("settings")}>
               {t("settings")}
             </Button>

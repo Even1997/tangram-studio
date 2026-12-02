@@ -1,0 +1,676 @@
+{
+  "offer": {
+    "id": "cut",
+    "apiVersion": 1,
+    "version": "0.1.14",
+    "name": "剪辑工作室",
+    "mcp": [
+      {
+        "name": "cut.media.list",
+        "description": "列出当前项目的视频、图片和音频素材，返回可追加的素材 ID。",
+        "effect": "read",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "传项目相对文件夹路径，返回直接子目录及媒体。空字符串为根目录，省略则列全部素材。"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "required": []
+      },
+      {
+        "name": "cut.timeline.get",
+        "description": "读取当前剪辑时间线、轨道、片段 ID、起始帧、时长和编辑版本。",
+        "effect": "read",
+        "properties": {},
+        "required": []
+      },
+      {
+        "name": "cut.clip.append",
+        "description": "将指定项目素材追加到时间线末尾并保存。",
+        "effect": "file",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "cut.timeline.get 最近返回的 timelineRevision"
+          }
+        },
+        "required": [
+          "mediaId",
+          "timelineRevision"
+        ]
+      },
+      {
+        "name": "cut.clip.trim",
+        "description": "从片段开头或结尾裁掉指定帧数，联动音画并保存，至少保留一帧。",
+        "effect": "file",
+        "properties": {
+          "clipId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "edge": {
+            "type": "string",
+            "enum": [
+              "start",
+              "end"
+            ]
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "cut.timeline.get 最近返回的 timelineRevision"
+          }
+        },
+        "required": [
+          "clipId",
+          "edge",
+          "frames",
+          "timelineRevision"
+        ]
+      },
+      {
+        "name": "cut.export.start",
+        "description": "将完整时间线加入 MP4 导出队列，返回 jobId，完成后写入当前项目的成片目录。",
+        "effect": "file",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,80}$",
+            "description": "本次导出的唯一 ID，重试沿用原值"
+          },
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "cut.timeline.get 最近返回的 timelineRevision"
+          }
+        },
+        "required": [
+          "requestId",
+          "timelineRevision"
+        ]
+      },
+      {
+        "name": "cut.export.status",
+        "description": "用 jobId 查询导出进度、错误及成片在项目中的相对路径。",
+        "effect": "read",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "jobId"
+        ]
+      },
+      {
+        "name": "cut.media.inspect",
+        "description": "读取项目素材的实际尺寸、字节数以及音视频时长和编码。",
+        "effect": "read",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "mediaId"
+        ]
+      },
+      {
+        "name": "cut.media.frame",
+        "description": "按素材内秒数取一帧 PNG，静态图片传 0。",
+        "effect": "read",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "mediaId",
+          "seconds"
+        ]
+      },
+      {
+        "name": "cut.timeline.preview",
+        "description": "按时间线帧号读取合成画面。传 1 帧取单图，2–9 帧按传入顺序拼成分镜图。",
+        "effect": "read",
+        "properties": {
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "minItems": 1,
+            "maxItems": 9
+          }
+        },
+        "required": [
+          "timelineRevision",
+          "frames"
+        ]
+      },
+      {
+        "name": "cut.timeline.edit",
+        "description": "一次保存和撤销一批轨道、片段、文字字幕和混音操作。时间线从第 0 帧起，素材入点 sourceIn 也按时间线帧率。步骤中的轨道或片段 ID 可用 $1、$2 引用先前步骤的主 ID；分割返回右段 ID。",
+        "effect": "file",
+        "properties": {
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "track.create"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "audio",
+                        "video"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "kind"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "track.set"
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "locked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "trackId"
+                  ],
+                  "minProperties": 3
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "clip.insert"
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "mediaId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "sourceIn": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "durationInFrames": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "trackId",
+                    "mediaId",
+                    "from"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "clip.split"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "frame": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId",
+                    "frame"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "clip.move"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId",
+                    "from"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "clip.duplicate"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId",
+                    "from"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "clip.delete"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "ripple": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "text.add"
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "durationInFrames": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 10000
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "caption",
+                        "title"
+                      ]
+                    },
+                    "style": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "color": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$"
+                        },
+                        "fontSize": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1024
+                        },
+                        "fontFamily": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "textAlign": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ]
+                        }
+                      },
+                      "required": [],
+                      "minProperties": 1
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "trackId",
+                    "from",
+                    "durationInFrames",
+                    "text"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "text.set"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 10000
+                    },
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "durationInFrames": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "style": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "color": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-fA-F]{6}$"
+                        },
+                        "fontSize": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1024
+                        },
+                        "fontFamily": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "textAlign": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ]
+                        }
+                      },
+                      "required": [],
+                      "minProperties": 1
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ],
+                  "minProperties": 3
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "audio.set"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "gainDb": {
+                      "type": "number",
+                      "minimum": -60,
+                      "maximum": 12
+                    },
+                    "fadeInSeconds": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3600
+                    },
+                    "fadeOutSeconds": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3600
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ],
+                  "minProperties": 3
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "timelineRevision",
+          "steps"
+        ]
+      },
+      {
+        "name": "cut.timeline.undo",
+        "description": "撤销最近一次 MCP 批次并保存。手动编辑后请重新读取时间线。",
+        "effect": "file",
+        "properties": {
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "timelineRevision"
+        ]
+      },
+      {
+        "name": "cut.timeline.list",
+        "description": "列出当前七巧项目的剪辑时间线和稳定 ID。",
+        "effect": "read",
+        "properties": {},
+        "required": []
+      },
+      {
+        "name": "cut.timeline.create",
+        "description": "创建指定名称、画幅和帧率的时间线并打开。",
+        "effect": "file",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192
+          },
+          "fps": {
+            "type": "integer",
+            "enum": [
+              24,
+              25,
+              30,
+              50,
+              60
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "width",
+          "height",
+          "fps"
+        ]
+      },
+      {
+        "name": "cut.timeline.open",
+        "description": "打开当前项目指定的时间线，后续剪辑命令作用于该时间线。",
+        "effect": "file",
+        "properties": {
+          "timelineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "timelineId"
+        ]
+      }
+    ],
+    "startupHashes": {
+      "index.html": "9b5d765aa68d883b7bbf27bc2005939f50731e93bc0f6f5661fcf20e1a9939f7",
+      "component.json": "3ba47c01baf6187be3f2949c2452d620e936b76626eb7a456e2db6055f0c88b1",
+      "assets/main-BpOVnS4u.js": "5a6b1e9a1aba66fa1fae4971017098cb2f0860cfe1892c967b4b1a5a48f59f30",
+      "assets/modulepreload-polyfill-P2Xu9kJm.js": "418c206484b89b68ef5f067277831e583fc9193a62aadf4de269acaaeb12a85f",
+      "assets/rolldown-runtime-C0FnF6B9.js": "e0a79ad36c6ca1ffbc796c80aa5661803a9d1bc684e29d1587f48b4ba9a82714",
+      "assets/app-shell-WPf83lcq.js": "6fc6b69e93d3de4cd41c9a8dcd19b45cd6a1803d01ba82cc0561eaaafa589130"
+    },
+    "bytes": 36031116,
+    "sha256": "819cc1494578d01e97871dfbf4422c704261f36f69e7a40102454e73ef032688"
+  },
+  "signature": "JuFgQ51r5iJnenWXBhci8iZNGMVrUOcOefVAQotR5BkVNiuCyne5FSQC5CDquQP3gDYIsspRpoS79b4rBBYPBw=="
+}

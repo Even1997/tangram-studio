@@ -80,7 +80,9 @@ app.on('browser-window-created',(_,w)=>{
    await click('添加节点');await wait(`!!document.querySelector('.canvas-node-picker')`);check('outside cancellation clears pending connection',await js(`document.querySelector('[aria-label="搜索节点类型"]').placeholder==='搜索节点…'`));await choose('文字提示词');check('ordinary creation after cancellation adds no stale edge',(await nodes()).length===3&&(await edges()).length===0);await run('history.undo');
    await drag(await point(`[data-id="${a}"] .react-flow__handle.source`),await point(`[data-id="${b}"] .react-flow__handle.target`));check('direct connection to an existing handle still works',(await edges()).length===1&&(await nodes()).length===2&&!await js(`!!document.querySelector('.canvas-node-picker')`));await run('history.undo');
    const beforeInvalid=await state();await drag(await point(`[data-id="${b}"] .react-flow__handle.source`),await point(`[data-id="${a}"] .react-flow__handle.target`));check('invalid direct connection is ignored without crashing',equalState(beforeInvalid,await state())&&(await edges()).length===0&&await js(`!!document.querySelector('.studio-header')`));
-   w.setSize(960,720);await click('系统菜单');await click('切换浅色主题');await key('Escape');await js(`document.activeElement?.blur()`);await run('ui.navigate',{overview:true});await open(a);check('compact light menu remains visible and in bounds',await js(`(()=>{const r=document.querySelector('.canvas-node-picker').getBoundingClientRect();return document.documentElement.dataset.theme==='light'&&r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));await capture('output-menu-light');await key('Escape');
+   w.setSize(960,720);await click('系统菜单');await click('切换浅色主题');await key('Escape');await js(`document.activeElement?.blur()`);
+   await wait(`![...document.querySelectorAll('.ant-popover')].some(e=>e.checkVisibility({opacityProperty:true,visibilityProperty:true}))`);
+   await run('ui.navigate',{overview:true});await open(a);check('compact light menu remains visible and in bounds',await js(`(()=>{const r=document.querySelector('.canvas-node-picker').getBoundingClientRect();return document.documentElement.dataset.theme==='light'&&r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()`));await capture('output-menu-light');await key('Escape');
    check('original nodes and content remain intact',(await nodes()).find(n=>n.id===a).data.text==='保留原始内容'&&(await nodes()).find(n=>n.id===b).data.prompt==='原始提示词');
    const file=path.join(profile,'样片.mp4'),movie=require('./workflow-fixtures.cjs').video;
    fs.writeFileSync(file,movie);
@@ -97,15 +99,36 @@ app.on('browser-window-created',(_,w)=>{
    await play(input);check('imported MP4 plays on the canvas',true);
    let videoRequest;
    const server=require('node:http').createServer(async(req,res)=>{
+     const assetUrl='https://media.fixture.invalid/native-output.mp4';
      if(req.method==='POST'){
        const chunks=[];for await(const chunk of req)chunks.push(chunk);
        videoRequest=JSON.parse(Buffer.concat(chunks));
-       res.end(JSON.stringify({id:'fixture',status:'queued'}));
+       if(['/v1/video_generation','/v2/video_generation'].includes(req.url))res.end(JSON.stringify({task_id:'native-task'}));
+       else if(req.url==='/api/v3/contents/generations/tasks')res.end(JSON.stringify({id:'native-task'}));
+       else if(req.url==='/v1/videos')res.end(JSON.stringify({id:'fixture',status:'queued'}));
+       else {res.statusCode=404;res.end();}
+     }else if(req.url==='/api/v3/contents/generations/tasks/native-task')res.end(JSON.stringify({status:'succeeded',content:{video_url:assetUrl}}));
+     else if(req.url==='/v2/query/video_generation/native-task')res.end(JSON.stringify({task:{status:'succeeded',content:{url:assetUrl}}}));
+     else if(req.url==='/v1/query/video_generation?task_id=native-task')res.end(JSON.stringify({status:'Success',file_id:'test-file'}));
+     else if(req.url==='/v1/files/retrieve?file_id=test-file')res.end(JSON.stringify({file:{download_url:assetUrl}}));
+     else if(req.url==='/native-output.mp4'){
+       res.statusCode=req.headers.authorization?403:200;res.end(movie);
      }
      else if(req.url.endsWith('/content'))res.end(movie);
      else res.end(JSON.stringify({status:'completed'}));
    });
    await new Promise(r=>server.listen(0,'127.0.0.1',r));
+   const transport=global.fetch,localOrigin='http://127.0.0.1:'+server.address().port;
+   // Exercise the real address resolver while confining every HTTP(S) request to this fixture.
+   const official={sora:'https://api.openai.com',ark:'https://ark.cn-beijing.volces.com',minimax:'https://api.minimax.cn',gateway:'https://relay.fixture.invalid'};
+   const origins=new Set([...Object.values(official),'https://media.fixture.invalid']);
+   global.fetch=(input,init)=>{
+     const target=new URL(input.url||input);
+     if(origins.has(target.origin))return transport(localOrigin+target.pathname+target.search,init);
+     if(['https:','http:'].includes(target.protocol)&&target.origin!==localOrigin)throw Error('Unexpected fixture address: '+target.origin);
+     return transport(input,init);
+   };
+
    try{
      await js(`tugou.saveConnection({baseUrl:'http://127.0.0.1:${server.address().port}/v1',apiKey:'fixture',videoModel:'fixture-video'})`);
      const desk=(await run('canvas.create',{type:'video',position:{x:500,y:650},properties:{prompt:'海面日出'}})).id;
@@ -114,23 +137,41 @@ app.on('browser-window-created',(_,w)=>{
      const inputMode=JSON.stringify(scope+' .video-input-mode [role=status]');
      const toggleFrames=()=>js(`document.querySelector(${JSON.stringify(scope+' [role=switch][aria-label="指定首尾帧"]')}).click()`);
      await wait(`document.querySelector(${inputMode})?.textContent==='自动 · 文生视频'`);
-     const selectSpec=async(container,label,value)=>{
-       const selector=JSON.stringify(container+' [aria-label="'+label+'"]');
-       await wait(`!!document.querySelector(${selector})`);
-       await js(`document.querySelector(${selector}).closest('.ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
-       const option=JSON.stringify('.studio-select-popup:not(.ant-select-dropdown-hidden) [data-option-value="'+value+'"]');
-       await wait(`!!document.querySelector(${option})`);await js(`document.querySelector(${option}).click()`);
-       await wait(`document.querySelector(${selector}).closest('.studio-select').dataset.value===${JSON.stringify(value)}`);
+     const inspector='.generation-inspector';
+     const popup='.ant-popover:not(.ant-popover-hidden) .desk-popover';
+     const openSpec=async(container,label)=>{
+       const selector=JSON.stringify(container+' .video-spec-trigger[aria-label="'+label+'"]');
+       await wait(`document.querySelector(${selector})&&!document.querySelector(${selector}).disabled`);
+       await js(`document.querySelector(${selector}).click()`);
+       await wait(`document.querySelector(${selector}).getAttribute('aria-expanded')==='true'`);
+       await wait(`document.querySelectorAll('.ant-popover:not(.ant-popover-hidden)').length===1&&![...document.querySelectorAll('.ant-popover:not(.ant-popover-hidden)')].some(el=>getComputedStyle(el).opacity!=='1'||el.getAnimations().some(a=>a.playState==='running'))`);
      };
-     await selectSpec(scope,'视频时长','8');
-     await selectSpec('.generation-inspector','视频尺寸','720x1280');
-     await wait(`document.querySelector(${JSON.stringify(scope+' [aria-label="视频尺寸"]')}).closest('.studio-select').dataset.value==='720x1280'`);
+     const option=text=>`[...document.querySelectorAll('${popup} button')].find(b=>b.textContent.trim()===${JSON.stringify(text)})`;
+     const pick=async text=>{await wait(`!!${option(text)}&&!${option(text)}.disabled`);await js(`${option(text)}.click()`);};
+     const setNumber=async(label,value)=>{
+       const selector=JSON.stringify(popup+' input[aria-label="'+label+'"]');
+       await wait(`!!document.querySelector(${selector})`);
+       await js(`(()=>{const input=document.querySelector(${selector});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+     };
+     const shows=(container,label,value)=>wait(`document.querySelector(${JSON.stringify(container+' [aria-label="'+label+'"] small')})?.textContent===${JSON.stringify(value)}`);
+     await openSpec(scope,'时长');
+     check('generic quick choices are 5, 10, 15 and 30 seconds',await js(`[...document.querySelectorAll('${popup} [aria-label="常用时长"] button')].map(b=>b.textContent).join('/')==='5 秒/10 秒/15 秒/30 秒/自定义'`));
+     await pick('30 秒');await shows(inspector,'时长','30 秒');
+     await openSpec(inspector,'尺寸');await pick('9:16');await pick('1080p');await shows(scope,'尺寸','1080 × 1920');
+     await openSpec(scope,'尺寸');await capture('video-size-presets');await pick('自定义宽高');
+     await setNumber('视频宽度','0');await wait(`${option('应用尺寸')}.disabled`);await key('Escape');
+     await shows(scope,'尺寸','1080 × 1920');
+     await openSpec(scope,'尺寸');await pick('自定义宽高');
+     await setNumber('视频宽度','960');await setNumber('视频高度','544');await pick('应用尺寸');await shows(inspector,'尺寸','960 × 544');
+     await openSpec(inspector,'时长');await pick('自定义');await setNumber('自定义时长','31');await wait(`${option('应用时长')}.disabled`);
+     await setNumber('自定义时长','7');await pick('应用时长');await shows(scope,'时长','7 秒');
+     check('preset and custom choices synchronize between canvas and inspector; invalid drafts cannot be applied',true);
      await js(`document.querySelector(${JSON.stringify(scope+' .desk-run')}).click()`);
      await wait(`document.querySelector(${JSON.stringify(scope+' .desk-locate-btn')})!=null`);
      let resultNode;
      for(let i=0;i<80&&!resultNode;i++){const list=await nodes(),assetId=list.find(n=>n.id===desk)?.data.outputAssetId;resultNode=list.find(n=>assetId&&n.data.assetId===assetId);if(!resultNode)await delay(100);}
      assert.ok(resultNode?.data.assetId);await play(resultNode.id);await run('project.save');
-     check('chosen duration and portrait size reach the video provider',videoRequest.seconds==='8'&&videoRequest.size==='720x1280');
+     check('custom duration and dimensions reach the video provider',videoRequest.seconds==='7'&&videoRequest.size==='960x544');
      check('generated video returns to the canvas and plays',true);
      await run('ui.navigate',{nodeId:desk});
      await toggleFrames();
@@ -201,10 +242,69 @@ app.on('browser-window-created',(_,w)=>{
      await run('project.save');
      const saved=await js(`tugou.open(${JSON.stringify((await state()).projectId)})`);
      const savedDesk=saved.document.tugouCanvas.nodes.find(n=>n.id===desk);
-     check('video output choices persist across mode changes and project reopen',savedDesk.data.seconds===8&&savedDesk.data.size==='720x1280'&&videoRequest.seconds==='8'&&videoRequest.size==='720x1280');
+     check('video output choices persist across mode changes and project reopen',savedDesk.data.seconds===7&&savedDesk.data.size==='960x544'&&videoRequest.seconds==='7'&&videoRequest.size==='960x544');
      const pair=require('../core/workflow-nodes.cjs').connectedFrames(saved.document.tugouCanvas,saved.document.assets,savedDesk);
      check('explicit slots survive tail-first selection, swap, removal, library replacement, submission and reopen',pair.first.asset.name===end&&pair.last.asset.name===start);
-   }finally{server.closeAllConnections();server.close();}
+     const selectVideoConnection=async(provider,videoModel)=>{
+       await js(`tugou.saveConnection({baseUrl:${JSON.stringify(official[provider])},apiKey:'fixture',videoModel:${JSON.stringify(videoModel)}})`);
+       const projectId=(await state()).projectId;
+       const loaded=new Promise(resolve=>w.webContents.once('did-finish-load',resolve));w.reload();await loaded;
+       await wait(`!!document.querySelector('.studio-header')`);
+       for(let i=0;i<80;i++){
+         const current=await state();
+         if(current.projectId===projectId&&!current.busy){
+           const reply=await bridge(path.join(profile,'mcp-session.json'),'run_command',{command:'ui.navigate',args:{workspace:'canvas',nodeId:desk},expectedRevision:current.revision});
+           if(reply.ok)break;
+           if(reply.error?.code!=='CONFLICT')throw Error(JSON.stringify(reply.error));
+         }
+         await delay(100);
+       }
+     };
+     await selectVideoConnection('sora','sora-2-pro');
+     await shows(scope,'时长','7 秒（不可用）');await openSpec(scope,'时长');
+     check('fixed model offers supported durations only',await js(`!${option('自定义')}&&!!${option('20 秒')}`));await pick('8 秒');
+     await shows(scope,'尺寸','960 × 544（不可用）');await openSpec(scope,'尺寸');
+     check('fixed model includes its extra ratios without custom or auto',await js(`!!${option('7:4')}&&!!${option('4:7')}&&!${option('自定义宽高')}&&!${option('自动')}`));
+     await pick('7:4');await pick('1024p');await shows(scope,'尺寸','1792 × 1024');
+     for(const [protocol,model,seconds,resolution] of [['gateway','relay/MiniMax-H3',15,'2K'],['ark','doubao-seedance-2-5-260628',30,'720p'],['minimax','MiniMax-H3',15,'2K'],['minimax','MiniMax-Hailuo-02',6,'1080P']]){
+       const gateway=protocol==='gateway';
+       await run('project.save');await selectVideoConnection(protocol,gateway?'bytedance/seedance-2.0-fast':model);
+       if(gateway)await run('canvas.update',{id:desk,properties:{model}});
+       const caps=await run('models.videoCapabilities',{model,videoMode:'frames'});
+       assert.equal(caps.model,model);assert.equal(caps.protocol,gateway?'minimax':protocol);
+       assert.ok(caps.models.includes(caps.profileModel)&&caps.modes.includes('frames'));
+       await openSpec(scope,'时长');await pick(seconds+' 秒');
+       await openSpec(scope,'尺寸');await pick(resolution);await key('Escape');
+       const previous=(await nodes()).find(n=>n.id===desk).data.outputAssetId;
+       await wait(`!document.querySelector(${JSON.stringify(scope+' .desk-run')}).disabled`);
+       await js(`document.querySelector(${JSON.stringify(scope+' .desk-run')}).click()`);
+       let produced;
+       for(let i=0;i<100&&!produced;i++){
+         const list=await nodes(),output=list.find(n=>n.id===desk)?.data.outputAssetId;
+         if(output&&output!==previous)produced=list.find(n=>n.data.assetId===output);
+         if(!produced)await delay(100);
+       }
+       assert.ok(produced,model+' output node');assert.equal(videoRequest.duration,seconds);assert.equal(videoRequest.resolution,resolution);
+       assert.equal(videoRequest.model,model);
+       if(videoRequest.content)assert.deepEqual(videoRequest.content.slice(1).map(x=>x.role),['first_frame','last_frame']);
+       else assert.ok(videoRequest.first_frame_image&&videoRequest.last_frame_image);
+       await play(produced.id);check(model+' submits native frames, downloads and plays the result',true);
+       if(gateway)await run('canvas.update',{id:desk,properties:{model:''}});
+     }
+     await run('ui.navigate',{workspace:'canvas',nodeId:desk});
+     await js(`document.querySelector(${JSON.stringify(scope+' .generation-model')}).click()`);
+     await pick('模型连接');
+     await wait(`!!document.querySelector('.connection-dialog .supplier-key')`);
+     await click('添加 / 管理');
+     await wait(`!!document.querySelector('.supplier-model-dialog [aria-label="模型 ID"]')`);
+     await wait(`!document.querySelector('.supplier-model-dialog').getAnimations({subtree:true}).some(a=>a.playState==='running')`);
+     const modelInput=await point('.supplier-model-dialog [aria-label="模型 ID"]');
+     for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,button:'left',clickCount:1,...modelInput});
+     await wait(`[...document.querySelectorAll('.ant-select-item-option')].some(b=>b.textContent==='MiniMax-H3')`);
+     check('official models appear with advanced settings closed',await js(`!document.querySelector('.supplier-model-dialog .supplier-protocol').open`));
+     await js(`[...document.querySelectorAll('.ant-select-item-option')].find(b=>b.textContent==='MiniMax-H3').click()`);
+     await wait(`[...document.querySelectorAll('[aria-label="新模型用途"] label')].some(e=>e.textContent==='视频生成'&&e.querySelector('input').checked)`);
+   }finally{global.fetch=transport;server.closeAllConnections();server.close();}
    check('no renderer errors',report.errors.length===0);finish(0);
   }catch(e){report.failure=e.stack;console.error(e);try{await capture('failure');}catch{}finish(1);}
  });

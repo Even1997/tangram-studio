@@ -146,8 +146,10 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     if(name==='project.list')return projects.list();
     if(name==='models.status')return connections.listSuppliers();
     if(name==='models.videoCapabilities'){
-      const settings=await connections.publicSettings(),model=input.model||settings.videoModel||'',protocol=input.protocol||settings.videoProtocol||'json';
-      return {model,protocol,...require('./video-settings.cjs').videoChoices(model,protocol),modes:protocol==='sora'?['text','first']:['text','first','references','frames']};
+      const {resolveVideoProtocol,matchVideoModel,videoChoices}=require('./video-settings.cjs');
+      const settings=await connections.publicSettings(),model=input.model||settings.videoModel||'';
+      const protocol=input.protocol==='gateway-json'?'json':input.protocol&&input.protocol!=='auto'?input.protocol:resolveVideoProtocol(settings.videoBaseUrl,input.protocol||settings.videoProtocolSetting,model);
+      return {model,protocol,profileModel:matchVideoModel(model)?.model||model,...videoChoices(model,protocol,input)};
     }
     if(name==='models.imageCapabilities')return require('./image-settings.cjs').imageCapabilities(input.model||(await connections.publicSettings()).model||'');
     if(name.startsWith('models.')){

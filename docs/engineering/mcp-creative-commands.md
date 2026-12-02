@@ -4,6 +4,28 @@
 
 ## 调用约定
 
+剪辑随七巧安装包提供。首次打开剪辑前，MCP 客户端即可通过 `list_commands({domain:"cut"})` 离线发现命令。用户可在「设置 → 更新」更新剪辑模块，客户端再次查询即可获得当前能力。先列出当前项目的时间线，再按 ID 打开编辑目标。列出时间线无需启动剪辑器。
+
+| 命令 | 输入与结果 |
+| --- | --- |
+| `cut.media.list` | 可按 `offset`、`limit` 分页，返回当前项目的素材 ID。0.1.9 起传 `folder: ""` 浏览真实项目根目录；返回的 `folders` 路径可用于浏览下一层，包括空目录。省略 `folder` 返回全部可用素材 |
+| `cut.timeline.list` | 列出当前项目已保存的时间线及其 ID、名称、尺寸、帧率和修改时间 |
+| `cut.timeline.create` | 传入 `name`、`width`、`height`、`fps`，在项目「剪辑」目录创建并打开时间线 |
+| `cut.timeline.open` | 传入 `timelineId` 打开指定时间线，再用 `cut.timeline.get` 读取编辑版本 |
+| `cut.timeline.get` | 返回帧率、轨道、片段及本次编辑所需的 `timelineRevision` |
+| `cut.clip.append` | 传入 `mediaId` 和 `timelineRevision`，追加并保存，返回片段 ID |
+| `cut.clip.trim` | 传入 `clipId`、`edge`（start/end）、正整数 `frames` 和 `timelineRevision`，返回实际裁掉的帧数 |
+| `cut.export.start` | 传入 `requestId` 和 `timelineRevision`，立即返回渲染队列的 `jobId`。重试沿用原参数，已有队列记录会返回原任务 |
+| `cut.export.status` | 传入 `jobId` 查询状态、进度、出错原因或导出后的项目相对路径 |
+| `cut.media.inspect` / `cut.media.frame` | 查询素材大小、尺寸、编码和时长，或指定秒数取 PNG 原始画面 |
+| `cut.timeline.preview` | 传入 1–9 个从零起算的帧号，返回与导出共用渲染器的单帧或分镜拼图，附帧序和网格尺寸 |
+| `cut.timeline.edit` | 单批 1–64 步，支持轨道创建、命名、静音和锁定，定点插入素材区间，分割、移动、复制、删除和波纹删除，文字或定时字幕及音轨增益与淡入淡出 |
+| `cut.timeline.undo` | 撤销并保存最近一次 MCP 编辑批次；若最上方是手动编辑，返回提示 |
+
+例如先用 `track.create` 创建视频轨道，再用 `text.add` 将字幕写到 `trackId: "$1"`。批次中的 ID 可以引用之前步骤的主结果。`from`、`durationInFrames`、素材入点 `sourceIn` 使用工程帧率，音量用 dB，淡入淡出用秒。参数可用 `list_commands` 查询。批次失败会恢复编辑前的时间线。语音识别另行接入。
+
+追加、裁剪和提交导出通过 `run_command` 调用，外层传 `get_state` 的 `expectedRevision`，内层参数传剪辑时间线的版本。在用户手动编辑后需重读时间线。导出冻结提交时的内容，可以继续剪辑。同一次渲染结果重试写入「成片」时，宿主跨窗口复用仍然匹配的成片；目标文件已被手动修改时，会保留该文件并另存。工程重开后若队列处于暂停状态，可在工作台继续渲染。
+
 1. `get_state` 获取实时 `revision`、工程和 `filesRoot`。
 2. `list_commands({domain, schemas:true})` 查询目标命令参数；`query_objects` / `get_object` 取得真实对象 ID。
 3. 可撤销文档编辑通过 `run_command` 或 `batch`，传入最新 `expectedRevision`。批次只允许文档编辑，整批一次撤销。
@@ -27,6 +49,7 @@
 | Word | `word.import` 和 `word.export` 读写受控文件目录中的 DOCX。`word.open` 打开指定编辑器，`word.get` 读取文稿，`word.setContent` 接受相同的正文结构，保留段落和局部文字格式。 |
 | Excel | `excel.open` 打开指定工作簿。除单元格输入和公式外，可增删、重命名工作表、设置区域格式、合并与拆分单元格、插入和删除行列。`excel.import`、`excel.export` 支持 XLSX 往返。 |
 | 视频节点与视频生成台 | `canvas.create` 使用 `emptyVideo` 建立视频素材节点，`canvas.setVideoAsset` 绑定视频素材。使用 `video` 建立生成台。自动模式按图片连线数选择文生视频、首帧或多图参考。`videoMode:"frames"` 时用 `canvas.connect` 的 `frame:"first"` 和 `frame:"last"` 分别指定两帧。 |
+| 原生视频模型 | 填好官方 API 地址和 Key 后，在「添加 / 管理」直接选择视频模型。七巧按官方地址或第三方模型 ID 匹配接口；第三方可使用带命名空间的模型别名，提交时保留原始 ID。能力查询返回原始 model 和匹配的 profileModel。方舟地址可用 `https://ark.cn-beijing.volces.com/api/v3`，MiniMax 国内地址为 `https://api.minimax.cn`。MCP 默认使用视频用途的实际连接；第三方网关明确拒绝原生提交路径或媒体类型时，可自动改用同一网关的 JSON 视频接口。超时、鉴权失败或已取得任务 ID 后不会自动重复提交；需要固定 JSON 时可选 `gateway-json`。`models.videoCapabilities` 返回已适配的模型 ID。传入 `videoMode` 和 `seconds` 可查询对应的 `ratios`、`resolutions` 和 `customSeconds`。在 `canvas.update.properties` 设置 `seconds`、`videoRatio` 和 `videoResolution`；海螺旧版只接收分辨率。 |
 | 查询参数和提交 | `models.videoCapabilities` 返回协议支持的模式和时长、尺寸选项，通用模型的选项仅供参考。`canvas.compile` 可先核对参数及参考顺序。`generation.start` 使用唯一 `requestId` 提交，`task.wait` 查看状态，`task.result` 取回结果素材 ID。 |
 
 | 场景 | 命令与用法 |

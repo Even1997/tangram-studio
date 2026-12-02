@@ -362,6 +362,11 @@ class ProjectFolders {
     const root=await this.root(state,id),entries=await disk.scan(root,id);
     const links=new Map(Object.values(state.links).filter(l=>!l.absent).map(l=>[l.relative,l]));
     for(const entry of entries){const link=links.get(entry.relative);if(link&&entry.type===link.type)entry.entityId=link.entityId;}
+    const cut=entries.find(entry=>entry.relative==='剪辑' && entry.type==='folder');
+    if(cut && (cut.cutWorkspace || !(await fs.readdir(await disk.resolveFile(root,'剪辑'))).length)){
+      cut.cutWorkspace=true;
+      cut.timelines=await require('./cut-project.cjs').listTimelines(root);
+    }
     entries.push(...await disk.trashEntries(root));
     return {root,entries};
   }
