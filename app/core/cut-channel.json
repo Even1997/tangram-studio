@@ -2,7 +2,7 @@
   "offer": {
     "id": "cut",
     "apiVersion": 1,
-    "version": "0.1.14",
+    "version": "0.1.15",
     "name": "剪辑工作室",
     "mcp": [
       {
@@ -193,7 +193,7 @@
       },
       {
         "name": "cut.timeline.edit",
-        "description": "一次保存和撤销一批轨道、片段、文字字幕和混音操作。时间线从第 0 帧起，素材入点 sourceIn 也按时间线帧率。步骤中的轨道或片段 ID 可用 $1、$2 引用先前步骤的主 ID；分割返回右段 ID。",
+        "description": "一次保存和撤销一批轨道、片段、文字字幕、混音和本地人像美颜操作（beauty.set，磨皮和提亮均为 0–100）。时间线从第 0 帧起，素材入点 sourceIn 也按时间线帧率。步骤中的轨道或片段 ID 可用 $1、$2 引用先前步骤的主 ID；分割返回右段 ID。",
         "effect": "file",
         "properties": {
           "timelineRevision": {
@@ -207,6 +207,37 @@
             "maxItems": 64,
             "items": {
               "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "beauty.set"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "smooth": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "brighten": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ],
+                  "minProperties": 3
+                },
                 {
                   "type": "object",
                   "additionalProperties": false,
@@ -662,15 +693,15 @@
       }
     ],
     "startupHashes": {
-      "index.html": "9b5d765aa68d883b7bbf27bc2005939f50731e93bc0f6f5661fcf20e1a9939f7",
-      "component.json": "3ba47c01baf6187be3f2949c2452d620e936b76626eb7a456e2db6055f0c88b1",
-      "assets/main-BpOVnS4u.js": "5a6b1e9a1aba66fa1fae4971017098cb2f0860cfe1892c967b4b1a5a48f59f30",
+      "index.html": "3ef50200ab8fa8ebc591e24dc0f0e47237d26e55f8caaef327fb3751216e5e9d",
+      "component.json": "84497bac2c0b3ef782b91436a84d9af4d1937b4ade4f90f53ddb8111d659b828",
+      "assets/main-B7u6Uji_.js": "ecef6608ede155d6320d5db692e66488767baf59198de9d1353e991057995f57",
       "assets/modulepreload-polyfill-P2Xu9kJm.js": "418c206484b89b68ef5f067277831e583fc9193a62aadf4de269acaaeb12a85f",
       "assets/rolldown-runtime-C0FnF6B9.js": "e0a79ad36c6ca1ffbc796c80aa5661803a9d1bc684e29d1587f48b4ba9a82714",
-      "assets/app-shell-WPf83lcq.js": "6fc6b69e93d3de4cd41c9a8dcd19b45cd6a1803d01ba82cc0561eaaafa589130"
+      "assets/app-shell-B1dzNM4N.js": "279d0e5f8ef8c9373b24808021eb89b003bf92aae12f1310dd19eb7b76869052"
     },
-    "bytes": 36031116,
-    "sha256": "819cc1494578d01e97871dfbf4422c704261f36f69e7a40102454e73ef032688"
+    "bytes": 46109369,
+    "sha256": "42bea91897b56228fbcb4d2eeeefdbebba3ef77e454b9dea48e1cfc69887dbce"
   },
-  "signature": "JuFgQ51r5iJnenWXBhci8iZNGMVrUOcOefVAQotR5BkVNiuCyne5FSQC5CDquQP3gDYIsspRpoS79b4rBBYPBw=="
+  "signature": "vsknitijJ7ZkBYZupHABk52HVYdKQHK8H6v9mI5dlaUIrX1Fp8gon1U3q5bUjfWAiHO/jDTRW57Mm9TK3lLRAA=="
 }

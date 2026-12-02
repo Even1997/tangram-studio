@@ -41,8 +41,10 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
     assert.ok(!fs.existsSync(path.join(profile,'studio-components','cut','builtin')),'MCP 发现不应加载编辑器');
     const project = await run('project.create',{name:'剪辑 MCP 验收'});
     const dir = await js('window.tugou.open('+JSON.stringify(project.projectId)+').then(p=>p.diskFolder)');
-    execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=size=320x180:rate=30',
-      '-f','lavfi','-i','sine=frequency=440','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',path.join(dir,'测试镜头.mp4')]);
+    const portrait=process.env.CUT_QA_PORTRAIT;
+    const fixture=portrait ? ['-loop','1','-framerate','30','-i',portrait] : ['-f','lavfi','-i','testsrc2=size=320x180:rate=30'];
+    execFileSync('ffmpeg',['-loglevel','error',...fixture,
+      '-f','lavfi','-i','sine=frequency=440','-t','2',...(portrait?['-vf','crop=256:256:90:0,scale=180:180,pad=320:180:70:0']:[]),'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',path.join(dir,'测试镜头.mp4')]);
     assert.deepEqual((await run('cut.timeline.list')).timelines,[]);
     const payload={name:'初剪',width:1920,height:1080,fps:30};
     const one=await run('cut.timeline.create',payload);
@@ -119,6 +121,24 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
       const preview = async frames => image('cut.timeline.preview',{timelineRevision:(await current()).timelineRevision,frames});
       const initial = await preview([1]);
       const undo = async () => run('cut.timeline.undo',{timelineRevision:(await current()).timelineRevision});
+      if(portrait){
+        await batch([{op:'beauty.set',clipId:video.id,smooth:75,brighten:85}]);
+        assert.deepEqual((await current()).clips.find(c=>c.id===video.id).beauty,{enabled:true,smooth:75,brighten:85});
+        const editedFace=await preview([1]);
+        const baseline=initial.toBitmap(),edited=editedFace.toBitmap();
+        let changed=0, totalDelta=0;
+        for(let offset=0;offset<baseline.length;offset+=4){
+          const delta=edited[offset+1]-baseline[offset+1];
+          if(delta>2)changed++;
+          totalDelta+=delta;
+        }
+        console.log(JSON.stringify({beautyPreview:{changed,totalDelta,size:initial.getSize()}}));
+        fs.writeFileSync(path.join(root,'before.png'),initial.toPNG());
+        fs.writeFileSync(path.join(root,'after.png'),editedFace.toPNG());
+        assert.ok(changed>30 && totalDelta>300,'美颜应使人脸区域变亮');
+        await undo();
+        assert.deepEqual((await preview([1])).toBitmap(),baseline);
+      }
       const audio = after.clips.find(c=>c.type==='audio');
       const addTitle = [{op:'track.create',kind:'video',name:'字幕'},
         {op:'text.add',role:'caption',trackId:'$1',from:0,durationInFrames:15,text:'Tangram',style:{fontSize:100,color:'#ffffff'}},
@@ -199,6 +219,49 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
           fs.writeFileSync(path.join(process.env.CUT_QA_CAPTURE,'properties-'+theme+'.png'),(await cut.webContents.capturePage(clip)).toPNG());
         }
       }
+      if(portrait){
+        const selector='[role="switch"][aria-label="自然美颜"]';
+        assert.ok(await inspect(`Boolean(document.querySelector('${selector}'))`),'视频页显示美颜开关');
+        await inspect(`document.querySelector('${selector}').scrollIntoView({block:'center'})`);
+        await click(selector);
+        for(let i=0;i<120 && !await inspect(`document.querySelector('${selector}')?.getAttribute('aria-checked')==='true'`);i++)await delay(100);
+        assert.deepEqual((await current()).clips.find(c=>c.id===video.id).beauty,{enabled:true,smooth:38,brighten:15});
+        assert.ok(await inspect("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('按住看原片'))"));
+        const savedWithBeauty=await current();
+        await inspect("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('按住看原片')).focus()");
+        cut.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});
+        assert.equal((await current()).timelineRevision,savedWithBeauty.timelineRevision);
+        cut.webContents.sendInputEvent({type:'keyUp',keyCode:'Space'});
+        await inspect(`document.querySelector('${selector}').scrollIntoView({block:'center'})`);
+        await click(selector);
+        for(let i=0;i<80 && await inspect(`document.querySelector('${selector}')?.getAttribute('aria-checked')==='true'`);i++)await delay(40);
+        saved=await current();
+        assert.equal(saved.clips.find(c=>c.id===video.id).beauty.enabled,false);
+        const samples=await inspect(`(async()=>{
+          const img=new Image();
+          img.src=${JSON.stringify('data:image/png;base64,'+fs.readFileSync(portrait).toString('base64'))};
+          await img.decode();
+          const worker=new Worker('/beauty/worker.js');
+          try{
+            const canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            const found=[];
+            for(const positions of [[],[10],[150],[0,160]]){
+              ctx.fillStyle='#333';ctx.fillRect(0,0,320,180);
+              for(const x of positions)ctx.drawImage(img,90,0,256,256,x,10,150,150);
+              const buffer=ctx.getImageData(0,0,320,180).data.buffer;
+              const reply=await new Promise((resolve,reject)=>{worker.onmessage=e=>resolve(e.data);worker.onerror=reject;worker.postMessage({id:1,width:320,height:180,buffer},[buffer])});
+              if(reply.error)throw Error(reply.error);
+              const faces=reply.faces?JSON.parse(reply.faces):[];
+              found.push(faces.map(rings=>Math.min(...rings[0].map(p=>p[0]))));
+            }
+            return found;
+          }finally{worker.terminate()}
+        })()`);
+        assert.deepEqual(samples.map(s=>s.length),[0,1,1,2]);
+        assert.ok(samples[2][0]-samples[1][0]>300,'人脸移动后遮罩应跟随');
+        console.log(JSON.stringify({beautyFaces:samples.map(s=>s.length),moved:samples[2][0]-samples[1][0]}));
+      }
       await click('[aria-label="跳到开始"]');
       for(let i=0;i<6;i++) { await click('[aria-label="下一帧"]'); await delay(45); }
       await click('[aria-label="在播放头位置分割"]');
@@ -207,6 +270,11 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
       await assert.rejects(run('cut.timeline.undo',{timelineRevision:saved.timelineRevision}),/时间线已变化/);
       await assert.rejects(undo(),/最近一次编辑/);
       saved = manual;
+    }
+    if(portrait){
+      const state=await run('cut.timeline.get');
+      await run('cut.timeline.edit',{timelineRevision:state.timelineRevision,steps:[{op:'beauty.set',clipId:video.id,smooth:75,brighten:85}]});
+      saved=await run('cut.timeline.get');
     }
     const request = {timelineRevision:saved.timelineRevision,requestId:'export-1'};
     const job = await run('cut.export.start',request);
@@ -226,6 +294,23 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
     const probe = JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',file]));
     assert.ok(probe.streams.some(s=>s.codec_name==='h264') && probe.streams.some(s=>s.codec_name==='aac'));
     assert.ok(Math.abs(Number(probe.format.duration)-after.durationFrames/after.fps)<0.08);
+    if(portrait){
+      const {nativeImage}=require('electron');
+      const beforeImage=nativeImage.createFromPath(path.join(root,'before.png'));
+      const {width,height}=beforeImage.getSize();
+      const original=beforeImage.toBitmap();
+      const preview=nativeImage.createFromPath(path.join(root,'after.png')).toBitmap();
+      const exported=execFileSync('ffmpeg',['-v','error','-i',file,'-frames:v','1','-vf','scale='+width+':'+height,'-pix_fmt','bgra','-f','rawvideo','pipe:1']);
+      let samples=0,originalError=0,previewError=0;
+      for(let offset=1;offset<original.length;offset+=4){
+        if(preview[offset]-original[offset]<8)continue;
+        samples++;
+        originalError+=Math.abs(exported[offset]-original[offset]);
+        previewError+=Math.abs(exported[offset]-preview[offset]);
+      }
+      assert.ok(samples>30 && previewError<originalError*0.5,'导出人像应保留预览中的提亮');
+      console.log(JSON.stringify({beautyExport:{samples,meanError:previewError/samples,originalError:originalError/samples}}));
+    }
     const editor = BrowserWindow.getAllWindows().find(w=>w.getTitle().includes('剪辑工作室'));
     const closed = once(editor,'closed');editor.close();await closed;
     await assert.rejects(change('uninstall'),/无效/);
