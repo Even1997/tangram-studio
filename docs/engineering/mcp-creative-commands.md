@@ -19,7 +19,7 @@
 | `cut.export.status` | 传入 `jobId` 查询状态、进度、出错原因或导出后的项目相对路径 |
 | `cut.media.inspect` / `cut.media.frame` | 查询素材大小、尺寸、编码和时长，或指定秒数取 PNG 原始画面 |
 | `cut.timeline.preview` | 传入 1–9 个从零起算的帧号，返回与导出共用渲染器的单帧或分镜拼图，附帧序和网格尺寸 |
-| `cut.timeline.edit` | 单批 1–64 步，0.1.15 可用 `beauty.set` 指定视频片段 `clipId`、开关 `enabled`、磨皮 `smooth`、提亮 `brighten`（0–100）。支持轨道创建、命名、静音和锁定，定点插入素材区间，分割、移动、复制、删除和波纹删除，文字或定时字幕及音轨增益与淡入淡出 |
+| `cut.timeline.edit` | 单批 1–64 步，0.1.17 起可用 `beauty.set` 指定视频、图片或动效合成片段 `clipId`、开关 `enabled`、磨皮 `smooth`、提亮 `brighten`、瘦脸 `slimFace`、单人瘦腰 `slimWaist`（各 0–100）。支持轨道创建、命名、静音和锁定，定点插入素材区间，分割、移动、复制、删除和波纹删除，文字或定时字幕及音轨增益与淡入淡出 |
 | `cut.timeline.undo` | 撤销并保存最近一次 MCP 编辑批次；若最上方是手动编辑，返回提示 |
 
 例如先用 `track.create` 创建视频轨道，再用 `text.add` 将字幕写到 `trackId: "$1"`。批次中的 ID 可以引用之前步骤的主结果。`from`、`durationInFrames`、素材入点 `sourceIn` 使用工程帧率，音量用 dB，淡入淡出用秒。参数可用 `list_commands` 查询。批次失败会恢复编辑前的时间线。语音识别另行接入。

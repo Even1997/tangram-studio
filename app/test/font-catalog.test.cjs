@@ -7,6 +7,10 @@ const {resourcesIn}=require('../core/storage.cjs');
 test('font names deduplicate and reject control characters',()=>{
   assert.deepEqual(normalizeFonts([{family:'Arial'},{family:'arial'},{family:'Bad\nName'},{family:''}]).map(f=>f.family),['Arial']);
 });
+test('system and user installations of the same family keep both sets of names and weights',()=>{
+  const fonts=normalizeFonts([{family:'Example',aliases:['示例'],weights:[400]},{family:'example',aliases:['示例','例'],weights:[400,700]}]);
+  assert.deepEqual(fonts,[{family:'Example',name:'Example',aliases:['示例','例'],weights:[400,700]}]);
+});
 test('font resource is persisted and switching to a system family clears custom face',()=>{
   const resource={resource:'a'.repeat(64)+'.ttf',projectId:'project',jobId:'job'},l=createLayer('text',{id:'text',fontFamily:'Custom',fontResource:resource});
   validate('layer.update',{id:l.id,patch:{fontResource:resource}});assert.ok(resourcesIn({layers:[l]}).has(resource.resource));

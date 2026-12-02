@@ -18,7 +18,13 @@ const runFont=r=>`${r.italic?'italic':'normal'} ${r.fontWeight} ${r.fontSize}px 
 let measureContext;
 const measuring=()=>measureContext??=document.createElement('canvas').getContext('2d');
 
-export const loadLayerTextFonts=layer=>Promise.all((layer.textRuns?styledRuns(layer):[layer]).map(loadTextFont));
+export const loadLayerTextFonts=layer=>Promise.all((layer.textRuns?styledRuns(layer):[layer]).map(async font=>{
+  try{return await loadTextFont(font);}
+  catch(error){
+    if(font.fontResource||textFontFamily(font)!==font.fontFamily)throw error;
+    // Keep the text visible when Windows has a stale or unreadable installation.
+  }
+}));
 
 const fitX=(width,m,x)=>Math.max(padding+m.actualBoundingBoxLeft,Math.min(width-padding-m.actualBoundingBoxRight,x));
 

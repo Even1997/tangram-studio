@@ -2,7 +2,7 @@
   "offer": {
     "id": "cut",
     "apiVersion": 1,
-    "version": "0.1.15",
+    "version": "0.1.20",
     "name": "剪辑工作室",
     "mcp": [
       {
@@ -193,7 +193,7 @@
       },
       {
         "name": "cut.timeline.edit",
-        "description": "一次保存和撤销一批轨道、片段、文字字幕、混音和本地人像美颜操作（beauty.set，磨皮和提亮均为 0–100）。时间线从第 0 帧起，素材入点 sourceIn 也按时间线帧率。步骤中的轨道或片段 ID 可用 $1、$2 引用先前步骤的主 ID；分割返回右段 ID。",
+        "description": "一次保存和撤销一批轨道、片段、文字字幕、混音和本地人像美颜操作。beauty.set 对视频、图片和合成片段支持磨皮、提亮、瘦脸 slimFace 和单人瘦腰 slimWaist，强度均为 0–100。时间线从第 0 帧起，素材入点 sourceIn 也按时间线帧率。步骤中的轨道或片段 ID 可用 $1、$2 引用先前步骤的主 ID；分割返回右段 ID。",
         "effect": "file",
         "properties": {
           "timelineRevision": {
@@ -227,6 +227,16 @@
                       "maximum": 100
                     },
                     "brighten": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "slimFace": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "slimWaist": {
                       "type": "number",
                       "minimum": 0,
                       "maximum": 100
@@ -693,15 +703,15 @@
       }
     ],
     "startupHashes": {
-      "index.html": "3ef50200ab8fa8ebc591e24dc0f0e47237d26e55f8caaef327fb3751216e5e9d",
-      "component.json": "84497bac2c0b3ef782b91436a84d9af4d1937b4ade4f90f53ddb8111d659b828",
-      "assets/main-B7u6Uji_.js": "ecef6608ede155d6320d5db692e66488767baf59198de9d1353e991057995f57",
+      "index.html": "fd8212520da013c50a3e70a4d57da17b9ace03a2c85556f22f9adce324a61694",
+      "component.json": "c590b4220ab13d90654b9814758ea0cd5cd5d5a5d3c99462ba5c73023abd8df9",
+      "assets/main-CmBuMRlJ.js": "f5448482a48994ce125de4ea2b0445f5f1546a3966674c38e20be50cd1ea7db6",
       "assets/modulepreload-polyfill-P2Xu9kJm.js": "418c206484b89b68ef5f067277831e583fc9193a62aadf4de269acaaeb12a85f",
       "assets/rolldown-runtime-C0FnF6B9.js": "e0a79ad36c6ca1ffbc796c80aa5661803a9d1bc684e29d1587f48b4ba9a82714",
-      "assets/app-shell-B1dzNM4N.js": "279d0e5f8ef8c9373b24808021eb89b003bf92aae12f1310dd19eb7b76869052"
+      "assets/app-shell-CzP4bthr.js": "9a9bc566ecd72d44acd0ffbdb5497215d5b85c9038e7638ba8a8dea3e99cc919"
     },
-    "bytes": 46109369,
-    "sha256": "42bea91897b56228fbcb4d2eeeefdbebba3ef77e454b9dea48e1cfc69887dbce"
+    "bytes": 51077972,
+    "sha256": "12357cf6930ae0e12aad5a83d6aea40f59d7171df9b8b01ff7a18893d61a97a6"
   },
-  "signature": "vsknitijJ7ZkBYZupHABk52HVYdKQHK8H6v9mI5dlaUIrX1Fp8gon1U3q5bUjfWAiHO/jDTRW57Mm9TK3lLRAA=="
+  "signature": "yNSh8ydFq7vlNHeSUGCU9XMhRgdxITNDsQ9A5EufLfEk2KkoG0PgnVkw5DsywIHkyZ0SGrboT2FgHsTT2/RnCg=="
 }

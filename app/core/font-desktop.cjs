@@ -9,6 +9,7 @@ async function registerFonts({root,tasks,handle,dialog,window}){
   const progress=state=>{if(!window.isDestroyed())window.webContents.send('tugou:font-download',state);};
   fonts.downloads.on('progress',progress);window.once('closed',()=>fonts.downloads.off('progress',progress));
   const denied=()=>{throw Error('请使用文件选择器');};
+  handle('userFontData',require('./font-catalog.cjs').userFontData);
   const execute=(name,args,access={})=>{validate(name,args);return fonts.execute(name,args,{journal,filePath:denied,writeNew:denied,...access});};
   handle('fontCommand',(name,args={})=>{
     if(typeof name!=='string'||!name.startsWith('font.')||['font.atlas.import','font.artifact.export'].includes(name)||args.path!==undefined)throw Error('无效字体命令');

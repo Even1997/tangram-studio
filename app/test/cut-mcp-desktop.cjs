@@ -42,9 +42,11 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
     const project = await run('project.create',{name:'剪辑 MCP 验收'});
     const dir = await js('window.tugou.open('+JSON.stringify(project.projectId)+').then(p=>p.diskFolder)');
     const portrait=process.env.CUT_QA_PORTRAIT;
-    const fixture=portrait ? ['-loop','1','-framerate','30','-i',portrait] : ['-f','lavfi','-i','testsrc2=size=320x180:rate=30'];
+    const body=process.env.CUT_QA_BODY;
+    const fixture=portrait || body ? ['-loop','1','-framerate','30','-i',portrait || body] : ['-f','lavfi','-i','testsrc2=size=320x180:rate=30'];
+    const filter=portrait?'crop=256:256:90:0,scale=180:180,pad=320:180:70:0':body?"crop=512:288:'240+60*sin(max(0,n-3)/18)':220,scale=320:180":'';
     execFileSync('ffmpeg',['-loglevel','error',...fixture,
-      '-f','lavfi','-i','sine=frequency=440','-t','2',...(portrait?['-vf','crop=256:256:90:0,scale=180:180,pad=320:180:70:0']:[]),'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',path.join(dir,'测试镜头.mp4')]);
+      '-f','lavfi','-i','sine=frequency=440','-t','2',...(filter?['-vf',filter]:[]),'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',path.join(dir,'测试镜头.mp4')]);
     assert.deepEqual((await run('cut.timeline.list')).timelines,[]);
     const payload={name:'初剪',width:1920,height:1080,fps:30};
     const one=await run('cut.timeline.create',payload);
@@ -121,9 +123,41 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
       const preview = async frames => image('cut.timeline.preview',{timelineRevision:(await current()).timelineRevision,frames});
       const initial = await preview([1]);
       const undo = async () => run('cut.timeline.undo',{timelineRevision:(await current()).timelineRevision});
+      if(body || portrait){
+        const field=body?'slimWaist':'slimFace';
+        assert.ok(candidate.mcp.find(c=>c.name==='cut.timeline.edit').properties.steps.items.oneOf[0].properties[field]);
+        const zero={op:'beauty.set',clipId:video.id,smooth:0,brighten:0,slimFace:0,slimWaist:0};
+        const originals=[initial,await preview([20])];
+        await batch([zero]);
+        assert.ok((await preview([1])).toBitmap().equals(initial.toBitmap()),'四项强度为零时应逐像素还原');
+        await batch([{...zero,[field]:100}]);
+        assert.equal((await current()).clips.find(c=>c.id===video.id).beauty[field],100);
+        const changedCenters=[];
+        for(const [i,frame] of [1,20].entries()){
+          const edited=await preview([frame]), pixels=edited.toBitmap(), original=originals[i].toBitmap();
+          const {width,height}=edited.getSize();
+          let count=0,sumX=0,outside=0;
+          for(let j=0;j<pixels.length;j+=4){
+            if(Math.abs(pixels[j+1]-original[j+1])<4)continue;
+            const x=(j/4)%width,y=Math.floor(j/4/width);
+            if(x<width*0.1||x>width*0.9||y<height*0.05||y>height*0.95)outside++;
+            count++;sumX+=x;
+          }
+          console.log(JSON.stringify({field,frame,count,outside,center:sumX/count}));
+          assert.ok(count>20 && outside===0,'局部美型应只改变人物附近的像素');
+          changedCenters.push(sumX/count);
+          if(i===0 && body){
+            fs.writeFileSync(path.join(root,'before.png'),initial.toPNG());
+            fs.writeFileSync(path.join(root,'after.png'),edited.toPNG());
+          }
+        }
+        if(body)assert.ok(changedCenters[0]-changedCenters[1]>10,'瘦腰应随人物移动');
+        await undo(); await undo();
+        assert.deepEqual((await preview([1])).toBitmap(),initial.toBitmap());
+      }
       if(portrait){
         await batch([{op:'beauty.set',clipId:video.id,smooth:75,brighten:85}]);
-        assert.deepEqual((await current()).clips.find(c=>c.id===video.id).beauty,{enabled:true,smooth:75,brighten:85});
+        assert.deepEqual((await current()).clips.find(c=>c.id===video.id).beauty,{enabled:true,smooth:75,brighten:85,slimFace:0,slimWaist:0});
         const editedFace=await preview([1]);
         const baseline=initial.toBitmap(),edited=editedFace.toBitmap();
         let changed=0, totalDelta=0;
@@ -222,10 +256,26 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
       if(portrait){
         const selector='[role="switch"][aria-label="自然美颜"]';
         assert.ok(await inspect(`Boolean(document.querySelector('${selector}'))`),'视频页显示美颜开关');
+        await inspect(`document.querySelector('[data-timeline-item][data-item-id="${v.id}"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+        const splitOpen="!!document.querySelector('[aria-label=\"关闭素材预览\"]')";
+        for(let i=0;i<60 && !await inspect(splitOpen);i++)await delay(40);
+        assert.ok(await inspect(splitOpen),'先从时间线打开素材监视器');
+        for(const [language,sourceTitle,program,blend] of [
+          ['zh-CN','素材预览 ·','时间线预览','正常'],
+          ['en','Source:','Program','Normal'],
+          ['zh-CN','素材预览 ·','时间线预览','正常'],
+        ]){
+          await js(`window.tugou.settings('save',{language:${JSON.stringify(language)},followSystemLanguage:false})`);
+          const labels=`document.body.innerText.includes(${JSON.stringify(sourceTitle)}) && document.body.innerText.includes(${JSON.stringify(program)}) && Array.from(document.querySelectorAll('[role=combobox]')).some(el=>el.textContent.trim()===${JSON.stringify(blend)})`;
+          for(let i=0;i<100 && !await inspect(labels);i++)await delay(50);
+          assert.ok(await inspect(labels),'双预览和混合模式实时切换 '+language);
+        }
         await inspect(`document.querySelector('${selector}').scrollIntoView({block:'center'})`);
         await click(selector);
         for(let i=0;i<120 && !await inspect(`document.querySelector('${selector}')?.getAttribute('aria-checked')==='true'`);i++)await delay(100);
-        assert.deepEqual((await current()).clips.find(c=>c.id===video.id).beauty,{enabled:true,smooth:38,brighten:15});
+        assert.deepEqual((await current()).clips.find(c=>c.id===video.id).beauty,{enabled:true,smooth:38,brighten:15,slimFace:0,slimWaist:0});
+        assert.ok(await inspect("['瘦脸','瘦腰'].every(label=>document.body.innerText.includes(label))"));
+        assert.equal(await inspect(splitOpen),false,'调节美颜时中央只显示时间线画面');
         assert.ok(await inspect("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('按住看原片'))"));
         const savedWithBeauty=await current();
         await inspect("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('按住看原片')).focus()");
@@ -271,9 +321,10 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
       await assert.rejects(undo(),/最近一次编辑/);
       saved = manual;
     }
-    if(portrait){
+    if(portrait || body){
       const state=await run('cut.timeline.get');
-      await run('cut.timeline.edit',{timelineRevision:state.timelineRevision,steps:[{op:'beauty.set',clipId:video.id,smooth:75,brighten:85}]});
+      const settings=body?{smooth:0,brighten:0,slimWaist:100}:{smooth:75,brighten:85};
+      await run('cut.timeline.edit',{timelineRevision:state.timelineRevision,steps:[{op:'beauty.set',clipId:video.id,...settings}]});
       saved=await run('cut.timeline.get');
     }
     const request = {timelineRevision:saved.timelineRevision,requestId:'export-1'};
@@ -294,7 +345,7 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
     const probe = JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',file]));
     assert.ok(probe.streams.some(s=>s.codec_name==='h264') && probe.streams.some(s=>s.codec_name==='aac'));
     assert.ok(Math.abs(Number(probe.format.duration)-after.durationFrames/after.fps)<0.08);
-    if(portrait){
+    if(portrait || body){
       const {nativeImage}=require('electron');
       const beforeImage=nativeImage.createFromPath(path.join(root,'before.png'));
       const {width,height}=beforeImage.getSize();
@@ -303,12 +354,12 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
       const exported=execFileSync('ffmpeg',['-v','error','-i',file,'-frames:v','1','-vf','scale='+width+':'+height,'-pix_fmt','bgra','-f','rawvideo','pipe:1']);
       let samples=0,originalError=0,previewError=0;
       for(let offset=1;offset<original.length;offset+=4){
-        if(preview[offset]-original[offset]<8)continue;
+        if((body?Math.abs(preview[offset]-original[offset]):preview[offset]-original[offset])<8)continue;
         samples++;
         originalError+=Math.abs(exported[offset]-original[offset]);
         previewError+=Math.abs(exported[offset]-preview[offset]);
       }
-      assert.ok(samples>30 && previewError<originalError*0.5,'导出人像应保留预览中的提亮');
+      assert.ok(samples>30 && previewError<originalError*0.5,'导出应保留预览中的人像效果');
       console.log(JSON.stringify({beautyExport:{samples,meanError:previewError/samples,originalError:originalError/samples}}));
     }
     const editor = BrowserWindow.getAllWindows().find(w=>w.getTitle().includes('剪辑工作室'));
@@ -317,6 +368,101 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
     assert.ok(fs.statSync(file).size>0);
     assert.equal((await catalog()).total,list.total);
     assert.deepEqual((await run('cut.timeline.get')).clips,saved.clips);
+    if(portrait){
+      const hairline=process.env.CUT_QA_HAIRLINE;
+      if(hairline)fs.copyFileSync(hairline,path.join(dir,'美颜照片.png'));
+      else execFileSync('ffmpeg',['-v','error','-i',portrait,'-vf','crop=256:256:90:0,scale=512:512','-frames:v','1',path.join(dir,'美颜照片.png')]);
+      const photo=(await run('cut.media.list')).items.find(item=>item.name==='美颜照片.png');
+      const timeline=await run('cut.timeline.create',{...payload,...(hairline&&{width:382,height:578}),name:'图片与动效合成'});
+      await run('cut.timeline.open',{timelineId:timeline.timelineId});
+      const current=()=>run('cut.timeline.get');
+      await run('cut.clip.append',{mediaId:photo.id,timelineRevision:(await current()).timelineRevision});
+      const editor=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().includes('/editor/'));
+      const evaluate=code=>editor.webContents.executeJavaScript(code);
+      async function waitFor(test){
+        for(let i=0;i<100;i++){if(await evaluate(test))return;await delay(50);}
+        console.error((await evaluate('document.querySelector(\'[data-tangram-properties-panel="open"]\')?.innerText'))?.slice(-1800));
+        throw Error('未出现 '+test);
+      }
+      async function press(element){
+        const point=await evaluate('(()=>{const e='+element+';e.scrollIntoView({block:"nearest"});const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()');
+        for(const type of ['mouseDown','mouseUp'])editor.webContents.sendInputEvent({...point,type,button:'left',clickCount:1});
+      }
+      const panel='[data-tangram-properties-panel="open"]';
+      const beauty=panel+' [role="switch"][aria-label="自然美颜"]';
+      async function readFrame(){
+        const res=await client.callTool({name:'run_command',arguments:{command:'cut.timeline.preview',args:{frames:[1],timelineRevision:(await current()).timelineRevision}}});
+        assert.ok(!res.isError,JSON.stringify(res.content).slice(0,256));
+        return require('electron').nativeImage.createFromBuffer(Buffer.from(res.content.find(x=>x.type==='image').data,'base64'));
+      }
+      for(const kind of ['image','composition']){
+        const item=(await current()).clips.find(c=>c.type===kind);
+        assert.ok(item,kind);
+        const selector='[data-timeline-item][data-item-id="'+item.id+'"]';
+        await waitFor('document.querySelector('+JSON.stringify(selector)+') !== null');
+        await press('document.querySelector('+JSON.stringify(selector)+')');
+        const tab=(label)=>'Array.from(document.querySelectorAll('+JSON.stringify(panel+' [role="tab"]')+')).find(el=>el.textContent.trim()==='+JSON.stringify(label)+')';
+        async function selectTab(label){
+          const el=tab(label);
+          await waitFor('Boolean('+el+')');
+          await evaluate(el+'.focus()');
+          editor.webContents.sendInputEvent({type:'keyDown',keyCode:'Enter'});
+          editor.webContents.sendInputEvent({type:'keyUp',keyCode:'Enter'});
+          await waitFor(el+'?.getAttribute("aria-selected")==="true"');
+        }
+        await selectTab('视频');
+        await waitFor('Boolean(document.querySelector('+JSON.stringify(beauty)+'))');
+        const original=await readFrame();
+        fs.writeFileSync(path.join(root,kind+'-original.png'),original.toPNG());
+        const baseline=original.toBitmap();
+        if(hairline && kind==='image'){
+          await run('cut.timeline.edit',{timelineRevision:(await current()).timelineRevision,steps:[{op:'beauty.set',clipId:item.id,smooth:0,brighten:100}]});
+          const lit=await readFrame();
+          fs.writeFileSync(path.join(root,'forehead-lit.png'),lit.toPNG());
+          const pixels=lit.toBitmap(), {width,height}=lit.getSize();
+          function greenDelta(x1,y1,x2,y2,maxOriginal=255){
+            let delta=0,n=0;
+            for(let y=Math.round(y1*height);y<y2*height;y++)
+              for(let x=Math.round(x1*width);x<x2*width;x++){
+                const j=(y*width+x)*4+1;
+                if(baseline[j]>maxOriginal)continue;
+                delta+=pixels[j]-baseline[j];n++;
+              }
+            return delta/n;
+          }
+          const top=greenDelta(.32,.008,.66,.019), forehead=greenDelta(.32,.064,.66,.09);
+          // Sample dark brow hairs across the arch, excluding skin between hairs.
+          const hair=greenDelta(.025,.03,.055,.09), brow=greenDelta(.19,.14,.32,.179,55);
+          const leftInnerSkin=greenDelta(.388,.152,.407,.163);
+          const rightInnerSkin=greenDelta(.613,.154,.628,.168);
+          console.log(JSON.stringify({hairline:{top,forehead,hair,brow,leftInnerSkin,rightInnerSkin}}));
+          assert.ok(top>4 && top>forehead*.5 && hair<2 && brow<3,'额顶皮肤应提亮，保留头发与眉毛');
+          assert.ok(leftInnerSkin>9 && rightInnerSkin>9,'左右眉头旁的皮肤应随额头提亮');
+          await run('cut.timeline.undo',{timelineRevision:(await current()).timelineRevision});
+        }
+        await run('cut.timeline.edit',{timelineRevision:(await current()).timelineRevision,steps:[{op:'beauty.set',clipId:item.id,smooth:0,brighten:0,slimFace:100}]});
+        assert.equal((await current()).clips.find(c=>c.id===item.id).beauty.slimFace,100);
+        const rendered=await readFrame();
+        fs.writeFileSync(path.join(root,kind+'-beauty.png'),rendered.toPNG());
+        const pixels=rendered.toBitmap();
+        let changes=0;
+        for(let j=1;j<pixels.length;j+=4)if(Math.abs(pixels[j]-baseline[j])>4)changes++;
+        assert.ok(changes>20,kind+' 美颜没有反映在预览上');
+        console.log(JSON.stringify({beautyPanel:kind,changedPixels:changes}));
+        await run('cut.timeline.undo',{timelineRevision:(await current()).timelineRevision});
+        if(kind==='image'){
+          await selectTab('动画');
+          const create='Array.from(document.querySelectorAll("button")).find(el=>el.textContent.trim()==="创建动效剪辑")';
+          await waitFor('Boolean('+create+')');
+          await evaluate(create+'.click()');
+          const edit='Array.from(document.querySelectorAll(\'[role="tab"]\')).find(el=>el.textContent.trim()==="剪辑")';
+          await waitFor('Boolean('+edit+')');
+          await press(edit);
+          await evaluate('Array.from(document.querySelectorAll("button")).find(el=>el.textContent.trim()==="主时间线")?.click()');
+          for(let i=0;i<80 && !(await current()).clips.some(c=>c.type==='composition');i++)await delay(50);
+        }
+      }
+    }
     console.log(JSON.stringify({passed:true,builtin:candidate.version,commands:list.total,frames:after.durationFrames,
       duration:probe.format.duration,codecs:probe.streams.map(s=>s.codec_name),file},null,2));
     await client.close(); app.exit(0);

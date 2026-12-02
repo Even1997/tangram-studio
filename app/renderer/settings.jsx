@@ -15,25 +15,10 @@ const tabs=[['general','settings'],['appearance','style'],['canvas','canvas'],['
 const groups=[['workHabits',['general','appearance','canvas','shortcuts']],['connectionsGroup',['notifications','models','mcp']],['applicationGroup',['storage','updates','about']]];
 const keys={general:['language','followSystemLanguage','restoreProject','startupWorkspace'],appearance:['theme','zoom','reduceMotion'],canvas:['grid','canvasGridSize','canvasSnap','canvasWheel','canvasMinimap'],notifications:['notifyTasks','sounds'],storage:['dataDir','cache','backup'],models:['image','analysis','text','imageConcurrency'],mcp:['mcpEnabled','copyConfig'],shortcuts:Object.keys(definitions),updates:['autoCheck','autoDownload','check','download','install'],about:['currentVersion','platformInfo','license','source']};
 export function SettingsWorkspace({openModels,modelsOpen}){
-  const [cut,setCut]=useState(null);
   const {value,save,status,error,ready,t,locale,update,setUpdate,requestUpdatePrompt}=usePreferences();
   const [tab,setTab]=useState('general'),[query,setQuery]=useState(''),[info,setInfo]=useState(null),[storage,setStorage]=useState(null),[models,setModels]=useState(null),[mcp,setMcp]=useState(null),[busy,setBusy]=useState(false),[failure,setFailure]=useState(''),[notice,setNotice]=useState(''),[confirm,setConfirm]=useState(null);
   const perform=async action=>{setBusy(true);setFailure('');setNotice('');try{await action();}catch(e){setFailure(t(e.message)||e.message);}finally{setBusy(false);}};
   const patch=p=>perform(()=>save(p));
-  useEffect(()=>{
-    if(tab!=='updates')return;
-    let live=true;
-    window.tugou.listStudios().then(rows=>{if(live)setCut(rows.find(item=>item.id==='cut'));})
-      .catch(e=>{if(live)setFailure(e.message);});
-    return()=>{live=false;};
-  },[tab]);
-  const updateCut=()=>perform(async()=>{
-    const rows=cut?.updateAvailable ? await window.tugou.studioAction('cut','update') : await window.tugou.listStudios(true);
-    if(!Array.isArray(rows))throw Error(rows?.message||'无法读取剪辑版本');
-    const next=rows.find(item=>item.id==='cut');
-    setCut(next);
-    if(next)setNotice(cut?.updateAvailable ? '剪辑已更新至 v'+next.version : next.updateAvailable ? '发现剪辑新版本 v'+next.availableVersion : '剪辑已是最新版本');
-  });
   useEffect(()=>{let live=true;Promise.all([window.tugou.settings('get'),window.tugou.update('status')]).then(([i,u])=>{if(live){setInfo(i);setUpdate(u);}}).catch(e=>live&&setFailure(e.message));return()=>{live=false;};},[]);
   useEffect(()=>{let live=true;const request=tab==='storage'?window.tugou.settings('storage'):tab==='models'?window.tugou.listSuppliers():tab==='mcp'?window.tugou.settings('mcpStatus'):null;request?.then(result=>{if(!live)return;if(tab==='storage')setStorage(result);if(tab==='models')setModels(result);if(tab==='mcp')setMcp(result);}).catch(e=>live&&setFailure(e.message));return()=>{live=false;};},[tab,modelsOpen]);
   const toggle=(key,hint,disabled=false)=> <Row label={t(key)} hint={hint&&t(hint)}><button className="settings-switch" role="switch" aria-label={t(key)} aria-checked={value[key]} disabled={busy||!ready||disabled} onClick={()=>patch({[key]:!value[key]})}><span/></button></Row>;
@@ -73,9 +58,6 @@ export function SettingsWorkspace({openModels,modelsOpen}){
           {current.status==='available'&&<Button primary disabled={busy} onClick={()=>checkUpdate('download')}>{t(manualDmg?'downloadDmg':'download')}</Button>}{current.status==='ready'&&<Button primary disabled={busy} onClick={()=>manualDmg?checkUpdate('openInstaller'):setConfirm('install')}>{t(manualDmg?'openInstaller':'install')}</Button>}
         </div>
         {manualDmg&&current.status!=='ready'&&<p>{t('dmgUpdateHint')}</p>}
-        <Group icon="cut" title="内置剪辑"><Row label={cut?'剪辑 v'+cut.version:'剪辑'} hint={cut?.updateAvailable?'请先保存并关闭剪辑窗口，再更新。':undefined}>
-          <Button disabled={busy} onClick={updateCut}>{cut?.updateAvailable?'更新到 v'+cut.availableVersion:'检查剪辑更新'}</Button>
-        </Row></Group>
         <Group icon="sync" title={t('updatePolicyGroup')}>{toggle('autoCheck','autoCheckHint')}{toggle('autoDownload','autoDownloadHint')}
         <Row label={t('lastCheck')}><span>{current.lastChecked?new Date(current.lastChecked).toLocaleString(locale):t('never')}</span></Row></Group>
         {current.notes&&<details className="settings-notes"><summary>{t('releaseNotes')}</summary><ReleaseNotes text={current.notes} onLink={url=>perform(()=>window.tugou.settings('releaseLink',url))}/></details>}

@@ -33,7 +33,7 @@
     {"area":"宿主窗口、剪贴板和脏状态","status":"uiOnly","handlers":["copyText","copyImage","dirty","closeReady","window"],"commands":[],"note":"编辑自动更新脏状态，关闭窗口时由渲染进程回报保存结果。剪辑工作室的拖动、最小化、最大化、还原和关闭均为桌面操作。MCP 可通过 cut.timeline.get 核对重开后的时间线。"}
   ],
   "studioComponents": [
-    {"id":"cut","version":"0.1.15","commands":["cut.timeline.list","cut.timeline.create","cut.timeline.open","cut.media.list","cut.media.inspect","cut.media.frame","cut.timeline.get","cut.timeline.preview","cut.timeline.edit","cut.timeline.undo","cut.clip.append","cut.clip.trim","cut.export.start","cut.export.status"],"note":"从内置或更新后的签名清单动态发现。beauty.set 可设置或关闭视频片段美颜，cut.timeline.get 返回开关及强度；按住查看原片是界面操作。素材支持按磁盘子目录浏览；首页和顶栏定位到项目剪辑目录；目录与 MCP 使用同一份时间线。选择本地 ZIP 导入保留在界面。支持分镜、片段剪辑、已有字幕文案和混音。转场、特效、关键帧和自定义导出参数仍在工作台操作。"}
+    {"id":"cut","version":"0.1.20","commands":["cut.timeline.list","cut.timeline.create","cut.timeline.open","cut.media.list","cut.media.inspect","cut.media.frame","cut.timeline.get","cut.timeline.preview","cut.timeline.edit","cut.timeline.undo","cut.clip.append","cut.clip.trim","cut.export.start","cut.export.status"],"note":"从内置或更新后的签名清单动态发现。beauty.set 可设置或关闭视频、图片或合成片段的磨皮、提亮、瘦脸和单人瘦腰，cut.timeline.get 返回开关及强度；按住查看原片是界面操作。素材支持按磁盘子目录浏览；首页和顶栏定位到项目剪辑目录；目录与 MCP 使用同一份时间线。选择本地 ZIP 导入保留在界面。支持分镜、片段剪辑、已有字幕文案和混音。转场、特效、关键帧和自定义导出参数仍在工作台操作。"}
   ],
   "editor": [
     {"area":"Office 编辑器","status":"partial","commands":["word.open","word.setContent","excel.open","excel.addSheet","excel.renameSheet","excel.removeSheet","excel.formatRange","excel.mergeRange","excel.editRowsColumns"],"note":"支持指定文稿、富文本及工作表编排。界面内的选区和鼠标操作由用户控制。"},

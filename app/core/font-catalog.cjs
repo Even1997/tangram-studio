@@ -5,11 +5,17 @@ const {builtinFonts,findBuiltinFont}=require('./builtin-fonts.cjs');
 const {fontFaces,builtinFace,nearestWeight}=require('./font-weights.cjs');
 const {fail}=require('./automation-commands.cjs');
 let cached,expires=0;
+let userFaces=new Map();
 function normalizeFonts(items){
-  const seen=new Set();return items.filter(item=>{
-    if(!item||typeof item.family!=='string'||!item.family.trim()||/[\p{C}]/u.test(item.family))return false;
-    const key=item.family.toLowerCase();if(seen.has(key))return false;seen.add(key);return true;
-  }).map(f=>({family:f.family,name:f.name||f.family,aliases:Array.isArray(f.aliases)?f.aliases:[],weights:[...new Set((Array.isArray(f.weights)?f.weights:[400]).filter(w=>Number.isInteger(w)&&w>=1&&w<=1000))].sort((a,b)=>a-b)})).sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+  const families=new Map();
+  for(const item of items){
+    if(!item||typeof item.family!=='string'||!item.family.trim()||/[\p{C}]/u.test(item.family))continue;
+    const key=item.family.toLowerCase(),font=families.get(key)||{family:item.family,name:item.name||item.family,aliases:[],weights:[]};
+    font.aliases=[...new Set([...font.aliases,...(Array.isArray(item.aliases)?item.aliases:[])])];
+    font.weights=[...new Set([...font.weights,...(Array.isArray(item.weights)?item.weights:[400])].filter(w=>Number.isInteger(w)&&w>=1&&w<=1000))].sort((a,b)=>a-b);
+    families.set(key,font);
+  }
+  return [...families.values()].sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
 }
 async function localFonts(){
   if(cached&&Date.now()<expires)return cached;
@@ -20,11 +26,29 @@ async function localFonts(){
       return normalizeFonts(macFonts(JSON.parse(stdout)));
     }
     if(process.platform!=='win32')throw Error('当前本机字体枚举支持 Windows 和 macOS');
-    const script="[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName PresentationCore; @([System.Windows.Media.Fonts]::SystemFontFamilies | ForEach-Object { $names=$_.FamilyNames; $name=$names[[System.Windows.Markup.XmlLanguage]::GetLanguage('zh-cn')]; if(!$name){$name=$_.Source}; @{family=$_.Source; name=$name; aliases=@($names.Values); weights=@($_.GetTypefaces() | Where-Object {$_.Style -eq [System.Windows.FontStyles]::Normal} | ForEach-Object {$_.Weight.ToOpenTypeWeight()} | Sort-Object -Unique)} }) | ConvertTo-Json -Compress -Depth 3";
-    const {stdout}=await promisify(execFile)(path.join(process.env.SystemRoot||'C:\\Windows','System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:15000,maxBuffer:2*1024*1024,encoding:'utf8'});
-    return normalizeFonts(JSON.parse(stdout.replace(/^\uFEFF/,'')));
+    const script=await fs.readFile(path.join(__dirname,'windows-fonts.ps1'),'utf8');
+    const {stdout}=await promisify(execFile)(path.join(process.env.SystemRoot||'C:\\Windows','System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:60000,maxBuffer:16*1024*1024,encoding:'utf8'});
+    const records=JSON.parse(stdout.replace(/^\uFEFF/,''));
+    const registered=new Map();
+    for(const record of records.filter(r=>r.userFaces?.length)){
+      for(const name of new Set([record.family,...record.aliases].map(n=>n.toLowerCase()))){
+        registered.set(name,[...(registered.get(name)||[]),...record.userFaces]);
+      }
+    }
+    userFaces=registered;
+    return normalizeFonts(records);
   })();expires=Date.now()+60000;
   try{return await cached;}catch(e){cached=null;throw e;}
+}
+async function userFontData(family,weight,italic){
+  if(process.platform!=='win32'||typeof family!=='string')return null;
+  try{await localFonts();}catch{return null;} // Let Windows resolve ordinary system faces if enumeration fails.
+  const registered=userFaces.get(family.toLowerCase());
+  if(!registered)return null;
+  const matching=registered.filter(f=>f.italic===italic),candidates=matching.length?matching:registered;
+  const best=nearestWeight(candidates.map(f=>f.weight),weight),face=candidates.find(f=>f.weight===best);
+  if((await fs.stat(face.file)).size>64*1024*1024)throw Error('本机字体文件超过 64 MiB');
+  return {bytes:await fs.readFile(face.file),weight:face.weight,italic:face.italic};
 }
 async function fontLibrary(service){
   const {projects}=await service.dispatch('font.project.list',{},{}),custom=[];
@@ -75,4 +99,4 @@ async function fontFace(service,{projectId,jobId,source,family,fontWeight},allow
   const resource=asset.sha256+'.ttf';await atomicWrite(await safePath(service.root,'resources',resource),bytes);
   return {fontFamily:p.name,fontSource:null,fontResource:{resource,projectId,jobId}};
 }
-module.exports={normalizeFonts,localFonts,fontLibrary,fontFace,downloadFont};
+module.exports={normalizeFonts,localFonts,userFontData,fontLibrary,fontFace,downloadFont};
