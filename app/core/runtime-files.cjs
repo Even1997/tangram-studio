@@ -266,8 +266,35 @@ async function extractArchive(archive, folder, options, signal) {
         }
       },
     });
-    await pipeline(createReadStream(archive), extractor, { signal });
+    const needMeter = Boolean(options.expectedSha256 || options.onProgress);
+    let digestHash = options.expectedSha256 ? createHash("sha256") : null;
+    const total = options.totalBytes || (needMeter ? (await fs.stat(archive)).size : 0) || 1;
+    let readBytes = 0, lastReport = 0;
+    const source = createReadStream(archive, { highWaterMark: 1024 * 1024 });
+    if (needMeter) {
+      const meter = new Transform({
+        transform(chunk, _encoding, done) {
+          readBytes += chunk.length;
+          if (digestHash) digestHash.update(chunk);
+          if (options.onProgress) {
+            const now = Date.now();
+            if (now - lastReport >= 80 || readBytes >= total) {
+              lastReport = now;
+              options.onProgress(Math.min(readBytes, total), total);
+            }
+          }
+          done(null, chunk);
+        },
+      });
+      await pipeline(source, meter, extractor, { signal });
+    } else {
+      await pipeline(source, extractor, { signal });
+    }
     if (failure) throw failure;
+    if (digestHash && digestHash.digest("hex") !== options.expectedSha256) {
+      throw Error("剪辑组件包校验失败");
+    }
+    if (options.onProgress) options.onProgress(total, total);
   } else throw Error("组件压缩格式无效");
   if (!written) throw Error("压缩包缺少所需组件");
 }

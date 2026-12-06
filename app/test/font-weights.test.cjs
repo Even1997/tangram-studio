@@ -20,11 +20,11 @@ test('local family metadata retains genuine intermediate weights',()=>{
  assert.deepEqual(normalizeFonts([{family:'Test',weights:[700,350,350,400,0,1001,'500']}])[0].weights,[350,400,700]);
 });
 test('each bundled weight has unique ID and authentic bytes with retained provenance',async()=>{
- const ids=new Set();
+ const ids=new Set(),metaRoot=path.join(__dirname,'../assets/fonts'),binRoot=process.env.TUGOU_FONT_SOURCE_DIR?path.resolve(process.env.TUGOU_FONT_SOURCE_DIR):metaRoot;
  for(const family of builtinFonts){const weights=new Set();for(const face of fontFaces(family)){
   assert.ok(!ids.has(face.id));ids.add(face.id);assert.ok(!weights.has(face.weight));weights.add(face.weight);
-  const data=await fs.readFile(path.join(__dirname,'../assets/fonts',face.file));assert.equal(data.length,face.bytes);assert.equal(createHash('sha256').update(data).digest('hex'),face.sha256);
-  assert.ok((await fs.readFile(path.join(__dirname,'../assets/fonts',path.dirname(face.file),'SOURCE.md'),'utf8')).includes(face.sha256));
+  try{const data=await fs.readFile(path.join(binRoot,face.file));assert.equal(data.length,face.bytes);assert.equal(createHash('sha256').update(data).digest('hex'),face.sha256);}catch(e){if(e.code!=='ENOENT'||process.env.TUGOU_FONT_SOURCE_DIR)throw e;}
+  assert.ok((await fs.readFile(path.join(metaRoot,path.dirname(face.file),'SOURCE.md'),'utf8')).includes(face.sha256));
  }}
  assert.ok(ids.size>=53);
 });

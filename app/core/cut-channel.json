@@ -2,7 +2,7 @@
   "offer": {
     "id": "cut",
     "apiVersion": 1,
-    "version": "0.1.20",
+    "version": "0.1.21",
     "name": "剪辑工作室",
     "mcp": [
       {
@@ -29,10 +29,40 @@
       },
       {
         "name": "cut.timeline.get",
-        "description": "读取当前剪辑时间线、轨道、片段 ID、起始帧、时长和编辑版本。",
+        "description": "读取当前剪辑时间线（或活动子合成）的实时上下文：画幅、帧率、播放头帧号、选中片段、出入点、标记点、转场列表、轨道及全部片段属性（变换、变速、调色滤镜、关键帧、字幕样式、自动闪避、动态台词与美颜）和编辑版本。",
         "effect": "read",
         "properties": {},
         "required": []
+      },
+      {
+        "name": "cut.timeline.navigate",
+        "description": "进出子合成（动效剪辑/复合片段）或返回主时间线，后续读取、预览与编辑作用于目标时间线。",
+        "effect": "file",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "root",
+              "back",
+              "enter"
+            ]
+          },
+          "clipId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "action=enter 时可传时间线上的合成片段 ID"
+          },
+          "compositionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "action=enter 时也可直接传子合成 ID"
+          }
+        },
+        "required": [
+          "action"
+        ]
       },
       {
         "name": "cut.clip.append",
@@ -94,7 +124,7 @@
       },
       {
         "name": "cut.export.start",
-        "description": "将完整时间线加入 MP4 导出队列，返回 jobId，完成后写入当前项目的成片目录。",
+        "description": "将主时间线（或出入点局部区间）加入视频 MP4 或纯音频（WAV/MP3/AAC）导出队列，支持自定义分辨率、画质与烧录字幕开关，完成后写入当前项目的成片目录。",
         "effect": "file",
         "properties": {
           "requestId": {
@@ -107,10 +137,82 @@
             "minLength": 1,
             "maxLength": 512,
             "description": "cut.timeline.get 最近返回的 timelineRevision"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "video",
+              "audio"
+            ],
+            "description": "导出模式，默认 video（MP4），传 audio 导出纯音频"
+          },
+          "audioFormat": {
+            "type": "string",
+            "enum": [
+              "wav",
+              "mp3",
+              "aac"
+            ],
+            "description": "mode=audio 时的音频容器格式，默认 wav"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "ultra"
+            ],
+            "description": "编码质量档位，默认 high；快速预览样片可传 low 或 medium"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192
+          },
+          "useInOut": {
+            "type": "boolean",
+            "description": "传 true 且时间线已设置入点/出点时，仅导出出入点区间"
+          },
+          "burnSubtitles": {
+            "type": "boolean",
+            "description": "是否将跟片动态台词烧录进画面，默认 true"
           }
         },
         "required": [
           "requestId",
+          "timelineRevision"
+        ]
+      },
+      {
+        "name": "cut.export.subtitles",
+        "description": "提取当前时间线全部文字字幕与已启用动态台词，导出为标准 .srt 或 .vtt 外挂字幕文件并存入项目「成片」目录。",
+        "effect": "file",
+        "properties": {
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "srt",
+              "vtt"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
           "timelineRevision"
         ]
       },
@@ -145,6 +247,83 @@
         ]
       },
       {
+        "name": "cut.media.analyze",
+        "description": "离线分析音视频素材的静音气口区间（silences）、有声说话段（speechSegments）、音乐鼓点秒数与估算 BPM（beats）以及视频硬切镜头边界（sceneCuts），可直接用于自动去气口、踩点混剪与自动闪避。",
+        "effect": "read",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "silenceThresholdDb": {
+            "type": "number",
+            "minimum": -80,
+            "maximum": -5,
+            "description": "静音判定阈值（dB），默认 -38"
+          },
+          "minSilenceSeconds": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 30,
+            "description": "最短静音时长（秒），默认 0.35"
+          },
+          "detectBeats": {
+            "type": "boolean",
+            "description": "是否检测音频节拍峰值与 BPM，默认 true"
+          },
+          "detectScenes": {
+            "type": "boolean",
+            "description": "是否检测视频画面切换点，默认 true"
+          },
+          "sceneThreshold": {
+            "type": "number",
+            "minimum": 0.08,
+            "maximum": 0.9,
+            "description": "画面切镜灵敏度阈值，默认 0.28"
+          }
+        },
+        "required": [
+          "mediaId"
+        ]
+      },
+      {
+        "name": "cut.media.transcribe",
+        "description": "经七巧模型连接将项目音视频转写为带词级与句级时间戳的逐字稿（自动按文件指纹缓存，并同步写入剪辑台词库供 captions.apply 与界面台词面板共用）。",
+        "effect": "read",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "description": "ISO 语言代码，例如 zh、en；省略则自动识别"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "可选转写模型名，默认读取模型连接或 whisper-1"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "可选专有名词或上下文提示词"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "传 true 忽略本地缓存重新转写"
+          }
+        },
+        "required": [
+          "mediaId"
+        ]
+      },
+      {
         "name": "cut.media.frame",
         "description": "按素材内秒数取一帧 PNG，静态图片传 0。",
         "effect": "read",
@@ -163,6 +342,75 @@
         "required": [
           "mediaId",
           "seconds"
+        ]
+      },
+      {
+        "name": "cut.media.storyboard",
+        "description": "高效批量看片分镜图：传单个 mediaId 自动均匀采样（或按 timestamps）拼出带秒数角标的分镜接触表 PNG；或传 mediaIds（最多 16 个素材）一次生成多素材 B-roll 缩略总览图。",
+        "effect": "read",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "mediaIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 16,
+            "description": "单素材分镜采样格数，默认 9"
+          },
+          "timestamps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 86400
+            }
+          }
+        },
+        "required": []
+      },
+      {
+        "name": "cut.timeline.autoReframe",
+        "description": "离线智能人物追踪重构图（如 16:9 横屏一键适配 9:16 竖屏）：复用本地 MediaPipe 人脸与姿态检测将画面无黑边铺满当前画幅，并自动追踪说话人居中生成平滑跟拍位移动画，支持 cut.timeline.undo 单步撤销。",
+        "effect": "file",
+        "properties": {
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "clipIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "description": "省略则对当前时间线所有未锁定视频/图片片段执行重构图"
+          },
+          "trackKeyframes": {
+            "type": "boolean",
+            "description": "人物大幅移动时是否自动写入平滑跟拍关键帧，默认 true"
+          }
+        },
+        "required": [
+          "timelineRevision"
         ]
       },
       {
@@ -192,8 +440,173 @@
         ]
       },
       {
+        "name": "cut.timeline.captureFrame",
+        "description": "截取时间线指定帧、片段首/尾边界帧或当前播放头画面为高清 PNG，自动存入项目「剪辑帧」目录并返回图像块与可复用的 mediaId。",
+        "effect": "file",
+        "properties": {
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "frame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "clipId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "指定片段并配合 edge 截取该片段首帧或尾帧"
+          },
+          "edge": {
+            "type": "string",
+            "enum": [
+              "start",
+              "end"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "maxSize": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 3840
+          }
+        },
+        "required": [
+          "timelineRevision"
+        ]
+      },
+      {
+        "name": "cut.ai.generateVideo",
+        "description": "联动七巧视频生成能力为时间线补镜头或生成平滑过渡：可传 leftClipId + rightClipId 自动截取相邻切点首尾帧生成过渡视频，传单侧片段/帧号做首帧延展，或仅传 prompt 生成同画幅 B-roll。完成后用 cut.ai.videoStatus 取 mediaId 并插入时间线。",
+        "effect": "file",
+        "properties": {
+          "timelineRevision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,80}$",
+            "description": "本次视频生成的幂等 ID，重试沿用原值"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "leftClipId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "自动取该片段最后一帧作为生成视频首帧"
+          },
+          "rightClipId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "自动取该片段第一帧作为生成视频尾帧"
+          },
+          "firstFrame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "lastFrame": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "timelineRevision",
+          "requestId",
+          "prompt"
+        ]
+      },
+      {
+        "name": "cut.ai.videoStatus",
+        "description": "查询 cut.ai.generateVideo 提交的任务进度；生成完成后自动落盘至项目「AI镜头」目录并返回可直接插入轨道的 mediaId。",
+        "effect": "read",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "taskId"
+        ]
+      },
+      {
+        "name": "cut.ai.generateSpeech",
+        "description": "经七巧模型连接（OpenAI 兼容 /v1/audio/speech，支持云端或本机语音服务）将旁白文案生成配音音频并存入项目「AI配音」目录，返回可直接插入轨道的 mediaId。",
+        "effect": "file",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "voice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "音色名，默认 alloy；兼容供应商或本机自定义音色 ID"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "mp3",
+              "wav",
+              "aac"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      {
         "name": "cut.timeline.edit",
-        "description": "一次保存和撤销一批轨道、片段、文字字幕、混音和本地人像美颜操作。beauty.set 对视频、图片和合成片段支持磨皮、提亮、瘦脸 slimFace 和单人瘦腰 slimWaist，强度均为 0–100。时间线从第 0 帧起，素材入点 sourceIn 也按时间线帧率。步骤中的轨道或片段 ID 可用 $1、$2 引用先前步骤的主 ID；分割返回右段 ID。",
+        "description": "一次原子保存和单步撤销一批轨道、粗剪去气口（silence.cut）、画面变换与裁切（clip.transform）、变速倒放（clip.speed）、38 种转场（transition.set/remove）、预设字幕与跟片动态台词（text.add/set、captions.apply）、WebGPU 调色滤镜（effect.set/remove）、缓动关键帧（keyframe.set/clear）、配乐自动闪避（audio.duck）、混音、人像美颜（beauty.set）及标记/播放头操作。步骤中的 ID 可用 $1、$2 引用前序步骤返回的主 ID。",
         "effect": "file",
         "properties": {
           "timelineRevision": {
@@ -204,7 +617,7 @@
           "steps": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 64,
+            "maxItems": 128,
             "items": {
               "oneOf": [
                 {
@@ -240,6 +653,188 @@
                       "type": "number",
                       "minimum": 0,
                       "maximum": 100
+                    },
+                    "preset": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "natural",
+                        "radiant",
+                        "sculpt"
+                      ]
+                    },
+                    "intensity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 150
+                    },
+                    "protectBackground": {
+                      "type": "boolean"
+                    },
+                    "skinTexture": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "skinTone": {
+                      "type": "number",
+                      "minimum": -100,
+                      "maximum": 100
+                    },
+                    "rosy": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "darkCircle": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "nasolabial": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "brightEye": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "whitenTeeth": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "contour": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "cheekbone": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "chinLength": {
+                      "type": "number",
+                      "minimum": -100,
+                      "maximum": 100
+                    },
+                    "chinShape": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "forehead": {
+                      "type": "number",
+                      "minimum": -100,
+                      "maximum": 100
+                    },
+                    "smallHead": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "enlargeEye": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "eyeDistance": {
+                      "type": "number",
+                      "minimum": -100,
+                      "maximum": 100
+                    },
+                    "slimNose": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "mouthSize": {
+                      "type": "number",
+                      "minimum": -100,
+                      "maximum": 100
+                    },
+                    "smile": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "slimBody": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "longLegs": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "slimThigh": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "slimCalf": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "slimArm": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "shoulder": {
+                      "type": "number",
+                      "minimum": -100,
+                      "maximum": 100
+                    },
+                    "lipstick": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "lipstickColor": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "blush": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "blushColor": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "eyebrow": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "targets": {
+                      "type": "array",
+                      "maxItems": 4,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "intensity": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 150
+                          }
+                        },
+                        "required": [
+                          "enabled",
+                          "intensity"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -334,6 +929,15 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 2147483647
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "strict",
+                        "ripple",
+                        "overwrite"
+                      ],
+                      "description": "默认 strict（要求空闲）；ripple 自动分割并推开后续全部片段；overwrite 覆盖目标区间"
                     }
                   },
                   "required": [
@@ -341,6 +945,147 @@
                     "trackId",
                     "mediaId",
                     "from"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "clip.replace"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "mediaId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "sourceIn": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId",
+                    "mediaId"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "clip.splitEdit"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "edge": {
+                      "type": "string",
+                      "enum": [
+                        "start",
+                        "end"
+                      ]
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "audio",
+                        "video"
+                      ]
+                    },
+                    "deltaFrames": {
+                      "type": "integer",
+                      "minimum": -3600,
+                      "maximum": 3600,
+                      "description": "J-Cut 常用 edge=start, target=audio, deltaFrames=-15（人声提前15帧入画）；L-Cut 常用 edge=end, target=audio, deltaFrames=15"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId",
+                    "edge",
+                    "target",
+                    "deltaFrames"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "roughcut.assemble"
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "startFrame": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "gapFrames": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 600
+                    },
+                    "autoZoomJumpCuts": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 2,
+                      "description": "同一素材相邻跳切时自动交替缩放倍率（如 1.12），消除跳切生硬感"
+                    },
+                    "jCutFrames": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 90,
+                      "description": "相邻片段衔接处自动让人声提前入画的帧数"
+                    },
+                    "segments": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 500,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 512
+                          },
+                          "startSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 86400
+                          },
+                          "endSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 86400
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "startSeconds",
+                          "endSeconds"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "segments"
                   ]
                 },
                 {
@@ -451,6 +1196,293 @@
                   "additionalProperties": false,
                   "properties": {
                     "op": {
+                      "const": "clip.transform"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "x": {
+                      "type": "number",
+                      "minimum": -32768,
+                      "maximum": 32768
+                    },
+                    "y": {
+                      "type": "number",
+                      "minimum": -32768,
+                      "maximum": 32768
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 32768
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 32768
+                    },
+                    "scale": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 16,
+                      "description": "相对适配画布尺寸的缩放倍率，例如 1.15 表示推近 15%"
+                    },
+                    "rotation": {
+                      "type": "number",
+                      "minimum": -3600,
+                      "maximum": 3600
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "cornerRadius": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 4096
+                    },
+                    "flipHorizontal": {
+                      "type": "boolean"
+                    },
+                    "flipVertical": {
+                      "type": "boolean"
+                    },
+                    "blendMode": {
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "dissolve",
+                        "darken",
+                        "multiply",
+                        "color-burn",
+                        "linear-burn",
+                        "lighten",
+                        "screen",
+                        "color-dodge",
+                        "linear-dodge",
+                        "overlay",
+                        "soft-light",
+                        "hard-light",
+                        "vivid-light",
+                        "linear-light",
+                        "pin-light",
+                        "hard-mix",
+                        "difference",
+                        "exclusion",
+                        "subtract",
+                        "divide",
+                        "hue",
+                        "saturation",
+                        "color",
+                        "luminosity"
+                      ]
+                    },
+                    "crop": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "left": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 0.95
+                        },
+                        "right": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 0.95
+                        },
+                        "top": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 0.95
+                        },
+                        "bottom": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 0.95
+                        },
+                        "softness": {
+                          "type": "number",
+                          "minimum": -1,
+                          "maximum": 1
+                        },
+                        "refit": {
+                          "type": "boolean"
+                        }
+                      },
+                      "minProperties": 1
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ],
+                  "minProperties": 3
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "clip.speed"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "speed": {
+                      "type": "number",
+                      "minimum": 0.1,
+                      "maximum": 16
+                    },
+                    "reversed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ],
+                  "minProperties": 3
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "transition.set"
+                    },
+                    "leftClipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "rightClipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "presentation": {
+                      "type": "string",
+                      "enum": [
+                        "fade",
+                        "barnDoor",
+                        "wipe",
+                        "slide",
+                        "split",
+                        "flip",
+                        "clockWipe",
+                        "iris",
+                        "dissolve",
+                        "additiveDissolve",
+                        "blurDissolve",
+                        "dipToColorDissolve",
+                        "nonAdditiveDissolve",
+                        "smoothCut",
+                        "sparkles",
+                        "glitch",
+                        "pixelate",
+                        "chromatic",
+                        "radialBlur",
+                        "liquidDistort",
+                        "lensWarpZoom",
+                        "lightLeakBurn",
+                        "filmGateSlip",
+                        "arrowIris",
+                        "crossIris",
+                        "diamondIris",
+                        "eyeIris",
+                        "hexagonIris",
+                        "ovalIris",
+                        "pentagonIris",
+                        "squareIris",
+                        "triangleIris",
+                        "boxShape",
+                        "heartShape",
+                        "starShape",
+                        "triangleLeftShape",
+                        "triangleRightShape",
+                        "bandWipe",
+                        "centerWipe",
+                        "edgeWipe",
+                        "radialWipe",
+                        "spiralWipe",
+                        "venetianBlindWipe",
+                        "xWipe"
+                      ]
+                    },
+                    "durationInFrames": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 600
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "from-left",
+                        "from-right",
+                        "from-top",
+                        "from-bottom"
+                      ]
+                    },
+                    "alignment": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "timing": {
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "ease-in",
+                        "ease-out",
+                        "ease-in-out"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "leftClipId",
+                    "rightClipId"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "transition.remove"
+                    },
+                    "transitionId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "leftClipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "rightClipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "minProperties": 2
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
                       "const": "text.add"
                     },
                     "trackId": {
@@ -484,9 +1516,27 @@
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
+                        "preset": {
+                          "type": "string",
+                          "enum": [
+                            "clean-title",
+                            "poster",
+                            "outline-pill",
+                            "lower-third",
+                            "speaker-card",
+                            "cinematic",
+                            "quote",
+                            "neon",
+                            "headline-stack",
+                            "breaking-update",
+                            "event-card",
+                            "launch-stack",
+                            "badge"
+                          ]
+                        },
                         "color": {
                           "type": "string",
-                          "pattern": "^#[0-9a-fA-F]{6}$"
+                          "maxLength": 64
                         },
                         "fontSize": {
                           "type": "integer",
@@ -498,6 +1548,25 @@
                           "minLength": 1,
                           "maxLength": 128
                         },
+                        "fontWeight": {
+                          "type": "string",
+                          "enum": [
+                            "normal",
+                            "medium",
+                            "semibold",
+                            "bold"
+                          ]
+                        },
+                        "fontStyle": {
+                          "type": "string",
+                          "enum": [
+                            "normal",
+                            "italic"
+                          ]
+                        },
+                        "underline": {
+                          "type": "boolean"
+                        },
                         "textAlign": {
                           "type": "string",
                           "enum": [
@@ -505,9 +1574,83 @@
                             "center",
                             "right"
                           ]
+                        },
+                        "verticalAlign": {
+                          "type": "string",
+                          "enum": [
+                            "top",
+                            "middle",
+                            "bottom"
+                          ]
+                        },
+                        "lineHeight": {
+                          "type": "number",
+                          "minimum": 0.5,
+                          "maximum": 4
+                        },
+                        "letterSpacing": {
+                          "type": "number",
+                          "minimum": -50,
+                          "maximum": 200
+                        },
+                        "backgroundColor": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "backgroundRadius": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 512
+                        },
+                        "padding": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 256
+                        },
+                        "strokeColor": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "strokeWidth": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 64
+                        },
+                        "shadowColor": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "shadowBlur": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 128
+                        },
+                        "shadowOffsetX": {
+                          "type": "number",
+                          "minimum": -128,
+                          "maximum": 128
+                        },
+                        "shadowOffsetY": {
+                          "type": "number",
+                          "minimum": -128,
+                          "maximum": 128
+                        },
+                        "x": {
+                          "type": "number",
+                          "minimum": -32768,
+                          "maximum": 32768
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": -32768,
+                          "maximum": 32768
+                        },
+                        "width": {
+                          "type": "number",
+                          "minimum": 32,
+                          "maximum": 16384
                         }
                       },
-                      "required": [],
                       "minProperties": 1
                     }
                   },
@@ -550,9 +1693,27 @@
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
+                        "preset": {
+                          "type": "string",
+                          "enum": [
+                            "clean-title",
+                            "poster",
+                            "outline-pill",
+                            "lower-third",
+                            "speaker-card",
+                            "cinematic",
+                            "quote",
+                            "neon",
+                            "headline-stack",
+                            "breaking-update",
+                            "event-card",
+                            "launch-stack",
+                            "badge"
+                          ]
+                        },
                         "color": {
                           "type": "string",
-                          "pattern": "^#[0-9a-fA-F]{6}$"
+                          "maxLength": 64
                         },
                         "fontSize": {
                           "type": "integer",
@@ -564,6 +1725,25 @@
                           "minLength": 1,
                           "maxLength": 128
                         },
+                        "fontWeight": {
+                          "type": "string",
+                          "enum": [
+                            "normal",
+                            "medium",
+                            "semibold",
+                            "bold"
+                          ]
+                        },
+                        "fontStyle": {
+                          "type": "string",
+                          "enum": [
+                            "normal",
+                            "italic"
+                          ]
+                        },
+                        "underline": {
+                          "type": "boolean"
+                        },
                         "textAlign": {
                           "type": "string",
                           "enum": [
@@ -571,9 +1751,83 @@
                             "center",
                             "right"
                           ]
+                        },
+                        "verticalAlign": {
+                          "type": "string",
+                          "enum": [
+                            "top",
+                            "middle",
+                            "bottom"
+                          ]
+                        },
+                        "lineHeight": {
+                          "type": "number",
+                          "minimum": 0.5,
+                          "maximum": 4
+                        },
+                        "letterSpacing": {
+                          "type": "number",
+                          "minimum": -50,
+                          "maximum": 200
+                        },
+                        "backgroundColor": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "backgroundRadius": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 512
+                        },
+                        "padding": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 256
+                        },
+                        "strokeColor": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "strokeWidth": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 64
+                        },
+                        "shadowColor": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "shadowBlur": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 128
+                        },
+                        "shadowOffsetX": {
+                          "type": "number",
+                          "minimum": -128,
+                          "maximum": 128
+                        },
+                        "shadowOffsetY": {
+                          "type": "number",
+                          "minimum": -128,
+                          "maximum": 128
+                        },
+                        "x": {
+                          "type": "number",
+                          "minimum": -32768,
+                          "maximum": 32768
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": -32768,
+                          "maximum": 32768
+                        },
+                        "width": {
+                          "type": "number",
+                          "minimum": 32,
+                          "maximum": 16384
                         }
                       },
-                      "required": [],
                       "minProperties": 1
                     }
                   },
@@ -582,6 +1836,274 @@
                     "clipId"
                   ],
                   "minProperties": 3
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "captions.apply"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "preset": {
+                      "type": "string",
+                      "enum": [
+                        "clean-title",
+                        "poster",
+                        "outline-pill",
+                        "lower-third",
+                        "speaker-card",
+                        "cinematic",
+                        "quote",
+                        "neon",
+                        "headline-stack",
+                        "breaking-update",
+                        "event-card",
+                        "launch-stack",
+                        "badge"
+                      ]
+                    },
+                    "cues": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 2000,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "startSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 86400
+                          },
+                          "endSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 86400
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          }
+                        },
+                        "required": [
+                          "startSeconds",
+                          "endSeconds",
+                          "text"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "effect.set"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "effectType": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128,
+                      "description": "WebGPU 特效类型，例如 gpu-exposure、gpu-contrast、gpu-saturation、gpu-temperature、gpu-color-wheels、gpu-vignette、gpu-lut、gpu-gaussian-blur、gpu-chroma-key 等"
+                    },
+                    "effectId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "params": {
+                      "type": "object",
+                      "maxProperties": 64,
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 512
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId",
+                    "effectType"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "effect.remove"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "effectId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "effectType": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ],
+                  "minProperties": 3
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "keyframe.set"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "property": {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "y",
+                        "width",
+                        "height",
+                        "anchorX",
+                        "anchorY",
+                        "rotation",
+                        "opacity",
+                        "cornerRadius",
+                        "cropLeft",
+                        "cropRight",
+                        "cropTop",
+                        "cropBottom",
+                        "cropSoftness",
+                        "volume",
+                        "textStyleScale",
+                        "fontSize",
+                        "lineHeight",
+                        "textPadding",
+                        "backgroundRadius",
+                        "textShadowOffsetX",
+                        "textShadowOffsetY",
+                        "textShadowBlur",
+                        "strokeWidth"
+                      ]
+                    },
+                    "frame": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647,
+                      "description": "片段内局部帧偏移（0 为该片段首帧）"
+                    },
+                    "value": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    },
+                    "easing": {
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "ease-in",
+                        "ease-out",
+                        "ease-in-out",
+                        "hold"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId",
+                    "property",
+                    "frame",
+                    "value"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "keyframe.clear"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "property": {
+                      "type": "string",
+                      "enum": [
+                        "x",
+                        "y",
+                        "width",
+                        "height",
+                        "anchorX",
+                        "anchorY",
+                        "rotation",
+                        "opacity",
+                        "cornerRadius",
+                        "cropLeft",
+                        "cropRight",
+                        "cropTop",
+                        "cropBottom",
+                        "cropSoftness",
+                        "volume",
+                        "textStyleScale",
+                        "fontSize",
+                        "lineHeight",
+                        "textPadding",
+                        "backgroundRadius",
+                        "textShadowOffsetX",
+                        "textShadowOffsetY",
+                        "textShadowBlur",
+                        "strokeWidth"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ]
                 },
                 {
                   "type": "object",
@@ -616,6 +2138,365 @@
                     "clipId"
                   ],
                   "minProperties": 3
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "audio.normalize"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "targetLufs": {
+                      "type": "number",
+                      "minimum": -36,
+                      "maximum": -6,
+                      "description": "目标响度（LUFS），默认 -16"
+                    },
+                    "voiceClarity": {
+                      "type": "boolean",
+                      "description": "传 true 同时启用 85Hz 低切去环境轰鸣与 3.2kHz 人声清晰度增强 EQ"
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "captions.split"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "style": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "enum": [
+                            "clean-title",
+                            "poster",
+                            "outline-pill",
+                            "lower-third",
+                            "speaker-card",
+                            "cinematic",
+                            "quote",
+                            "neon",
+                            "headline-stack",
+                            "breaking-update",
+                            "event-card",
+                            "launch-stack",
+                            "badge"
+                          ]
+                        },
+                        "color": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "fontSize": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 1024
+                        },
+                        "fontFamily": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "fontWeight": {
+                          "type": "string",
+                          "enum": [
+                            "normal",
+                            "medium",
+                            "semibold",
+                            "bold"
+                          ]
+                        },
+                        "strokeColor": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "strokeWidth": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 64
+                        },
+                        "backgroundColor": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "backgroundRadius": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 512
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": -32768,
+                          "maximum": 32768
+                        }
+                      },
+                      "minProperties": 1
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "clipId"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "audio.duck"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512,
+                      "description": "侧链模式：作为触发源的人声片段 ID"
+                    },
+                    "sourceTrackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512,
+                      "description": "侧链模式：整条人声轨道 ID"
+                    },
+                    "targetTrackIds": {
+                      "type": "array",
+                      "maxItems": 32,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      }
+                    },
+                    "bgmClipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512,
+                      "description": "关键帧包络模式：目标配乐片段 ID（配合 speechSegments 使用）"
+                    },
+                    "speechSegments": {
+                      "type": "array",
+                      "maxItems": 2000,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "startSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 86400
+                          },
+                          "endSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 86400
+                          }
+                        },
+                        "required": [
+                          "startSeconds",
+                          "endSeconds"
+                        ]
+                      }
+                    },
+                    "duckDb": {
+                      "type": "number",
+                      "minimum": -48,
+                      "maximum": -1
+                    },
+                    "attackSeconds": {
+                      "type": "number",
+                      "minimum": 0.02,
+                      "maximum": 2
+                    },
+                    "releaseSeconds": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "minProperties": 2
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "silence.cut"
+                    },
+                    "clipId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "trackId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "ranges": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 2000,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "startSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 86400
+                          },
+                          "endSeconds": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 86400
+                          }
+                        },
+                        "required": [
+                          "startSeconds",
+                          "endSeconds"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "ranges"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "marker.set"
+                    },
+                    "markerId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "frame": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "color": {
+                      "type": "string",
+                      "maxLength": 32
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "frame"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "marker.remove"
+                    },
+                    "markerId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "clearAll": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "minProperties": 2
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "const": "cursor.set"
+                    },
+                    "playheadFrame": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    },
+                    "inPoint": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 2147483647
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "outPoint": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "selectedClipIds": {
+                      "type": "array",
+                      "maxItems": 200,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      }
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "minProperties": 2
                 }
               ]
             }
@@ -700,18 +2581,47 @@
         "required": [
           "timelineId"
         ]
+      },
+      {
+        "name": "cut.timeline.duplicate",
+        "description": "克隆指定（或当前）时间线为新版本并自动打开，支持同时重命名与修改画幅尺寸（例如从 1920x1080 主剪一键克隆出 1080x1920 竖屏版再调用 cut.timeline.autoReframe）。",
+        "effect": "file",
+        "properties": {
+          "timelineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "省略则复制最近打开/当前时间线"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 8192
+          }
+        },
+        "required": []
       }
     ],
     "startupHashes": {
-      "index.html": "fd8212520da013c50a3e70a4d57da17b9ace03a2c85556f22f9adce324a61694",
-      "component.json": "c590b4220ab13d90654b9814758ea0cd5cd5d5a5d3c99462ba5c73023abd8df9",
-      "assets/main-CmBuMRlJ.js": "f5448482a48994ce125de4ea2b0445f5f1546a3966674c38e20be50cd1ea7db6",
+      "index.html": "5f8e362775dcaa3c937bdae01820a9a89ade2fa9182c21bc622139cdb6f47860",
+      "component.json": "5511e36fc9ac0655d048b91d0e0868a1c31c27b0ee8788ff5b77abfbf27a6b57",
+      "assets/main-BzPnecqB.js": "59a799d43801835558f347743d2d6b52484b297182c101406bc3b953ce63113e",
       "assets/modulepreload-polyfill-P2Xu9kJm.js": "418c206484b89b68ef5f067277831e583fc9193a62aadf4de269acaaeb12a85f",
       "assets/rolldown-runtime-C0FnF6B9.js": "e0a79ad36c6ca1ffbc796c80aa5661803a9d1bc684e29d1587f48b4ba9a82714",
-      "assets/app-shell-CzP4bthr.js": "9a9bc566ecd72d44acd0ffbdb5497215d5b85c9038e7638ba8a8dea3e99cc919"
+      "assets/app-shell-CjrLAPSg.js": "6b651a2f8344db8b2518e5de6f108d9e958fa615133d63d93cb068675c646beb"
     },
-    "bytes": 51077972,
-    "sha256": "12357cf6930ae0e12aad5a83d6aea40f59d7171df9b8b01ff7a18893d61a97a6"
+    "bytes": 51134534,
+    "sha256": "2a66e332c58820f99a388a46e5744876470796eaf970258cf2a769ea912ed716"
   },
-  "signature": "yNSh8ydFq7vlNHeSUGCU9XMhRgdxITNDsQ9A5EufLfEk2KkoG0PgnVkw5DsywIHkyZ0SGrboT2FgHsTT2/RnCg=="
+  "signature": "tEAx71P6AccThuME54p/jIcrIlDGizCrpwvCtZwzo6yhtZWO/Y5Om53PEix7pBjRu/SUtAsf9E2XB1Ku4IkTBw=="
 }

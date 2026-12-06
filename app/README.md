@@ -26,7 +26,7 @@ Electron 脚本位于 `test/*-desktop.cjs`，运行前查看脚本的构建和�
 
 ## 字体环境
 
-v0.8.4 已将字体改为按需下载，详见[字体下载与缓存](../docs/engineering/font-downloads.md)。安装包保留完整目录、字重和许可；首次使用需要联网，下载后离线使用，不安装到系统字体目录。旧版已下载的字体资源和工程保持不变。
+v0.8.4 已将字体改为按需下载，详见[字体下载与缓存](../docs/engineering/font-downloads.md)。源码与安装包均只保留完整目录、字重元数据和许可，不再提交字体二进制文件；首次使用需要联网，下载后离线使用，不安装到系统字体目录。需要全量校验原始字体或运行 `scripts/font-assets.cjs` 时，可通过 `TUGOU_FONT_SOURCE_DIR` 指定本机字体源目录。旧版已下载的字体资源和工程保持不变。
 
 普通排版及本机/内置字体无需 Python。图集导入、OCR、校正、描图和字体导出需要匹配当前系统/芯片的 Python 3.12，以及 Potrace 发行目录（含可执行文件、COPYING、README、AUTHORS）。
 
@@ -64,7 +64,7 @@ Mac 构建由 `.github/workflows/release-mac.yml` 手动触发。tag 留空时�
 | renderer/ | 画布、图层、PPT、字体、模型和设置 UI |
 | core/ | 存储、任务、模型、MCP、字体与更新服务 |
 | runtime/ | 图像/字体处理脚本与依赖清单 |
-| assets/fonts/ | 内置字体、原始许可及来源 |
+| assets/fonts/ | 字体目录、原始许可及来源（字体二进制托管于 `font-assets-v1` Release） |
 | test/ | 逻辑回归与隔离桌面验收 |
 
 历史文档可能描述已移除入口；使用方式以根 README 和当前 Release 为准。许可范围见 [LICENSING.md](LICENSING.md)。

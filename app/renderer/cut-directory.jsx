@@ -30,7 +30,7 @@ function Choices({label,name,options,value,onChange}){
   </fieldset>;
 }
 
-export function CutTimelineDialog({dialog,busy,close,submit}){
+export function CutTimelineDialog({dialog,busy,progress,close,submit}){
   const create=dialog.mode==='create';
   const [preset,setPreset]=useState('1080p');
   const [size,setSize]=useState(resolutions['1080p']);
@@ -55,23 +55,33 @@ export function CutTimelineDialog({dialog,busy,close,submit}){
     if(!create){submit('append',{assetId:dialog.assetId,timelineId:form.get('timeline')});return;}
     submit('create',{name:form.get('name').trim(),width,height,fps});
   }
+  const percent = typeof progress?.percent === 'number' ? Math.max(0, Math.min(100, Math.round(progress.percent))) : null;
   return <FormDialog title={create?'新建时间线':'选择要加入的时间线'} close={close} width={create?448:400}>
     <form className="cut-directory-form" onSubmit={confirm}>
-      {create ? <>
-        <label>名称<input name="name" autoFocus required maxLength={100} defaultValue="未命名时间线"/></label>
-        <Choices label="画幅方向" name="orientation" options={['横屏','竖屏']} value={orientation} onChange={chooseOrientation}/>
-        <div className="cut-resolution">
-          <Choices label="分辨率" name="resolution" options={[...Object.keys(resolutions),'自定义']} value={preset} onChange={choosePreset}/>
-          {preset==='自定义' ? <div className="cut-custom-size">
-            {['宽度','高度'].map((label,index)=><label key={label}>{label}
-              <span><input type="number" name={index?'height':'width'} required min={16} max={8192} step={1}
-                value={size[index]} onChange={e=>setSize(index?[size[0],e.target.value]:[e.target.value,size[1]])}/><small>px</small></span>
-            </label>)}
-          </div> : <output className="cut-size-readout">{width} × {height} px</output>}
+      <fieldset className="cut-form-fields" disabled={busy}>
+        {create ? <>
+          <label>名称<input name="name" autoFocus required maxLength={100} defaultValue="未命名时间线"/></label>
+          <Choices label="画幅方向" name="orientation" options={['横屏','竖屏']} value={orientation} onChange={chooseOrientation}/>
+          <div className="cut-resolution">
+            <Choices label="分辨率" name="resolution" options={[...Object.keys(resolutions),'自定义']} value={preset} onChange={choosePreset}/>
+            {preset==='自定义' ? <div className="cut-custom-size">
+              {['宽度','高度'].map((label,index)=><label key={label}>{label}
+                <span><input type="number" name={index?'height':'width'} required min={16} max={8192} step={1}
+                  value={size[index]} onChange={e=>setSize(index?[size[0],e.target.value]:[e.target.value,size[1]])}/><small>px</small></span>
+              </label>)}
+            </div> : <output className="cut-size-readout">{width} × {height} px</output>}
+          </div>
+          <Choices label="帧率（fps）" name="fps" options={[24,25,30,50,60]} value={fps} onChange={setFps}/>
+        </> : <label>目标时间线<select name="timeline" autoFocus>{dialog.timelines.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
+      </fieldset>
+      {busy && <div className="cut-prepare-progress" role="status" aria-live="polite">
+        <div className="cut-prepare-head">
+          <span><Icon name="loading"/>{progress?.message || '正在准备剪辑器…'}</span>
+          {percent !== null && <small>{percent}%</small>}
         </div>
-        <Choices label="帧率（fps）" name="fps" options={[24,25,30,50,60]} value={fps} onChange={setFps}/>
-      </> : <label>目标时间线<select name="timeline" autoFocus>{dialog.timelines.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
-      <footer><Button onClick={close} disabled={busy}>取消</Button><Button primary type="submit" disabled={busy}>{create?'创建并打开':'加入时间线'}</Button></footer>
+        <progress aria-label="剪辑启动进度" value={percent ?? undefined} max={100}/>
+      </div>}
+      <footer><Button onClick={close} disabled={busy}>取消</Button><Button primary type="submit" disabled={busy}>{busy?(create?'正在创建…':'正在加入…'):(create?'创建并打开':'加入时间线')}</Button></footer>
     </form>
   </FormDialog>;
 }

@@ -80,3 +80,39 @@
 .cut-custom-size label span { position: relative; }
 .cut-custom-size input { width: 100%; padding-right: 35px; color: var(--text); }
 .cut-custom-size small { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.cut-form-fields { margin: 0; padding: 0; border: 0; display: grid; gap: 14px; min-width: 0; }
+.cut-form-fields:disabled { opacity: 0.6; pointer-events: none; }
+.cut-prepare-progress {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.cut-prepare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text);
+}
+.cut-prepare-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.cut-prepare-head small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cut-prepare-progress progress {
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  accent-color: var(--accent);
+}

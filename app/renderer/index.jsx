@@ -115,12 +115,17 @@ function App() {
   const [lastWorkspace,setLastWorkspace]=useState(()=>{const value=localStorage.getItem('tugou-last-workspace');return Object.hasOwn(workspaceNames,value)?value:null;});
   const [cutDialog,setCutDialog]=useState(null);
   const cutOpening = useRef(false);
-  const [cutPending,setCutPending] = useState(false);
-  useEffect(()=>api.onCutPrepare?.(message=>{if(cutOpening.current)setCutPending(message);}),[]);
+  const [cutPending,setCutPending] = useState(null);
+  const cutPendingText = cutPending ? (typeof cutPending.percent === 'number' ? `${cutPending.message} ${Math.round(cutPending.percent)}%` : cutPending.message) : false;
+  useEffect(()=>api.onCutPrepare?.(payload=>{
+    if(!cutOpening.current)return;
+    if(typeof payload==='string')setCutPending(prev=>({message:payload,percent:prev?.percent??null}));
+    else if(payload&&typeof payload==='object')setCutPending({message:payload.message||'正在打开…',percent:typeof payload.percent==='number'?payload.percent:null});
+  }),[]);
   const openCut = async () => {
     if(cutOpening.current||busyRef.current)return;
     cutOpening.current=true;
-    setCutPending('正在打开…');
+    setCutPending({message:'正在进入剪辑目录…',percent:null});
     const requested=present.current?.id;
     try {
       await autosave.queue.flush();
@@ -137,14 +142,17 @@ function App() {
       setWorkspace('directory');
       await folder.list();
     } catch(e) {setError(e.message);}
-    finally {cutOpening.current=false;setCutPending(false);}
+    finally {cutOpening.current=false;setCutPending(null);}
   };
   const timelineAction=async (action,input={})=>{
     const id=present.current?.id;
     if(!id || cutOpening.current)return;
     if(action==='new'){setCutDialog({projectId:id,mode:'create'});return;}
     cutOpening.current=true;
-    setCutPending('正在打开…');
+    setCutPending({
+      message: action==='create' ? '正在准备新建时间线…' : action==='import' ? '正在准备导入剪辑工程…' : '正在打开剪辑…',
+      percent: 5,
+    });
     try{
       await autosave.queue.flush();
       if(id!==present.current?.id)throw Error('当前项目已切换');
@@ -152,7 +160,7 @@ function App() {
       if(present.current?.id===id){setCutDialog(null);await folder.list();}
       return result;
     }catch(error){setError(error.message);}
-    finally{cutOpening.current=false;setCutPending(false);}
+    finally{cutOpening.current=false;setCutPending(null);}
   };
   const workspace = requestedWorkspace;
   useEffect(()=>{if(Object.hasOwn(workspaceNames,workspace)){setLastWorkspace(workspace);localStorage.setItem('tugou-last-workspace',workspace);}},[workspace]);
@@ -1039,7 +1047,7 @@ function App() {
     <BrandKitProvider value={brandKitValue}>
     <div className={"app-shell workspace-" + workspace}>
       <StudioHeader
-        onOpenCut={openCut} cutPending={cutPending}
+        onOpenCut={openCut} cutPending={cutPendingText}
         help={()=>setHelpOpen(true)}
         openGithub={() => run(() => api.settings('sourcePage'))}
         deleteProject={deleteProject}
@@ -1106,7 +1114,7 @@ function App() {
         </div>
       )}
       <main>
-        {cutDialog && cutDialog.projectId===record?.id && <CutTimelineDialog dialog={cutDialog} busy={!!cutPending}
+        {cutDialog && cutDialog.projectId===record?.id && <CutTimelineDialog dialog={cutDialog} busy={!!cutPending} progress={cutPending}
           close={()=>{if(!cutPending)setCutDialog(null);}} submit={timelineAction}/>}
         {record && toolSession?.projectId === record.id && <FormDialog title="图片处理" className="image-processing-dialog" width={1120} close={()=>setToolSession(null)}>
           <div style={{height:"min(68vh, 720px)",minHeight:360}}>
@@ -1130,7 +1138,7 @@ function App() {
             />
           )}
           <div className="workspace-stage-main">
-        {workspace === 'directory' ? <ProjectDirectory onOpenCut={timelineAction} onCutVideo={entry=>addAssetToCut({id:entry.id,kind:'video',name:entry.name})} key={record?.id || 'empty'} record={record} busy={busy} folder={folder} focusEntry={directoryFocus} onError={setError} onOpen={openDiskItem} onOpenFolder={openFolder} onCreateProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'ppt' ? <PresentationsWorkspace onDeckChange={setViewedPptId} key={record?.id||'empty'} record={record} change={change} disabled={busy} save={save} undo={()=>run(()=>travel('undo'))} redo={()=>run(()=>travel('redo'))} canUndo={Boolean(history.current.past.length)} canRedo={Boolean(history.current.future.length)} focusTarget={pptFocus} createProject={()=>switchProject(()=>api.create('演示文稿工程'),{stay:true})}/> : officeSpec ? <OfficeWorkspace key={workspace+':'+(officeItem?.id || 'empty')} kind={workspace} item={officeItem} hasProject={!!record} disabled={busy} onCreate={()=>createDocumentTab(workspace)} onImport={()=>importOffice(workspace)} onChange={(item,options)=>updateOffice(workspace,item,options)} onExport={()=>run(async()=>{if(await api.exportOffice(workspace,officeItem))setNotice('已导出 '+officeItem.name);})} createProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'home' ? <HomeWorkspace cutPending={cutPending} onOpenCut={openCut} onSwitchProject={id=>switchProject(()=>api.open(id),{stay:true})} openFolder={openFolder} lastWorkspace={lastWorkspace} projects={projects} projectsReady={projectsReady} record={record} dirty={dirty} tasks={tasks} tasksReady={tasksReady} busy={busy} create={()=>switchProject(()=>api.create('未命名创作'))} open={id=>switchProject(()=>api.open(id))} renameProject={(name)=>change({ ...present.current.document, name })} deleteProject={deleteProject} navigate={setWorkspace} showTasks={()=>setTasksOpen(true)}/> : workspace === 'settings' ? <SettingsWorkspace openModels={()=>setConnectionOpen(true)} modelsOpen={connectionOpen} /> : workspace === "fonts" ? <FontWorkspace /> : record ? (
+        {workspace === 'directory' ? <ProjectDirectory onOpenCut={timelineAction} cutProgress={cutDialog ? null : cutPending} onCutVideo={entry=>addAssetToCut({id:entry.id,kind:'video',name:entry.name})} key={record?.id || 'empty'} record={record} busy={busy} folder={folder} focusEntry={directoryFocus} onError={setError} onOpen={openDiskItem} onOpenFolder={openFolder} onCreateProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'ppt' ? <PresentationsWorkspace onDeckChange={setViewedPptId} key={record?.id||'empty'} record={record} change={change} disabled={busy} save={save} undo={()=>run(()=>travel('undo'))} redo={()=>run(()=>travel('redo'))} canUndo={Boolean(history.current.past.length)} canRedo={Boolean(history.current.future.length)} focusTarget={pptFocus} createProject={()=>switchProject(()=>api.create('演示文稿工程'),{stay:true})}/> : officeSpec ? <OfficeWorkspace key={workspace+':'+(officeItem?.id || 'empty')} kind={workspace} item={officeItem} hasProject={!!record} disabled={busy} onCreate={()=>createDocumentTab(workspace)} onImport={()=>importOffice(workspace)} onChange={(item,options)=>updateOffice(workspace,item,options)} onExport={()=>run(async()=>{if(await api.exportOffice(workspace,officeItem))setNotice('已导出 '+officeItem.name);})} createProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'home' ? <HomeWorkspace cutPending={cutPendingText} onOpenCut={openCut} onSwitchProject={id=>switchProject(()=>api.open(id),{stay:true})} openFolder={openFolder} lastWorkspace={lastWorkspace} projects={projects} projectsReady={projectsReady} record={record} dirty={dirty} tasks={tasks} tasksReady={tasksReady} busy={busy} create={()=>switchProject(()=>api.create('未命名创作'))} open={id=>switchProject(()=>api.open(id))} renameProject={(name)=>change({ ...present.current.document, name })} deleteProject={deleteProject} navigate={setWorkspace} showTasks={()=>setTasksOpen(true)}/> : workspace === 'settings' ? <SettingsWorkspace openModels={()=>setConnectionOpen(true)} modelsOpen={connectionOpen} /> : workspace === "fonts" ? <FontWorkspace /> : record ? (
           <>
             <div className="document-heading">
               <input

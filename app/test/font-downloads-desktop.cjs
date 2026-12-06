@@ -12,7 +12,7 @@ const check=(name,ok)=>{assert.ok(ok,name);report.checks.push(name);console.log(
 function finish(code){if(finished)return;finished=true;server?.close();server?.closeAllConnections();fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));app.exit(code);}
 setTimeout(()=>{report.failure='timeout';finish(1);},240000);
 (async()=>{
-  server=http.createServer((req,res)=>{const face=assets.get(decodeURIComponent(req.url.slice(1)));if(!face){res.writeHead(404).end();return;}const bytes=fs.readFileSync(path.resolve('assets/fonts',face.file));res.writeHead(200,{'Content-Length':bytes.length});let offset=0;const timer=setInterval(()=>{if(res.destroyed){clearInterval(timer);return;}res.write(bytes.subarray(offset,offset+262144));offset+=262144;if(offset>=bytes.length){clearInterval(timer);res.end();}},20);});
+  server=http.createServer((req,res)=>{const face=assets.get(decodeURIComponent(req.url.slice(1)));if(!face){res.writeHead(404).end();return;}const bytes=require('./font-cache-fixture.cjs').readFont(face);res.writeHead(200,{'Content-Length':bytes.length});let offset=0;const timer=setInterval(()=>{if(res.destroyed){clearInterval(timer);return;}res.write(bytes.subarray(offset,offset+262144));offset+=262144;if(offset>=bytes.length){clearInterval(timer);res.end();}},20);});
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const originalFetch=global.fetch;
   global.fetch=(url,options)=>{if(String(url).includes('/releases/download/font-assets-v1/')){if(offline)return Promise.reject(Error('Offline test'));requests++;url=`http://127.0.0.1:${server.address().port}/${String(url).split('/').at(-1)}`;}return originalFetch(url,options);};
   app.on('browser-window-created',(_,w)=>{

@@ -537,6 +537,10 @@ function validateLayers(layers) {
     if(l.fontResource&&(l.kind!=='text'||!/^[a-f0-9]{64}\.ttf$/.test(l.fontResource.resource)||typeof l.fontResource.projectId!=='string'||typeof l.fontResource.jobId!=='string'))throw Error('文字字体资源无效');
     if(l.fontSource!=null&&(l.kind!=='text'||l.fontSource!=='system'))throw Error('文字字体来源无效');
     if (l.kind === 'adjustment') require('./adjustments.cjs').validateAdjustment(l.adjustment);
+    if(l.beauty!==undefined&&l.beauty!==null){
+      if(l.kind!=='image')throw new Error('人像美颜仅支持图片图层');
+      require('./beauty.cjs').validateBeauty(l.beauty);
+    }
     if(l.effects!==undefined){
       if(!Array.isArray(l.effects)||new Set(l.effects.map(e=>e?.id)).size!==l.effects.length)throw new Error('图层特效列表或标识无效');
       l.effects.forEach(require('./effects.cjs').validateEffect);

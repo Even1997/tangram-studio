@@ -75,6 +75,7 @@ export function DirectoryWorkspace({
   entries = [],
   rootPath, focusEntry, onChooseFolder, onReveal, onRefresh,
   importProgress,
+  cutProgress,
   cancelImport, onOpenCut, onCutVideo,
   onManage,
   onOpen,
@@ -1873,8 +1874,8 @@ export function DirectoryWorkspace({
                 </ol>
               </nav>
               {currentFolderEntry?.cutWorkspace && onOpenCut && <>
-                <Button primary icon="add" disabled={isBusy} onClick={()=>onOpenCut('new')}>新建时间线</Button>
-                <Button icon="import" disabled={isBusy} onClick={()=>onOpenCut('import')}>导入剪辑工程</Button>
+                <Button primary icon="add" disabled={isBusy || !!cutProgress} onClick={()=>onOpenCut('new')}>新建时间线</Button>
+                <Button icon="import" disabled={isBusy || !!cutProgress} onClick={()=>onOpenCut('import')}>导入剪辑工程</Button>
               </>}
               <Button iconOnly icon="refresh" aria-label="刷新磁盘目录" title="刷新磁盘目录" disabled={isBusy} onClick={onRefresh}/>
               {rootPath && !inTrashView && (
@@ -2086,6 +2087,12 @@ export function DirectoryWorkspace({
             <div><progress aria-label="导入进度" value={importProgress.bytes} max={importProgress.total || 1}/>
               <small>{Math.floor(importProgress.bytes*100/(importProgress.total || 1))}%</small>
               <Button size="small" onClick={cancelImport}>取消</Button></div>
+          </div>
+        ) : cutProgress ? (
+          <div className="directory-transfer" role="status" aria-live="polite" aria-label="剪辑准备进度">
+            <div><strong><Icon name="loading"/> 剪辑工作室</strong><span>{cutProgress.message}</span></div>
+            <div><progress aria-label="剪辑准备进度" value={typeof cutProgress.percent === 'number' ? cutProgress.percent : undefined} max={100}/>
+              {typeof cutProgress.percent === 'number' && <small>{Math.round(cutProgress.percent)}%</small>}</div>
           </div>
         ) : notice && !error ? (
           <div className="directory-toast" role="status" aria-live="polite" aria-atomic="true">

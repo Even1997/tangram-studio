@@ -2,7 +2,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),{spawn}=require('
 const root=path.resolve(__dirname,'..'),profile=process.env.TUGOU_DATA_DIR||path.join(root,'preview-data'),output=path.join(root,'.dev-preview','ui');
 async function read(name){try{return JSON.parse(await fs.readFile(path.join(profile,name),'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 const alive=pid=>{if(!Number.isInteger(pid)||pid<=0)return false;try{process.kill(pid,0);return true;}catch(e){return e.code!=='ESRCH';}};
-async function launch(){const env={...process.env,TUGOU_DATA_DIR:profile,TUGOU_BUILD_DIR:output,TUGOU_DEV_PREVIEW:'1'};delete env.ELECTRON_RUN_AS_NODE;const child=spawn(require('electron'),[path.join(root,'main.cjs'),'--mcp-enable'],{cwd:root,env,detached:true,windowsHide:true,stdio:'ignore'});await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});child.unref();return child.pid;}
+async function launch(){const env={...process.env,TUGOU_DATA_DIR:profile,TUGOU_BUILD_DIR:output,TUGOU_DEV_PREVIEW:'1'};delete env.ELECTRON_RUN_AS_NODE;const child=spawn(require('electron'),[path.join(root,'main.cjs'),'--mcp-enable'],{cwd:root,env,detached:true,stdio:'ignore'});await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);});child.unref();return child.pid;}
 async function start(){
   await fs.mkdir(path.dirname(output),{recursive:true});
   const marker=await read('dev-preview-running.json'),session=await read('mcp-session.json');

@@ -6,7 +6,7 @@ const { atomicWrite, safePath } = require('./storage.cjs');
 const { hashFile, verifiedDownload, extractArchive } = require('./runtime-files.cjs');
 
 const releases = 'https://github.com/Even1997/tangram-studio/releases/download';
-const phases = ['update', 'open', 'append', 'browse', 'list', 'create', 'select', 'import'];
+const phases = ['update', 'open', 'append', 'browse', 'list', 'create', 'select', 'duplicate', 'import'];
 
 async function readJson(file) {
   try { return JSON.parse(await fs.readFile(file, 'utf8')); }
@@ -14,7 +14,7 @@ async function readJson(file) {
 }
 
 class CutStudio {
-  constructor({ profile, channel, viewer, projectContext, publicKey, bundledCatalog, bundleDir, onPrepare }) {
+  constructor({ profile, channel, viewer, projectContext, publicKey, bundledCatalog, bundleDir, devDir, onPrepare }) {
     this.root = path.join(profile, 'studio-components', 'cut');
     this.channel = channel;
     this.viewer = viewer;
@@ -22,8 +22,20 @@ class CutStudio {
     this.publicKey = publicKey || path.join(__dirname, 'cut-public.pem');
     this.bundledCatalog = bundledCatalog || path.join(__dirname, 'cut-channel.json');
     this.bundleDir = bundleDir || path.join(__dirname,'..','studios','cut');
+    this.devDir = devDir ? path.resolve(devDir) : null;
     this.onPrepare = onPrepare;
     this.queue = Promise.resolve();
+    this.preparing = new Map();
+  }
+  async devManifest() {
+    if (!this.devDir) return null;
+    const manifest =
+      (await readJson(path.join(this.devDir, 'component.json'))) ||
+      (await readJson(path.join(path.dirname(this.devDir), 'component.json')));
+    if (!manifest || manifest.id !== 'cut' || !semver.valid(manifest.version)) {
+      throw Error('本地剪辑开发目录缺少有效的 component.json');
+    }
+    return manifest;
   }
   async offer(envelope) {
     const { offer, signature } = envelope || {};
@@ -50,44 +62,78 @@ class CutStudio {
     if (!this.baseline) this.baseline = await this.offer(await readJson(this.bundledCatalog));
     return this.baseline;
   }
-  async directory(version) {
+  async directory(version, notify = true) {
+    if (this.devDir) {
+      await fs.access(path.join(this.devDir, 'index.html'));
+      if (notify) this.onPrepare?.({ message: '本地剪辑开发目录已就绪，正在启动…', percent: 55 });
+      return this.devDir;
+    }
     const base = await this.builtin();
     if (version !== base.version) return safePath(this.root,'versions',version);
-    const parent = await safePath(this.root,'builtin');
-    const target = await safePath(parent,base.sha256);
-    let exists = false;
-    try {
-      await fs.access(target);
-      exists = true;
-      if (base.startupHashes) {
-        const checks = await Promise.all(Object.entries(base.startupHashes).map(async ([file, digest]) =>
-          await hashFile(await safePath(target,file)) === digest));
-        if (checks.every(Boolean)) return target;
-      } else {
-        const manifest = await readJson(path.join(target,'component.json'));
-        if (manifest?.id === 'cut' && manifest.version === version && (await fs.stat(await safePath(target,'index.html'))).size) return target;
+    const existingJob = this.preparing.get(version);
+    if (existingJob) {
+      const listener = notify ? this.onPrepare : null;
+      if (listener) {
+        existingJob.listeners.add(listener);
+        if (existingJob.latest) listener(existingJob.latest);
       }
-    } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-    this.onPrepare?.(exists ? '正在修复剪辑器…' : '首次准备剪辑器…');
-    await fs.mkdir(parent,{recursive:true});
-    const stage = await fs.mkdtemp(path.join(parent,'.unpack-'));
-    try {
-      const archive=path.join(this.bundleDir,'cut-'+version+'.tar.gz');
-      const content = path.join(stage,'content');
-      await this.extract(archive,content,base,AbortSignal.timeout(900000));
-      if (exists) await fs.rename(target,path.join(stage,'previous'));
-      try { await fs.rename(content,target); }
-      catch (error) {
-        if (exists) await fs.rename(path.join(stage,'previous'),target);
-        throw error;
-      }
-      this.onPrepare?.('正在打开…');
-      return target;
-    } finally { await fs.rm(stage,{recursive:true,force:true}); }
+      try { return await existingJob.promise; }
+      finally { if (listener) existingJob.listeners.delete(listener); }
+    }
+    const job = { latest: null, listeners: new Set(notify && this.onPrepare ? [this.onPrepare] : []) };
+    const report = (message, percent) => {
+      job.latest = typeof percent === 'number' ? { message, percent } : { message };
+      for (const fn of job.listeners) fn(job.latest);
+    };
+    job.promise = (async () => {
+      const parent = await safePath(this.root,'builtin');
+      const target = await safePath(parent,base.sha256);
+      let exists = false;
+      try {
+        await fs.access(target);
+        exists = true;
+        if (base.startupHashes) {
+          const checks = await Promise.all(Object.entries(base.startupHashes).map(async ([file, digest]) =>
+            await hashFile(await safePath(target,file)) === digest));
+          if (checks.every(Boolean)) {
+            report('剪辑器已就绪，正在启动…', 55);
+            return target;
+          }
+        } else {
+          const manifest = await readJson(path.join(target,'component.json'));
+          if (manifest?.id === 'cut' && manifest.version === version && (await fs.stat(await safePath(target,'index.html'))).size) {
+            report('剪辑器已就绪，正在启动…', 55);
+            return target;
+          }
+        }
+      } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
+      const label = exists ? '正在修复剪辑器…' : '首次准备剪辑器…';
+      report(label, 5);
+      await fs.mkdir(parent,{recursive:true});
+      const stage = await fs.mkdtemp(path.join(parent,'.unpack-'));
+      try {
+        const archive=path.join(this.bundleDir,'cut-'+version+'.tar.gz');
+        const content = path.join(stage,'content');
+        await this.extract(archive,content,base,AbortSignal.timeout(900000),(read,total)=>{
+          report(label, 5 + Math.round((read / Math.max(1, total)) * 50));
+        });
+        if (exists) await fs.rename(target,path.join(stage,'previous'));
+        try { await fs.rename(content,target); }
+        catch (error) {
+          if (exists) await fs.rename(path.join(stage,'previous'),target);
+          throw error;
+        }
+        report('剪辑器已就绪，正在启动…', 56);
+        return target;
+      } finally { await fs.rm(stage,{recursive:true,force:true}); }
+    })();
+    this.preparing.set(version, job);
+    try { return await job.promise; }
+    finally { this.preparing.delete(version); }
   }
-  async extract(archive,content,offer,signal) {
-    if ((await fs.stat(archive)).size !== offer.bytes || await hashFile(archive,signal) !== offer.sha256) throw Error('剪辑组件包校验失败');
-    await extractArchive(archive,content,{format:'tar.gz'},signal);
+  async extract(archive,content,offer,signal,onProgress) {
+    if ((await fs.stat(archive)).size !== offer.bytes) throw Error('剪辑组件包校验失败');
+    await extractArchive(archive,content,{format:'tar.gz',expectedSha256:offer.sha256,totalBytes:offer.bytes,onProgress},signal);
     const manifest = await readJson(path.join(content,'component.json'));
     if (manifest?.id !== 'cut' || manifest.version !== offer.version || manifest.apiVersion !== 1 ||
         JSON.stringify(manifest.mcp) !== JSON.stringify(offer.mcp)) throw Error('剪辑组件与签名清单不一致');
@@ -101,7 +147,7 @@ class CutStudio {
         define(name,description,properties,required,effect,async (ctx,input) => {
           ctx.project(ctx.state);
           const project = await this.projectContext(ctx.state.projectId);
-          const action={'cut.timeline.list':'list','cut.timeline.create':'create','cut.timeline.open':'select'}[name];
+          const action={'cut.timeline.list':'list','cut.timeline.create':'create','cut.timeline.open':'select','cut.timeline.duplicate':'duplicate'}[name];
           if(action){
             if(effect!=='read')await ctx.checkRevision();
             return this.apply(action,{...project,input});
@@ -115,6 +161,13 @@ class CutStudio {
   }
   async installedCommands(version) {
     if (!version) return null;
+    if (this.devDir) {
+      const manifest = await this.devManifest();
+      if (this.loaded?.version !== 'dev:' + manifest.version) {
+        this.loaded = { version: 'dev:' + manifest.version, commands: this.commands(manifest) };
+      }
+      return this.loaded.commands;
+    }
     if (this.loaded?.version !== version) {
       const base=await this.builtin();
       if (version===base.version) {
@@ -134,6 +187,7 @@ class CutStudio {
     return this.loaded.commands;
   }
   async active() {
+    if (this.devDir) return (await this.devManifest()).version;
     const state = await readJson(path.join(this.root, 'active.json'));
     if (state && !semver.valid(state.version)) throw Error('剪辑组件安装记录无效');
     const base=await this.builtin();
@@ -142,8 +196,8 @@ class CutStudio {
   async list() {
     const [offer, version] = await Promise.all([this.latest(), this.active()]);
     return [{ id: 'cut', name: '剪辑工作室', version: version || offer.version, availableVersion: offer.version,
-      installedVersion: version, registered: !!version, updateAvailable: !!version && semver.gt(offer.version,version),
-      builtin:true, bytes: offer.bytes, publisher: '七巧', source: '内置剪辑', mcp: (await this.installedCommands(version))?.declared || [],
+      installedVersion: version, registered: !!version, updateAvailable: !this.devDir && !!version && semver.gt(offer.version,version),
+      builtin:true, bytes: offer.bytes, publisher: '七巧', source: this.devDir ? '本地开发目录' : '内置剪辑', mcp: (await this.installedCommands(version))?.declared || [],
       availableMcp: (offer.mcp || []).map(({name,description,effect}) => ({name,description,effect})),
       description: '在多轨时间线上剪辑视频、制作字幕、混合配乐，导出成片。',
       features: ['多轨剪辑', '代理预览', '字幕与关键帧', '视频导出'] }];
@@ -179,26 +233,35 @@ class CutStudio {
     const active = await this.active();
     if(action==='browse'){
       await require('./cut-window.cjs').workspaceDirectory(project);
+      // Warm up the bundled cut archive in the background while the user picks/creates a timeline.
+      this.directory(active, false).catch(()=>{});
       return true;
     }
     if(action==='list')return {timelines:await require('./cut-project.cjs').listTimelines(project.directory)};
-    if(['create','select','import'].includes(action)){
+    if(['create','select','duplicate','import'].includes(action)){
       const input=project.input || {};
       if(action==='create' && (typeof input.name!=='string' || !input.name.trim() || input.name.length>100 ||
           ![input.width,input.height].every(n=>Number.isInteger(n)&&n>=16&&n<=8192) || ![24,25,30,50,60].includes(input.fps)))throw Error('请检查时间线名称、尺寸和帧率');
+      if(action==='duplicate'){
+        if(input.name!==undefined && (typeof input.name!=='string' || !input.name.trim() || input.name.length>100))throw Error('请填写有效的新时间线名称');
+        if((input.width!==undefined || input.height!==undefined) && ![input.width,input.height].every(n=>Number.isInteger(n)&&n>=16&&n<=8192))throw Error('重设画幅须同时传入有效的整数宽高');
+        const timelines=await require('./cut-project.cjs').listTimelines(project.directory);
+        if(!timelines.length || (input.timelineId && !timelines.some(row=>row.id===input.timelineId)))throw Error('当前项目中找不到待复制的源时间线');
+      }
       if(action==='select' && !(await require('./cut-project.cjs').listTimelines(project.directory)).some(row=>row.id===input.timelineId))throw Error('当前项目中找不到该时间线');
-      await this.viewer.open(await this.directory(active),project,true,false,action==='select'?'/editor/'+input.timelineId:'/tangram-start');
-      const fields=action==='create'?{name:input.name.trim(),width:input.width,height:input.height,fps:input.fps}:input;
-      return this.viewer.manageTimeline(action==='select'?'open':action,fields,project.id);
+      const reportProgress = payload => this.onPrepare?.(payload);
+      await this.viewer.open(await this.directory(active),project,true,false,action==='select'?'/editor/'+input.timelineId:'/tangram-start',reportProgress);
+      const fields=action==='create'?{name:input.name.trim(),width:input.width,height:input.height,fps:input.fps}:action==='duplicate'?{...(input.timelineId?{timelineId:input.timelineId}:{}),...(input.name?{name:input.name.trim()}:{}),...(input.width&&input.height?{width:input.width,height:input.height}:{})}:input;
+      return this.viewer.manageTimeline(action==='select'?'open':action,fields,project.id,reportProgress);
     }
     if (action === 'append') {
       await project.files.resolve(project.assetId, true);
       if(project.input?.timelineId)await this.apply('select',project);
-      else await this.viewer.open(await this.directory(active),project,true,true);
+      else await this.viewer.open(await this.directory(active),project,true,true,undefined,payload => this.onPrepare?.(payload));
       return this.viewer.append(project.assetId,project.id);
     }
     if (action === 'open') {
-      return this.viewer.open(await this.directory(active), project);
+      return this.viewer.open(await this.directory(active), project, true, true, undefined, payload => this.onPrepare?.(payload));
     }
     if (this.viewer.isOpen()) throw Error('请先保存并关闭剪辑窗口');
     const pointer = path.join(this.root, 'active.json');

@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Button,EmptyState} from './components.jsx';
 import {DirectoryWorkspace} from './directory.jsx';
 
-export function ProjectDirectory({record,folder,focusEntry,onOpen,onOpenFolder,onCreateProject,busy,onError,onOpenCut,onCutVideo}){
+export function ProjectDirectory({record,folder,focusEntry,onOpen,onOpenFolder,onCreateProject,busy,onError,onOpenCut,onCutVideo,cutProgress}){
   const [progress,setProgress]=useState(null),request=useRef(null);
   const id=record?.id;
   useEffect(()=>window.tugou.onDirectoryImportProgress(event=>{if(event.id===request.current)setProgress(event);}),[]);
@@ -31,6 +31,6 @@ export function ProjectDirectory({record,folder,focusEntry,onOpen,onOpenFolder,o
   return <DirectoryWorkspace record={record} entries={folder.entries} rootPath={folder.root} focusEntry={focusEntry}
     onChooseFolder={choose} onReveal={folder.reveal}
     onRefresh={()=>folder.perform('refresh').catch(e=>onError(e.message))} onManage={manage}
-    onOpen={onOpen} onOpenCut={onOpenCut} onCutVideo={onCutVideo} onCreateProject={onCreateProject} busy={busy} importProgress={progress}
+    onOpen={onOpen} onOpenCut={onOpenCut} onCutVideo={onCutVideo} onCreateProject={onCreateProject} busy={busy} importProgress={progress} cutProgress={cutProgress}
     cancelImport={()=>window.tugou.cancelDirectoryImport(request.current)}/>;
 }

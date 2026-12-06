@@ -74,6 +74,7 @@ async function boot() {
     theme:preferences.value.theme==='system'?(nativeTheme.shouldUseDarkColors?'dark':'light'):preferences.value.theme,
     language:require('./core/preference-values.cjs').languageFor(preferences.value,app.getLocale())
   });
+  let cutAi = null;
   async function cutContext(projectId) {
     if (!projectId) throw Error('请先打开七巧项目');
     await projects.folders.ensureDefault(projectId);
@@ -82,15 +83,21 @@ async function boot() {
       const directory = await projects.folders.writableRoot(state,projectId);
       const {record} = await projects.readSnapshot(projectId,'index');
       const files = require('./core/cut-project.cjs').cutProjectFiles(projects,projectId,directory);
-      return {id:projectId,name:record.document.name,directory,files,
+      return {id:projectId,name:record.document.name,directory,files,projects,ai:cutAi,
         appearance:cutAppearance};
     });
   }
   const cut = new (require('./core/cut-studio.cjs').CutStudio)({
     bundleDir:app.isPackaged ? path.join(process.resourcesPath,'cut') : undefined,
+    devDir:!app.isPackaged && process.env.TUGOU_CUT_DEV_DIR ? process.env.TUGOU_CUT_DEV_DIR : undefined,
     profile:app.getPath('userData'), channel:path.join(app.getPath('appData'),'TangramStudioChannels','cut'),
     onPrepare:message=>{if(window && !window.isDestroyed())window.webContents.send('tugou:cut-prepare',message);},
     viewer:require('./core/cut-window.cjs').cutViewer(),projectContext:cutContext,
+  });
+  const beautyRuntime = new (require('./core/beauty-runtime.cjs').BeautyRuntime)({
+    workspaceRoot: root,
+    userData: app.getPath('userData'),
+    bundleDir: app.isPackaged ? path.join(process.resourcesPath, 'cut') : undefined,
   });
   const syncCutAppearance=()=>cut.viewer.syncAppearance(cutAppearance());
   nativeTheme.on('updated',syncCutAppearance);
@@ -103,6 +110,7 @@ async function boot() {
   const inspectImage = (bytes) => nativeImage.createFromBuffer(bytes).getSize();
   const generation = new GenerationService(projects, connections, tasks, inspectImage);
   const workflow=new WorkflowService(projects,connections,tasks,inspectImage);
+  cutAi = require('./core/cut-ai.cjs').createCutAiService({projects,connections,tasks,workflow,inspectImage});
   const localAI = new LocalAIService(projects);
   const installer = new RuntimeInstaller(localAI,tasks);
   const exports = new Map();
@@ -124,7 +132,8 @@ async function boot() {
   await semantic.recover();
   const analysis = new AnalysisService(projects, connections, tasks);
   await analysis.recover();
-  const entry = path.join(process.env.TUGOU_DATA_DIR && process.env.TUGOU_BUILD_DIR ? path.resolve(process.env.TUGOU_BUILD_DIR) : path.join(__dirname, 'dist'), 'index.html');
+  const rawEntry = path.join(process.env.TUGOU_DATA_DIR && process.env.TUGOU_BUILD_DIR ? path.resolve(process.env.TUGOU_BUILD_DIR) : path.join(__dirname, 'dist'), 'index.html');
+  const entry = process.platform === 'win32' ? rawEntry.replace(/^[a-z](?=:)/, c => c.toUpperCase()) : rawEntry;
   const entryUrl = pathToFileURL(entry).href;
   const imageTools = new ImageTaskService(projects, tasks, inspectImage, createRasterRunner(path.dirname(entry)), localAI, cloud);
   protocol.handle('tugou-media', async (request) => {
@@ -132,6 +141,7 @@ async function boot() {
       const url = new URL(request.url);
       const name = url.pathname.slice(1);
       if(url.hostname==='project-file')return await require('./core/disk-directory-desktop.cjs').projectFileResponse(projects,url,request);
+      if(url.hostname==='beauty')return await beautyRuntime.response(url,request.method);
       if(url.hostname==='builtin-font'){
         const font=require('./core/builtin-fonts.cjs').builtinFonts.flatMap(require('./core/font-weights.cjs').fontFaces).find(f=>f.id===name);
         if(!font)return new Response(null,{status:404});

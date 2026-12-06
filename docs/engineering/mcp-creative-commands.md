@@ -64,6 +64,7 @@
 | 选区组合 | 矩形、椭圆、多边形均支持 `replace/add/subtract/intersect`。反选后继续矢量组合，先 `selection.rasterize` 固化 |
 | 蒙版 | `mask.link({linked:false})` 固定世界坐标；`mask.transform` 的矩阵相对所属画板；`mask.relink` 固化当前外观并重新跟随图层 |
 | 局部调整 | `layer.adjustmentFromSelection` 创建带当前选区蒙版的调整图层；参数与 `layer.adjustment` 一致 |
+| 人像美颜与美体 | `layer.beauty` 设置、套用预设（`natural`/`radiant`/`sculpt`）或重置（`reset:true`）图片图层的非破坏式美肤、面部美型、全身美体、轻妆及 `targets` 多人独立强度；`layer.create/update` 亦支持 `beauty` 属性 |
 | 绘画与修图 | `paint.create` 透明绘画层；`paint.stroke` 支持逐点压感和平滑；`paint.retouch` 支持 `clone/heal/blur/smudge/liquify`；`image.contentFill` 使用当前选区 |
 | 笔刷坐标 | 笔画点为画板坐标；仿制来源 `source:{u,v}` 为原图归一化坐标 0–1；`pressure:true` 时每点 `pressure` 为 0–1 |
 | 图层排版 | `layer.align` 支持六向对齐，`layer.distribute` 支持水平、垂直等距。两者的 `target` 均可选 `objects`、`selection` 或 `board` |

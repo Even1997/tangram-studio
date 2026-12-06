@@ -1,4 +1,5 @@
 import {ElementEffects} from './element-effects.jsx';
+import {LayerBeauty} from './layer-beauty.jsx';
 import {ColorControl} from './color-control.jsx';
 import {Select} from './select.jsx';
 import {FontPicker} from './font-picker.jsx';
@@ -45,7 +46,7 @@ export function LayerAppearance({layer,patch,disabled}) {
     <NumberField label="不透明度 %" shortLabel="不透明度" value={(layer?.opacity??1)*100} min={0} max={100} onChange={value=>patch({opacity:value/100})}/>
   </fieldset>;
 }
-export function LayerProperties({ layer, patch, document, change, maskEditing, maskPreview='composite', onMaskView, onLoadMask, maskBusy, compact=false, boardName }) {
+export function LayerProperties({ layer, patch, onPreviewBeauty, onCommitBeauty, document, change, maskEditing, maskPreview='composite', onMaskView, onLoadMask, maskBusy, compact=false, boardName }) {
   const [linked,setLinked]=useState(false);
   const groupSize=layer?.kind==='group'?selectionMetrics(corners(document.layers,layer)):null;
   if(layer&&maskEditing){const mask=layer.mask||{x:0,y:0,width:1,height:1};return <fieldset disabled={layer.locked} className="layer-properties mask-properties">
@@ -373,6 +374,7 @@ export function LayerProperties({ layer, patch, document, change, maskEditing, m
             />
           </div>
         </details>
+        {layer.kind==='image'&&<LayerBeauty layer={layer} asset={layer.bitmap||document.assets?.find(a=>a.id===layer.assetId)} onChange={beauty=>onCommitBeauty?onCommitBeauty(beauty):patch({beauty})} onPreview={onPreviewBeauty}/>}
         {layer.kind!=='adjustment'&&<ElementEffects effects={layer.effects} onChange={effects=>patch({effects})}/>}
         {layer.mask && (
           <details open>

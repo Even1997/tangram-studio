@@ -5,7 +5,27 @@ title: 待测试
 description: 当前版本已实现但仍需人工验证的变更项
 ---
 
+## 图层人像美颜、面部美型与全身美体
+
+选中静态图片图层后，在右侧属性栏「人像美颜」核对总开关、按住「原片」实时对比、一键重置、预设（自然原肤 / 通透上镜 / 轻瘦塑形）与美颜总强度。分别切换「美肤 / 美型 / 美体 / 轻妆」四个分类测试滑块实时预览与松手单步撤销：
+- 美肤：核对双 Pass 高低频磨皮与肤质保留、美白提亮（含颈部/裸露皮肤自然过渡）、肤色冷暖、红润、淡化黑眼圈、淡化法令纹、虹膜亮眼、张嘴牙齿美白与立体修容，检查浓眉与睫毛是否保持清晰。
+- 美型：核对瘦脸、瘦颧骨、下巴长短与收尖、额头、小头、大眼、眼距、瘦鼻、嘴型与微笑在大角度侧脸时的平滑衰减保护。
+- 美体：用单人与双人全身照核对一键瘦身、长腿、瘦腰、瘦大腿、瘦小腿、瘦手臂、直角肩、「背景直线保护」及「无痕修补瘦身背景」（前景分离 + 内容感知补背景，检查紧贴门框/瓷砖瘦腰瘦腿及多图层同时开启背景修补时门框保持笔直且无串台）；检测到多人（含单人半遮挡/侧身）时核对「全部 / 人物 1 / 人物 2…」独立开关与强度调节，关闭某人时其面部与颈部/手臂均保持原片。可选将 `selfie_multiclass_256x256.tflite` 与 `pose_landmarker_full.task` 放入 `workspace/beauty-models/` 核对刘海发丝与衣领语义避让。
+- 轻妆与导出：核对大眼/微笑/瘦脸与口红/美牙/亮眼叠加时的边缘贴合度，核对腮红色号与眉毛加深，保存重开工程、导出画板 PNG / 审稿拼图，以及通过 MCP 调用 `layer.beauty`（含 `preset: 'none'` 与 `reset: true`）、`get_object` 与 `preview` 的结果一致性。
+
+## 源码体积与字体资源分离
+
+已将 `app/assets/fonts/` 下的 148 个字体二进制文件移出仓库（保留全部目录、原始许可与 `SOURCE.md`），并清理 `app/studios/cut/` 下未被引用的旧版 `cut-0.1.14.tar.gz` 与 `cut-0.1.15.tar.gz`。字体相关桌面测试改为优先读取 `TUGOU_FONT_SOURCE_DIR`，缺失时按需从 `font-assets-v1` 下载并校验缓存到 `app/test-results/.font-cache/`；单元测试默认校验全部目录、许可与 `SOURCE.md`，设置 `TUGOU_FONT_SOURCE_DIR` 时继续全量校验所有字体二进制字节。请确认本地单元测试、桌面测试及打包流程正常。
+
 ## 剪辑工作室
+
+剪辑 0.1.21 已签名内置于主程序 `v0.9.1`，新增 AI 粗剪、全量精剪与画布双向补镜闭环：
+- **P1 听觉/视觉感知与实时上下文**：配置七巧「模型连接」后（云端 OpenAI 兼容接口或本机 `http://localhost` Whisper 服务），核对工作台界面「语音转文字 / 生成字幕」及 MCP `cut.media.transcribe` 在严格网络沙箱内可正常转写并共享同一份逐字稿缓存；调用 `cut.media.analyze` 核对静音段、有声段、音乐鼓点/估算 BPM 与视频硬切镜头点输出；核对 `cut.timeline.get` 实时返回播放头帧号、选中片段、出入点、标记、转场及子合成路径（移动播放头不改变 `timelineRevision`），并用 `cut.timeline.navigate` 验证进出动效子合成编辑。
+- **P2 全量精剪控制面**：通过 `cut.timeline.edit` 核对 `clip.transform`（含 `scale` 推近防跳切、混合模式与画面裁切）、`clip.speed`（联动音画变速与倒放）、`transition.set/remove`（38 种转场、时长与缓动）、`text.add/set`（13 套预设、描边、阴影与位置）、`captions.apply`（一键挂载随片段裁剪联动的动态台词字幕）、`effect.set/remove`（WebGPU 色轮/曝光/色温/LUT/模糊/抠像等）、`keyframe.set/clear`、`silence.cut`（气口波纹删除）与 `marker.set` / `cursor.set`，并验证 `cut.timeline.undo` 整批单步回滚。
+- **P3 自动闪避与画布↔时间线 AI 补镜闭环**：用 `audio.duck` 分别测试人声侧链自动压低配乐轨（`duckDb` + 起音/释放斜坡）与按说话区间写入配乐音量包络关键帧；用 `cut.timeline.captureFrame` 截取时间线/片段首尾帧落盘至工程 `剪辑帧/` 目录；用 `cut.ai.generateVideo` 传入相邻两片段自动截取首尾帧（或单帧延展/文生 B-roll）发起视频生成，完成后经 `cut.ai.videoStatus` 核对成片自动落盘至 `AI镜头/` 并可直接插入轨道。
+- **工作台工具化收敛、启动提速与高层生产力闭环**：核对进入剪辑目录后台预解压与「新建时间线」弹窗/目录页实时百分比进度条；核对宿主模式每次打开默认导航至紧凑无裁切的「素材 → 本地导入」，左侧栏已隐藏「动态贴纸（Lottie）」、「台词」逐字稿面板位于主工具栏并可划词剪片，「AI 工具」面板在宿主模式下已切换为七巧模型连接 AI 语音配音（支持试听、自动存入 `AI配音/` 与一键入轨，并开放 `cut.ai.generateSpeech` MCP）；从桌面直接拖入音视频或图片到剪辑素材面板（或点上传按钮），核对自动归档至当前项目 `素材/` 目录并立即可上轨；通过 MCP 验证 `cut.media.storyboard`（单素材分镜接触表与多素材 B-roll 总览图）、`cut.timeline.duplicate`（克隆时间线并改为 `1080×1920` 竖屏）配合 `cut.timeline.autoReframe`（离线人脸/姿态追踪居中重构图）、`cut.timeline.edit` 的 `roughcut.assemble`（声明式选段粗剪 + 跳切交替微推近 + J-Cut）、`clip.insert(mode: ripple/overwrite)`、`clip.replace`、`clip.splitEdit`（J/L-Cut）、`captions.split`（拆解为独立文字块）、`audio.normalize`（`-16 LUFS` 响度对齐与 `voiceClarity` 人声低切增强），以及 `cut.export.start`（出入点局部导出、纯音频 WAV/MP3、画质档位）和 `cut.export.subtitles`（导出 `.srt` / `.vtt` 到 `成片/`）。
+
+剪辑 0.1.21 同步内置升级本地 WebGPU 人像美颜、面部美型、全身美体与轻妆管线。开启「自然美颜」后核对预设（自然原肤 / 通透上镜 / 轻瘦塑形，以及微调滑块后预设状态自动归回自定义）、常用四项（磨皮 / 提亮 / 瘦脸 / 瘦腰）与展开后的「美肤 / 美型 / 美体 / 轻妆」全量参数、多人同框时「全部 / 人物 1 / 人物 2…」独立强度与禁用隔离、口红/腮红取色器及「背景直线保护」开关；用走动、转头、双人全身、转场衔接与画中画双轨视频核对连续播放与 MP4 导出的按片段独立 One-Euro 帧间防抖稳定性，并通过 MCP `cut.timeline.edit` 的 `beauty.set`（含 `preset` 与 `targets`）核对新参数读写与向后兼容性。
 
 七巧 v0.9.0 统一分发内置剪辑。在「设置 → 更新」检查七巧版本，升级后直接打开项目时间线。
 

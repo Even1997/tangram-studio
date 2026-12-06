@@ -35,6 +35,7 @@
 
 - [PPT 模块、开源方案与验收边界](engineering/presentations.md)
 - [七巧 PPT 设计标准：内容、视觉、方案板、生图联动与验收](engineering/ppt-design-standard.md)
+- [人像美颜、面部美型与全身美体设计方案](engineering/portrait-beauty-design.md)
 
 - [MCP 全量创作命令与任务调用](engineering/mcp-creative-commands.md)
 - [MCP 当前验收与发布边界](engineering/mcp-readiness-review.md)

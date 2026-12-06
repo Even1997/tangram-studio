@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { safePath } = require('./storage.cjs');
+const { boundedBytes } = require('./image-api.cjs');
 const { windowChrome } = require('./desktop-platform.cjs');
 
 const origin = 'https://cut.tangram.invalid';
@@ -63,7 +64,7 @@ async function mountHandle(contents, file, key = 'active') {
         await driver.sendCommand('Input.dispatchDragEvent', {type,x:64,y:64,data:{items:[],files:[file],dragOperationsMask:1}});
       }
       if (await contents.executeJavaScript('!!window.mountReceived')) break;
-      await new Promise(resolve => setTimeout(resolve,150));
+      await new Promise(resolve => setTimeout(resolve,50));
     }
     const failure = await contents.executeJavaScript("window.mounted.then(() => null, error => error?.message || String(error))");
     if (failure) throw Error(failure);
@@ -125,10 +126,11 @@ function cutViewer() {
       window.setBackgroundColor(value.theme==='light'?'#f2f4f7':'#0c0d10');
       window.webContents.send('cut:appearance',value);
     },
-    async open(directory, project, activate = true, timeline = true, startPath) {
+    async open(directory, project, activate = true, timeline = true, startPath, onProgress) {
       const {BrowserWindow, session, net} = require('electron');
       if (window && !window.isDestroyed()) {
         if (currentId !== project.id) throw Error('请先保存并关闭另一个项目的剪辑窗口');
+        onProgress?.({ message: '正在切换到剪辑窗口…', percent: 80 });
         if (activate) {
           if (window.isMinimized()) window.restore();
           window.show(); window.focus();
@@ -168,15 +170,49 @@ function cutViewer() {
             if (!project.files) throw Error('请重新打开当前七巧项目');
             if (url.pathname === '/tangram/media' && request.method === 'GET') return Response.json(await project.files.catalog());
             const sender = request.headers.get('origin') || request.referrer || request.headers.get('referer');
-            if (request.method !== 'POST' || !allowed(sender) ||
-                !request.headers.get('content-type')?.startsWith('application/json')) return new Response(null,{status:403});
-            const input = await request.json();
+            if (request.method !== 'POST' || !allowed(sender)) return new Response(null,{status:403});
+            if (url.pathname === '/tangram/import-file' && request.headers.get('content-type')?.startsWith('application/octet-stream')) {
+              if (!project.ai) throw Error('当前宿主未启用素材归档服务');
+              const name = decodeURIComponent(request.headers.get('x-tangram-filename') || '');
+              const folder = decodeURIComponent(request.headers.get('x-tangram-folder') || '素材');
+              return Response.json(await project.ai.importExternalFile(project, { name, folder, stream: request.body }));
+            }
+            if (!request.headers.get('content-type')?.startsWith('application/json')) return new Response(null,{status:403});
+            const input = JSON.parse((await boundedBytes(request, 64 * 1024 * 1024)).toString('utf8'));
             if (url.pathname === '/tangram/handle') {
               const next = grants.then(() => grant(input.id));
               grants = next.catch(() => {});
               return Response.json(await next);
             }
             if (url.pathname === '/tangram/export') return Response.json(await project.files.publish(input.timelineId,input.fileName));
+            if (url.pathname === '/tangram/import-file') {
+              if (!project.ai) throw Error('当前宿主未启用素材归档服务');
+              return Response.json(await project.ai.importExternalFile(project, input));
+            }
+            if (url.pathname === '/tangram/export-subtitle') {
+              if (!project.ai) throw Error('当前宿主未启用字幕导出服务');
+              return Response.json(await project.ai.exportSubtitle(project, input));
+            }
+            if (url.pathname === '/tangram/transcribe') {
+              if (!project.ai) throw Error('当前宿主未启用剪辑 AI 服务');
+              return Response.json(await project.ai.transcribe(project, input));
+            }
+            if (url.pathname === '/tangram/speech') {
+              if (!project.ai) throw Error('当前宿主未启用剪辑配音服务');
+              return Response.json(await project.ai.generateSpeech(project, input));
+            }
+            if (url.pathname === '/tangram/capture-frame') {
+              if (!project.ai) throw Error('当前宿主未启用剪辑抽帧服务');
+              return Response.json(await project.ai.captureFrame(project, input));
+            }
+            if (url.pathname === '/tangram/generate-video') {
+              if (!project.ai) throw Error('当前宿主未启用剪辑视频生成服务');
+              return Response.json(await project.ai.generateVideo(project, input));
+            }
+            if (url.pathname === '/tangram/video-status') {
+              if (!project.ai) throw Error('当前宿主未启用剪辑视频生成服务');
+              return Response.json(await project.ai.videoStatus(project, input));
+            }
             return new Response(null,{status:404});
           }
           if (!['HEAD','GET'].includes(request.method)) return new Response(null,{status:405});
@@ -235,34 +271,51 @@ function cutViewer() {
         ses.protocol.unhandle('https'); window = null; currentId = null;
       });
       try {
+        onProgress?.({ message: '正在挂载项目目录…', percent: 62 });
         await mountHandle(mountContents(), workspace);
-        await editor.loadURL(origin + (startPath || (timeline ? '/tangram-start?openCut=1' : '/tangram-start')));
-        if(startPath!=='/tangram-start')editor.show();
+        onProgress?.({ message: '正在加载剪辑环境…', percent: 74 });
+        const targetPath = startPath || (timeline ? '/tangram-start?openCut=1' : '/tangram-start');
+        if (startPath !== '/tangram-start') {
+          editor.webContents.once('dom-ready', () => { if (!editor.isDestroyed()) editor.show(); });
+        }
+        await editor.loadURL(origin + targetPath);
+        if (startPath !== '/tangram-start') editor.show();
       }
       catch (error) { if (!editor.isDestroyed()) editor.destroy(); throw error; }
     },
-    async manageTimeline(action,input,projectId) {
+    async manageTimeline(action,input,projectId,onProgress) {
       const editor=window;
       if(!editor || editor.isDestroyed() || projectId!==currentId)throw Error('当前剪辑窗口与项目不一致');
       const js=(script,gesture=false)=>editor.webContents.executeJavaScript(script,gesture);
       let id=input?.timelineId;
-      if(action==='open' && editor.webContents.getURL()===origin+'/editor/'+id)return {timelineId:id};
+      if(action==='open' && editor.webContents.getURL()===origin+'/editor/'+id){
+        onProgress?.({ message: '已打开时间线', percent: 100 });
+        return {timelineId:id};
+      }
+      onProgress?.({ message: '正在初始化剪辑环境…', percent: 80 });
       const limit=Date.now()+45000;
       while(!await js("typeof window.tangramManageTimeline==='function' && (!location.pathname.startsWith('/editor/') || typeof window.tangramPrepareClose==='function')")){
         if(Date.now()>=limit)throw Error('剪辑器尚未就绪，请重试');
-        await new Promise(resolve=>setTimeout(resolve,100));
+        await new Promise(resolve=>setTimeout(resolve,30));
       }
       if(!await js("window.tangramPrepareClose ? window.tangramPrepareClose() : true"))throw Error('当前时间线尚未保存');
       if(action!=='open'){
         const preparing=editor.webContents.getURL()===origin+'/tangram-start';
         if(preparing && action==='import')editor.show();
+        onProgress?.({
+          message: action==='create' ? '正在创建时间线…' : action==='duplicate' ? '正在克隆时间线…' : '正在准备时间线…',
+          percent: 88,
+        });
         try { id=await js('window.tangramManageTimeline('+JSON.stringify(action)+','+JSON.stringify(input || {})+')',true); }
         catch(error){if(preparing)editor.close();throw error;}
         if(!id){if(editor.webContents.getURL()===origin+'/tangram-start')editor.close();return null;}
       }
       if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id))throw Error('无效的时间线 ID');
+      onProgress?.({ message: '正在打开时间线…', percent: 94 });
+      editor.webContents.once('dom-ready', () => { if (!editor.isDestroyed()) editor.show(); });
       await editor.loadURL(origin+'/editor/'+id);
       editor.show();
+      onProgress?.({ message: '已打开剪辑窗口', percent: 100 });
       return {timelineId:id};
     },
     async append(id, projectId) {

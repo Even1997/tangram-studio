@@ -353,6 +353,7 @@ export function LayerEditor({ projectId, document, change, disabled, selected, s
           document.layers.map(l=>{
             if(l.id!==single.id)return l;
             const next=patchText(l,values);
+            if(values.beauty===null)delete next.beauty;
             if(!l.textAutoFit)return next;
             if('width' in values||'height' in values){delete next.textAutoFit;return next;}
             const affectsSize=['text','textRuns','fontSize','fontFamily','fontSource','fontResource','fontWeight','fontStyle','lineHeight','letterSpacing'].some(key=>key in values);
@@ -372,6 +373,15 @@ export function LayerEditor({ projectId, document, change, disabled, selected, s
   const previewAdjustment=adjustment=>{
     const next=adjustment?{id:single.id,adjustment,source:document}:null;
     adjustmentPreviewRef.current=next;setAdjustmentPreview(next);
+  };
+  const previewBeauty=beauty=>{
+    const next=beauty&&single?{id:single.id,beauty,source:document}:null;
+    adjustmentPreviewRef.current=next;setAdjustmentPreview(next);
+  };
+  const commitBeauty=beauty=>{
+    const preview=adjustmentPreviewRef.current;previewBeauty(null);
+    if(preview&&preview.source!==latest.current.document){setMessage('工程已变化，本次美颜预览已取消');return;}
+    patch({beauty});
   };
   const closeProperties=(restoreFocus=true)=>{setPropertiesOpen(false);setComparison(null);previewAdjustment(null);if(restoreFocus)window.document.querySelector('.layer-inspector-toggle')?.focus();};
   const commitAdjustment=adjustment=>{
@@ -464,7 +474,7 @@ export function LayerEditor({ projectId, document, change, disabled, selected, s
     placeLayerBitmap(selectionPreview.current,selectionFrame.current,view);
   },[view]);
   const compared=tool==='select'&&selected.length===1&&comparison===selected[0]?comparison:null;
-  const adjusted=tool==='select'&&selected.length===1&&adjustmentPreview?.source===document&&adjustmentPreview.id===selected[0]?adjustmentPreview:null;
+  const adjusted=(tool==='select'||adjustmentPreview?.beauty)&&selected.length===1&&adjustmentPreview?.source===document&&adjustmentPreview.id===selected[0]?adjustmentPreview:null;
   const playing=gifPlaying&&animation.frames.length>1&&tool==='select'&&!disabled;
   useEffect(() => {
     mounted.current = true;
@@ -497,7 +507,8 @@ export function LayerEditor({ projectId, document, change, disabled, selected, s
         let previewDoc=paintingPreview?.document||motion?.document||draft||document;
         if(adjusted||compared||editingId)previewDoc={...previewDoc,layers:previewDoc.layers.map(l=>{
           if(l.id===compared||l.id===editingId)return {...l,visible:false};
-          return l.id===adjusted?.id?{...l,adjustment:adjusted.adjustment}:l;
+          if(l.id!==adjusted?.id)return l;
+          return {...l,...(adjusted.adjustment?{adjustment:adjusted.adjustment}:{}),...(adjusted.beauty!==undefined?{beauty:adjusted.beauty}:{})};
         })};
         const previous=drawnPreview.current,visibleGifs=new Set();
         let region;
@@ -525,6 +536,7 @@ export function LayerEditor({ projectId, document, change, disabled, selected, s
             overrides:paintingPreview?.overrides,maskOverrides:paintingPreview?.maskOverrides,
             vectorDrag:denseDrag?anchorDrag:undefined,
             imagePreview:plainPreview&&view.zoom<=.4,
+            beautyInteractive:Boolean(adjusted?.beauty),
             scale,x:((region?.left||0)/ratio-view.x)/view.zoom,y:((region?.top||0)/ratio-view.y)/view.zoom,
             width:region?region.width/scale:size.width/view.zoom,height:region?region.height/scale:size.height/view.zoom,signal,interactive:true,
           });
@@ -1745,7 +1757,7 @@ export function LayerEditor({ projectId, document, change, disabled, selected, s
   const inspected=drag.current?.mode==='anchor'?drag.current.layer:single;
   const inspectorLocked=disabled||workspace?.board.locked||Boolean(inspected&&inherited(document.layers,inspected,'locked'));
   const appearancePanel=useMemo(()=><LayerAppearance layer={inspected} patch={patch} disabled={inspectorLocked}/>,[inspected,document,change,inspectorLocked]);
-  const propertiesPanel=useMemo(()=>!inspected&&workspace?workspace.inspector:<LayerProperties key={inspected?.id||'empty'} compact boardName={workspace?.board.name} maskEditing={maskEditing} maskPreview={maskViewId===inspected?.id?maskPreviewMode:"composite"} maskBusy={selectionBusy||painting.busy} onMaskView={mode=>changeMaskView(inspected?.id,mode)} onLoadMask={loadMaskSelection} layer={inspected?{...inspected,locked:inspectorLocked}:null} patch={patch} document={document} change={change}/>,
+  const propertiesPanel=useMemo(()=>!inspected&&workspace?workspace.inspector:<LayerProperties key={inspected?.id||'empty'} compact boardName={workspace?.board.name} maskEditing={maskEditing} maskPreview={maskViewId===inspected?.id?maskPreviewMode:"composite"} maskBusy={selectionBusy||painting.busy} onMaskView={mode=>changeMaskView(inspected?.id,mode)} onLoadMask={loadMaskSelection} onPreviewBeauty={previewBeauty} onCommitBeauty={commitBeauty} layer={inspected?{...inspected,locked:inspectorLocked}:null} patch={patch} document={document} change={change}/>,
     [inspected,document,workspace,change,inspectorLocked,maskEditing,maskViewId,maskPreviewMode,selectionBusy,painting.busy]);
   const maskPainting=['brush','eraser'].includes(tool)&&maskEditing;
   let brushOutline,sourceMarker;

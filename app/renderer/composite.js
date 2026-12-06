@@ -16,6 +16,8 @@ import {
 import { adjustPixels } from "../core/adjustments.cjs";
 import { effectPadding } from '../core/effects.cjs';
 import { applyEffects } from './effects.js';
+import { hasActiveBeauty } from '../core/beauty.cjs';
+import { applyLayerBeauty } from './beauty-engine.js';
 
 const surface = (w, h) => {
   const c = document.createElement("canvas");
@@ -316,10 +318,12 @@ export class Compositor {
     const faces=l.kind==='text'?await loadLayerTextFonts(l):[];
     if (l.kind === "image"){
       const asset=l.bitmap||assetById(doc,frame,l.assetId);
+      const beautyOn=hasActiveBeauty(l.beauty)&&(!asset?.gif||asset.gif.frames<=1);
       const projected=Math.max(l.width,l.height)*scale;
-      const preview=frame?.imagePreview&&(!asset?.gif||time===0)&&!l.warp&&/^tugou-media:\/\/original\/.+\.(png|jpe?g|webp|gif)$/.test(asset?originalUrl(asset):'')&&
+      const preview=!beautyOn&&frame?.imagePreview&&(!asset?.gif||time===0)&&!l.warp&&/^tugou-media:\/\/original\/.+\.(png|jpe?g|webp|gif)$/.test(asset?originalUrl(asset):'')&&
         projected<=320&&Math.max(asset.width,asset.height)>512;
-      return this.image(asset,time,frame?.onGif,preview?(projected<=72?96:projected<=150?192:384):0);
+      const img=await this.image(asset,time,frame?.onGif,preview?(projected<=72?96:projected<=150?192:384):0);
+      return beautyOn?applyLayerBeauty(img,l.beauty,originalUrl(asset)||l.assetId||l.id,{interactive:Boolean(frame?.beautyInteractive)}):img;
     }
     const resolution = Math.min(4, Math.max(0.01, scale)),
       c = surface(l.width * resolution, l.height * resolution),
@@ -676,7 +680,7 @@ export class Compositor {
             const asset=this.previewImages&&l.kind==='image'?(l.bitmap||assetById(doc,frame,l.assetId)):null;
             const pixels=frame.width*frame.height;
             const key=asset&&!asset.gif&&pixels*4<=this.previewImages.budget&&asset.width*asset.height>=pixels*4?
-              JSON.stringify([originalUrl(asset),l.width,l.height,transform,frame.width,frame.height,frame.imagePreview]):null;
+              JSON.stringify([originalUrl(asset),l.width,l.height,transform,frame.width,frame.height,frame.imagePreview,hasActiveBeauty(l.beauty)?[l.beauty,Boolean(frame.beautyInteractive)]:null]):null;
             const preview=key&&await this.previewImages.get(key);
             frame.signal?.throwIfAborted();
             ctx.globalAlpha=l.opacity;ctx.globalCompositeOperation='source-over';
@@ -813,6 +817,7 @@ export class Compositor {
       onGif,
       interactive = false,
       imagePreview = false,
+      beautyInteractive = false,
       vectorDrag,
     } = {},
     scene,
@@ -850,6 +855,7 @@ export class Compositor {
             onGif,
             interactive,
             imagePreview,
+            beautyInteractive,
             vectorDrag,
           },scene);
           target.width = Math.ceil(width * scale);
@@ -904,6 +910,7 @@ export class Compositor {
         scene,
         onGif,
         vectorDrag,
+        beautyInteractive,
         deadline:interactive?performance.now()+8:undefined,
       };
     ctx.save();

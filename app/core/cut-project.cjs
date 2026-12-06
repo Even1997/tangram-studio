@@ -109,7 +109,7 @@ function cutProjectFiles(projects, id, directory) {
     },
     async publish(timelineId, fileName) {
       if (typeof timelineId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(timelineId) ||
-          !/\.mp4$/i.test(disk.validName(fileName,'win32'))) throw Error('请选择已完成的 MP4 导出');
+          !/\.(?:mp4|wav|mp3|aac)$/i.test(disk.validName(fileName,'win32'))) throw Error('请选择已完成的视频或音频导出');
       const dir = await root();
       const source = await safePath(dir, '剪辑','projects',timelineId,'exports',fileName);
       const stat = await fs.stat(source,{bigint:true});
