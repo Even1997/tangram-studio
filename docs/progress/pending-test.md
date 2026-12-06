@@ -19,6 +19,10 @@ description: 当前版本已实现但仍需人工验证的变更项
 
 ## 剪辑工作室
 
+剪辑 0.1.22 优化播放器画布边界辨识度与右侧属性栏稳定性：
+- **播放器画布边界**：在浅色与深色主题下分别放黑底视频/图片和白底画面，核对舞台底色（浅色 `#e4e8f0` / 深色 `#1c1f26`）、视频框 1px 外边框及四边留白是否清晰完整，上下边不再贴死或被裁切。
+- **右侧属性面板常开**：进入剪辑工作台、选中片段、点击空白处取消选中，以及在剪辑/调色/动效间切换时，核对右侧属性面板保持常开不来回开关跳动；未选中片段时正常展示「画布与项目」设置，且左侧拖拽条仍可调节宽度。
+
 剪辑 0.1.21 已签名内置于主程序 `v0.9.1`，新增 AI 粗剪、全量精剪与画布双向补镜闭环：
 - **P1 听觉/视觉感知与实时上下文**：配置七巧「模型连接」后（云端 OpenAI 兼容接口或本机 `http://localhost` Whisper 服务），核对工作台界面「语音转文字 / 生成字幕」及 MCP `cut.media.transcribe` 在严格网络沙箱内可正常转写并共享同一份逐字稿缓存；调用 `cut.media.analyze` 核对静音段、有声段、音乐鼓点/估算 BPM 与视频硬切镜头点输出；核对 `cut.timeline.get` 实时返回播放头帧号、选中片段、出入点、标记、转场及子合成路径（移动播放头不改变 `timelineRevision`），并用 `cut.timeline.navigate` 验证进出动效子合成编辑。
 - **P2 全量精剪控制面**：通过 `cut.timeline.edit` 核对 `clip.transform`（含 `scale` 推近防跳切、混合模式与画面裁切）、`clip.speed`（联动音画变速与倒放）、`transition.set/remove`（38 种转场、时长与缓动）、`text.add/set`（13 套预设、描边、阴影与位置）、`captions.apply`（一键挂载随片段裁剪联动的动态台词字幕）、`effect.set/remove`（WebGPU 色轮/曝光/色温/LUT/模糊/抠像等）、`keyframe.set/clear`、`silence.cut`（气口波纹删除）与 `marker.set` / `cursor.set`，并验证 `cut.timeline.undo` 整批单步回滚。

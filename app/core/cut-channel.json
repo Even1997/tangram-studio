@@ -2,7 +2,7 @@
   "offer": {
     "id": "cut",
     "apiVersion": 1,
-    "version": "0.1.21",
+    "version": "0.1.22",
     "name": "剪辑工作室",
     "mcp": [
       {
@@ -2613,15 +2613,15 @@
       }
     ],
     "startupHashes": {
-      "index.html": "5f8e362775dcaa3c937bdae01820a9a89ade2fa9182c21bc622139cdb6f47860",
-      "component.json": "5511e36fc9ac0655d048b91d0e0868a1c31c27b0ee8788ff5b77abfbf27a6b57",
-      "assets/main-BzPnecqB.js": "59a799d43801835558f347743d2d6b52484b297182c101406bc3b953ce63113e",
+      "index.html": "78d306fb2f6028a9fccbbc882da6f7ff24e46b08307f46910fe819d001d60531",
+      "component.json": "7765b49ff17406849a5f9048aaee51a048ddaede017e99171c61ff172405a865",
+      "assets/main-CHVFW4zJ.js": "f697257827b54a58f21637c800316429801147581f00af698283bb1fe9a9db5b",
       "assets/modulepreload-polyfill-P2Xu9kJm.js": "418c206484b89b68ef5f067277831e583fc9193a62aadf4de269acaaeb12a85f",
       "assets/rolldown-runtime-C0FnF6B9.js": "e0a79ad36c6ca1ffbc796c80aa5661803a9d1bc684e29d1587f48b4ba9a82714",
-      "assets/app-shell-CjrLAPSg.js": "6b651a2f8344db8b2518e5de6f108d9e958fa615133d63d93cb068675c646beb"
+      "assets/app-shell-B-gKPdfV.js": "6920e0ccf9a49cf507fd0f5a122bc462225b698c7e3557c4c061f8844fcf9f11"
     },
-    "bytes": 51134534,
-    "sha256": "2a66e332c58820f99a388a46e5744876470796eaf970258cf2a769ea912ed716"
+    "bytes": 51132052,
+    "sha256": "fd2232b7ea70969731d04f645778e3836a5269398f57417bfe42bfaf571a28ce"
   },
-  "signature": "tEAx71P6AccThuME54p/jIcrIlDGizCrpwvCtZwzo6yhtZWO/Y5Om53PEix7pBjRu/SUtAsf9E2XB1Ku4IkTBw=="
+  "signature": "jbyy19NBasilspZ6OWX3RjPIbssXrhU7GdSXAPc14jZpecq9jZenTKZtEAjJedK3pB+jZTeB9HMp1HoLuEVpCw=="
 }
