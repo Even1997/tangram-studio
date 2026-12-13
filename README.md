@@ -8,6 +8,11 @@
 
 <h1 align="center">七巧·Tangram Studio｜开源视频剪辑与 AI 创作工作台</h1>
 
+<p align="center">
+  An open-source multitrack video editor for Windows and macOS with a built-in MCP server.<br>
+  <a href="README.en.md#video-editing">Edit your first video</a> · <a href="README.en.md#mcp-let-ai-use-tangram-studio">Connect an AI assistant</a>
+</p>
+
 七巧是一款运行在 Windows 和 macOS 上的开源桌面应用。用内置的**七巧剪辑**，你可以在多轨时间线上剪视频、配字幕、混音，导出 MP4。基础剪辑可以离线完成，无需配置模型。
 
 你也可以在画布上生成图片和视频，把新镜头直接加入时间线，或用同一份素材做封面、PPT、Word 和 Excel 文件。工程与素材保存在本机。连接支持 MCP 的 AI 客户端后，可以让它先做粗剪，再由你逐帧调整。
