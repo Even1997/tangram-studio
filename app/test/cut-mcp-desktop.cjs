@@ -31,7 +31,15 @@ app.once('browser-window-created',(_,win) => win.webContents.once('did-finish-lo
       if (res.isError) throw Error(res.structuredContent?.error?.message || JSON.stringify(res.content));
       return res.structuredContent;
     };
-    const run = async (command,args={}) => call('run_command',{command,args,expectedRevision:(await call('get_state')).revision});
+    const run = async (command,args={}) => {
+      const result=await call('run_command',{command,args,expectedRevision:(await call('get_state')).revision});
+      if(command!=='cut.clip.append'||!result.taskId)return result;
+      const id=result.taskId;
+      let wait;
+      do{wait=await call('run_command',{command:'task.wait',args:{id,timeoutMs:20000}});}while(wait.timedOut);
+      assert.equal(wait.task.status,'completed',wait.task.message);
+      return (await call('run_command',{command:'task.result',args:{id}})).result;
+    };
     const catalog = () => call('list_commands',{domain:'cut'});
     const js = script => win.webContents.executeJavaScript(script);
     const change = action => js("window.tugou.studioAction('cut',"+JSON.stringify(action)+")");

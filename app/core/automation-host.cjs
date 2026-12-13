@@ -58,6 +58,23 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     return compact(await ui('commit',{document},state.revision));
   };
   const filePath=name=>require('./automation-files.cjs').filePath(filesRoot,name);
+  // Keep quick imports synchronous. A slow disk can outlast the MCP client's
+  // request timeout; track the same operation instead of starting another copy.
+  async function importResult(projectId,name,pending){
+    let timer;
+    try{
+      const result=await Promise.race([pending,new Promise(resolve=>{timer=setTimeout(resolve,10000);})]);
+      if(result!==undefined)return result;
+    }finally{clearTimeout(timer);}
+    const task=await tasks.start(name==='cut.clip.append'?'MCP · 追加剪辑素材':'MCP · 导入文件',async(_,id)=>{
+      try{
+        const result=await pending;
+        await atomicWrite(await safePath(root,'mcp-results',id+'.json'),JSON.stringify(result));
+        return id;
+      }catch(error){error.safeMessage=error.message;throw error;}
+    },{kind:'local-tool',engine:'mcp-import',projectId,operation:name},{canCancel:()=>false});
+    return {taskId:task.id,message:'文件正在导入，请用 task.wait 等待完成，再用 task.result 获取导入结果。不要重复导入。'};
+  }
   const editBatch=async(state,steps,registry)=>{
     const pages=require('./pages.cjs'),doc=project(state),targets={};
     for(const kind of pages.kinds){
@@ -126,9 +143,12 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     if(!['read','task'].includes(command.effect))guard(state,args.expectedRevision);
     if(name==='ui.capture'){if(!capture)fail('UNAVAILABLE','当前会话不支持界面截图');return capture(input);}
     if(name.startsWith('ui.'))return ui(name,input,state.revision);
-    if(name.startsWith('directory.')||name==='asset.addFromDirectory')return require('./automation-directory.cjs').execute(name,input,{projects,state,ui});
+    if(name.startsWith('directory.')||name==='asset.addFromDirectory'){
+      const result=require('./automation-directory.cjs').execute(name,input,{projects,state,ui});
+      return name==='directory.importFile'?importResult(state.projectId,name,result):result;
+    }
     if ((['ppt','word','excel'].includes(name.split('.')[0]) || snapshots.some(s=>name.startsWith(s.id+'.'))) && command.effect !== 'document') {
-      return command.apply({state,project,ui,capture,compact,filePath,writeNew,commit,exportPresentation:(deck,assets)=>require('./presentation-export.cjs').exportPresentation(deck,assets,root),
+      return command.apply({state,project,ui,capture,compact,filePath,writeNew,commit,importResult,exportPresentation:(deck,assets)=>require('./presentation-export.cjs').exportPresentation(deck,assets,root),
         checkRevision:async()=>{signal?.throwIfAborted();guard(await snapshot(),state.revision);}},input);
     }
     if(name==='page.list')return {pages:require('./pages.cjs').list(project(state),input.kind),revision:state.revision};
@@ -196,7 +216,7 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     }
     if(name==='task.result'){
       const task=find(tasks.list(),input.id),workflow=task.context?.kind==='workflow';
-      if(task.context?.projectId!==state.projectId||!workflow&&task.context?.engine!=='mcp-renderer')fail('INVALID_TARGET','任务不属于当前工程或不支持读取结果');
+      if(task.context?.projectId!==state.projectId||!workflow&&!['mcp-renderer','mcp-import'].includes(task.context?.engine))fail('INVALID_TARGET','任务不属于当前工程或不支持读取结果');
       if(task.status!=='completed')return {status:task.status,message:task.message};
       if(workflow){
         const result=JSON.parse(await fs.readFile(await safePath(root,'results',task.id+'.json'),'utf8'));
@@ -320,12 +340,12 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
         return {taskId:result.id};
       });
     }
-    if(name==='asset.import'){
+    if(name==='asset.import')return importResult(state.projectId,name,(async()=>{
       const file=await filePath(input.path);
       const inspect=bytes=>require('electron').nativeImage.createFromBuffer(bytes).getSize();
       const assets=await (/\.(png|jpe?g|webp|gif)$/i.test(file)?require('./import-images.cjs').importImages(root,[file],inspect):require('./media.cjs').importMedia(root,[file]));
       return {...await commit(state,{...doc,assets:[...doc.assets,...assets]}),ids:assets.map(a=>a.id)};
-    }
+    })());
     if(name==='asset.export'){
       const asset=find(doc.assets,input.id);
       if(['video','audio'].includes(asset.kind)){

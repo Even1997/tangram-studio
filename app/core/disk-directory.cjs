@@ -57,7 +57,11 @@ async function available(root,dir,name,{exact=false}={}) {
 }
 async function exclusiveCopy(source,target){
   try{await fs.link(source,target);}
-  catch(e){if(!['EPERM','ENOTSUP','EOPNOTSUPP','EXDEV','ENOSYS'].includes(e.code))throw e;await fs.copyFile(source,target,fs.constants.COPYFILE_EXCL);}
+  catch(e){
+    // Windows exFAT reports EISDIR even for a regular staging file.
+    if(!['EPERM','ENOTSUP','EOPNOTSUPP','EXDEV','ENOSYS','EISDIR'].includes(e.code))throw e;
+    await fs.copyFile(source,target,fs.constants.COPYFILE_EXCL);
+  }
 }
 async function publish(file,write,expected) {
   const dir=path.dirname(file), temp=path.join(dir,tempPrefix+randomUUID());

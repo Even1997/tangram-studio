@@ -12,6 +12,10 @@
 
 开发方式：先构建前端，使用 `electron . --mcp-enable` 启动桌面，再运行 `node core/mcp.cjs --session <数据目录>/mcp-session.json`。`TUGOU_DATA_DIR` 决定会话数据目录。默认文件交换目录是其 `automation` 子目录，可通过启动桌面时设置 `TUGOU_MCP_FILES` 明确指定其他目录。
 
+## 导入大视频
+
+`directory.importFile`、`asset.import` 和 `cut.clip.append` 通常直接返回结果。导入耗时超过 10 秒时，七巧会返回 `taskId`，原操作继续执行。不要重新提交。传入这个 ID 调用 `task.wait`（单次最多 30 秒），若 `timedOut` 为真则继续等。状态为 `completed` 后在原工程调用 `task.result`，其 `result` 与快速操作的返回结构相同；失败时查看 `task.message`。操作期间不要切换工程或关闭剪辑窗口。
+
 ## 能力范围
 
 共 **8 个 MCP 工具、204 条领域命令、3 个资源、4 个任务模板**。工具负责发现与调用；各命令的 JSON Schema、读写类别和说明由同一注册表提供。完整范围与剩余缺口见[覆盖对照](independent-mcp-coverage.md)，不把命令数当作平台功能覆盖率。

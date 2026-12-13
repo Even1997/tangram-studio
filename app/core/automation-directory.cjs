@@ -7,7 +7,7 @@ function register({define,string,ids,enumeration}){
   define('directory.list','列出真实工程目录、文件夹或回收站内的文件。省略 parentId 并提供 search 时搜索整个工程',{parentId,search:string,offset,limit},[],'read');
   define('directory.readText','读取项目目录内的文本文件和版本标记 stamp',{id:entryId},['id'],'read');
   define('directory.createFolder','创建目录（新建文件夹），可指定父文件夹以建立多级目录',{parentId,name:string},['name'],'file');
-  define('directory.importFile','从 MCP 文件目录流式导入文件到项目文件夹，支持大型音视频',{parentId,path:entryId},['path'],'file');
+  define('directory.importFile','从 MCP 文件目录流式导入文件到项目文件夹，支持大型音视频。若返回 taskId，用 task.wait 等待后从 task.result 读取 result.id、bytes 和 sha256，勿重复导入',{parentId,path:entryId},['path'],'file');
   define('directory.exportFile','把项目文件流式复制到 MCP 文件目录，不覆盖已有文件',{id:entryId,path:entryId},['id','path'],'file');
   define('directory.createFile','在真实项目文件夹内创建画布、图层、PPT、Word、Excel 或文本；根目录按类型归档',{parentId,name:string,type:enumeration('canvas','layers','ppt','word','excel','text'),text},['name','type'],'file');
   define('directory.writeText','保存文本，stamp 使用最近一次 directory.readText 的值',{id:entryId,stamp:string,text},['id','stamp','text'],'file');

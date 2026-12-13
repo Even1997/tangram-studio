@@ -6,20 +6,38 @@
   <a href="README.md">简体中文</a> · <strong>English</strong>
 </p>
 
-<h1 align="center">七巧·Tangram Studio</h1>
+<h1 align="center">Tangram Studio (七巧) · Open-source video editor and AI creative workspace</h1>
 
-**Generate images and videos, edit layers, and work on presentations, documents and spreadsheets in a local project folder.**
+Tangram Studio is an open-source desktop app for Windows and macOS. Its built-in **multitrack video editor** lets you cut footage, add subtitles, mix audio, and export MP4 files. Basic editing works offline without a model or API key.
 
-Tangram Studio is a creative workspace for everyone. Use each module independently, in any order. Work manually or connect an MCP-compatible AI client to use its canvas, image generation, image tools, and presentation features. Projects and assets stay on your computer; cloud generation and analysis use the model providers you configure.
+Generate images and videos on the canvas, send a new shot straight to the timeline, or reuse the same assets in cover art, presentations, Word documents, and spreadsheets. Projects and media live on your computer. Connect an AI client via the Model Context Protocol (MCP) to assemble a rough cut, then fine-tune it frame by frame.
 
-[Download the latest stable release](https://github.com/Even1997/tangram-studio/releases/latest) · [Changelog](CHANGELOG.md) · [Development guide](app/README.md)
+[Download the latest stable release](https://github.com/Even1997/tangram-studio/releases/latest) · [Video editing](#video-editing) · [MCP setup](#mcp-let-ai-use-tangram-studio) · [Changelog](CHANGELOG.md) · [Development guide](app/README.md)
 
 This page is available in English; the guides linked below are in Chinese. Some application labels remain in Chinese, so the instructions include the original menu names where useful.
+
+## Video editing
+
+Open a project, select Video Editor (剪辑), create a timeline, and drag in local footage. You can also right-click a video in the project directory to add it to an existing timeline. The editor ships with the app.
+
+| Task | How it works |
+| --- | --- |
+| Edit interviews | Trim clips and adjust video and audio separately. Via MCP, detect pauses, shorten gaps, and lower background music automatically during speech. |
+| Make vertical videos | Adjust speed, transitions, keyframes, and color. MCP can reframe landscape footage for vertical video with offline subject tracking. |
+| Add captions and AI voiceovers | Connect a speech model to transcribe recordings with timestamps, review the transcript, or turn a script into narration. |
+| Add shots and export | Use a timeline frame as a reference to generate a new shot on the canvas. Via MCP, export MP4, standalone audio, or SRT / VTT subtitles to the project's 成片 folder. |
+
+**Try a rough cut.** Ask your connected AI client:
+
+> Put the videos from the Interviews folder on a new timeline in filename order. Keep the original audio. Show me the timecodes of pauses longer than two seconds, then shorten only the ones I approve to half a second.
+
+Use `list_commands` with the `cut` domain to discover 25 video editing commands. Cloud transcription, voiceovers, and video generation require compatible providers you configure.
 
 ## What you can do
 
 | Module | Main features |
 | --- | --- |
+| Video editor | Multitrack editing, subtitles, voiceovers, audio mixing, color grading, transitions, keyframes, and MP4 export |
 | Home | See project and task summaries, resume recent work, and find MCP connection instructions |
 | Prompts | Manage reusable modules and recipes, preview module text or combined recipe content on hover, and organize references, requirements, and visual analysis results |
 | Canvas | Connect text, references, generation workbenches, and image tools; results appear as separate image nodes to the right, ready for further processing or branches; select multiple images for side-by-side comparison |
@@ -32,19 +50,19 @@ This page is available in English; the guides linked below are in Chinese. Some 
 | Fonts | Create font projects, import glyph sheets, recognize and review character mappings, adjust outlines, export TTF / WOFF2, and use the fonts in Tangram Studio |
 | Settings | Configure appearance, canvas interaction, notifications, storage, model connections, MCP, shortcuts, and updates separately |
 
-Open whichever module you need: compose manually, process images, make presentations, or connect AI. Modules reuse project assets, and Layers and PPT share the font library. The canvas supports image comparison, prompts support full-content previews, and in-app Help provides searchable instructions.
+Use each module independently. Layers and PPT share a font library. Search in-app Help for instructions.
 
 ## Download and install
 
-Download an installer to get started. You do not need to clone the repository or run the Web or Go services.
+Choose the installer for your system from the [latest stable release](https://github.com/Even1997/tangram-studio/releases/latest). You do not need to clone the repository or run the Web or Go services.
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | [Download EXE](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-win-x64.exe) |
-| macOS 13+ · Apple Silicon (M series) | [Download arm64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-mac-arm64.dmg) |
-| macOS 13+ · Intel | [Download x64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-mac-x64.dmg) |
+| Windows x64 | `tugou-VERSION-win-x64.exe` |
+| macOS 13+ · Apple Silicon (M series) | `tugou-VERSION-mac-arm64.dmg` |
+| macOS 13+ · Intel | `tugou-VERSION-mac-x64.dmg` |
 
-Mac ZIP packages are also available among the [release assets and SHA256 checksums](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.29). There is currently no official Linux installer.
+Release assets include SHA256 checksums and matching video editor source code (`tangram-cut-VERSION-source.zip`). See [all releases](https://github.com/Even1997/tangram-studio/releases) for macOS ZIP packages. There is currently no official Linux installer.
 
 All three platform packages use the same version of the source. The macOS packages are ad-hoc signed and have not been notarized by Apple.
 
@@ -85,7 +103,7 @@ These are workflow instructions for external AI clients. Tangram Studio does not
 
 The connection uses **local stdio**, not a remote HTTP URL. Any AI client supporting standard stdio can connect according to its own configuration format; it is not limited to Codex. Configuration includes local paths, so use the configuration generated on your own device. Copied configurations do not include provider API keys.
 
-MCP covers projects, prompts, canvas nodes, image tools, layers and masks, PPT outlines and notes, fonts, models, and tasks. Edits share the same project as the UI, with live revision checks, batch undo, and generation request deduplication. `ppt.preview` returns an actual PNG image; `ui.capture` captures the visible application UI. The client must support MCP images, and the Tangram Studio window must be visible during capture.
+MCP covers video editing, projects, prompts, canvas nodes, image tools, layers and masks, PPT outlines and notes, fonts, models, and tasks. Edits share the same project as the UI, with live revision checks, batch undo, and generation request deduplication. `ppt.preview` returns an actual PNG image; `ui.capture` captures the visible application UI. The client must support MCP images, and the Tangram Studio window must be visible during capture. If a large video import returns a task ID, see [how to retrieve the result](docs/engineering/independent-mcp.md#导入大视频).
 
 For example, ask your connected AI client:
 
@@ -128,7 +146,7 @@ Development previews support UI hot reload. Changes to the main process, preload
 
 ## Documentation, license, and feedback
 
-- [Release notes](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.29) · [Changelog](CHANGELOG.md)
+- [Release notes](https://github.com/Even1997/tangram-studio/releases/latest) · [Changelog](CHANGELOG.md)
 - [PPT design and MCP workflow](docs/engineering/ppt-design-standard.md) · [Font catalog](app/assets/fonts/CATALOG.md)
 - [Developer guide](app/README.md) · [Documentation index](docs/index.md) · [Pending verification](docs/progress/pending-test.md) · [Roadmap](docs/progress/todo.md)
 

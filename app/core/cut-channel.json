@@ -2,7 +2,7 @@
   "offer": {
     "id": "cut",
     "apiVersion": 1,
-    "version": "0.1.22",
+    "version": "0.1.23",
     "name": "剪辑工作室",
     "mcp": [
       {
@@ -66,7 +66,7 @@
       },
       {
         "name": "cut.clip.append",
-        "description": "将指定项目素材追加到时间线末尾并保存。",
+        "description": "将指定项目素材追加到时间线末尾并保存。若返回 taskId，用 task.wait 等待后从 task.result 读取 result.clipIds 和 timelineRevision，勿重复追加。",
         "effect": "file",
         "properties": {
           "mediaId": {
@@ -2613,15 +2613,15 @@
       }
     ],
     "startupHashes": {
-      "index.html": "78d306fb2f6028a9fccbbc882da6f7ff24e46b08307f46910fe819d001d60531",
-      "component.json": "7765b49ff17406849a5f9048aaee51a048ddaede017e99171c61ff172405a865",
-      "assets/main-CHVFW4zJ.js": "f697257827b54a58f21637c800316429801147581f00af698283bb1fe9a9db5b",
+      "index.html": "fb49dfb2f3874de14fc9e124694b78d0cdb2fe32d84b91db1515e9bad409be0f",
+      "component.json": "c1fc3ad83fdcf332782d882774d178da41c2afec2424f78c52476f8c765deb8b",
+      "assets/main-8wCCDI22.js": "035ba470b6df018eadbe560df9f3fd20a511e09c7639b4581f30b501ca96851f",
       "assets/modulepreload-polyfill-P2Xu9kJm.js": "418c206484b89b68ef5f067277831e583fc9193a62aadf4de269acaaeb12a85f",
       "assets/rolldown-runtime-C0FnF6B9.js": "e0a79ad36c6ca1ffbc796c80aa5661803a9d1bc684e29d1587f48b4ba9a82714",
       "assets/app-shell-B-gKPdfV.js": "6920e0ccf9a49cf507fd0f5a122bc462225b698c7e3557c4c061f8844fcf9f11"
     },
-    "bytes": 51132052,
-    "sha256": "fd2232b7ea70969731d04f645778e3836a5269398f57417bfe42bfaf571a28ce"
+    "bytes": 51117842,
+    "sha256": "c5a704c70e4a026c246962fa633bf417034ca1dcd587b741d3afc864f1bcc40c"
   },
-  "signature": "jbyy19NBasilspZ6OWX3RjPIbssXrhU7GdSXAPc14jZpecq9jZenTKZtEAjJedK3pB+jZTeB9HMp1HoLuEVpCw=="
+  "signature": "PCZvPpj0elljpY15N2el+OM4U9fw/6jiH8Y2/RoLSUzBxt4Nbs4aI7ZFFYkXQ/wgij4BJQBJM+K1zFMo4TKjAg=="
 }

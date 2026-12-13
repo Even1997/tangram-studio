@@ -11,6 +11,14 @@ async function fixture(t){
   return {base,root,store,rec,folders:store.folders};
 }
 const writeText=(doc,text)=>({...doc,body:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text}]}]}});
+test('publish on exFAT keeps the verified file and never overwrites an existing name',async t=>{
+  const {root}=await fixture(t),target=path.join(root,'视频.mp4');
+  t.mock.method(fs,'link',async()=>{throw Object.assign(Error('hard links unavailable'),{code:'EISDIR'});});
+  await disk.publish(target,temp=>fs.writeFile(temp,'original'));
+  await assert.rejects(disk.publish(target,temp=>fs.writeFile(temp,'replacement')),{code:'EEXIST'});
+  assert.equal(await fs.readFile(target,'utf8'),'original');
+  assert.deepEqual(await fs.readdir(root),['视频.mp4']);
+});
 test('self writes leave editors available while external work edits request a refresh',async t=>{
   const {root,store,rec,folders}=await fixture(t);
   await folders.bind(rec.id,root,rec.revision);

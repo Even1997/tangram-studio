@@ -154,7 +154,8 @@ class CutStudio {
           }
           await this.viewer.open(await this.directory(manifest.version),project,false,true);
           if (effect !== 'read') await ctx.checkRevision();
-          return this.viewer.command(name,input,project.id);
+          const result=this.viewer.command(name,input,project.id);
+          return name==='cut.clip.append'?ctx.importResult(project.id,name,result):result;
         });
       }
     });

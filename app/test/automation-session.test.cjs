@@ -11,6 +11,42 @@ test('command discovery defaults to compact summaries and supports focused schem
  const found=await dispatch('list_commands',{search:'mask fill'});assert.deepEqual(found.commands.map(c=>c.name),['mask.fill']);
  assert.equal((await dispatch('list_commands',{search:'no-such-command'})).total,0);
 });
+test('slow imports hand off the original operation, scope receipts to the project and report late errors',async t=>{
+ const dir=await root(t),tasks=new (require('../core/tasks.cjs').TaskQueue)(dir);
+ await tasks.init();
+ let projectId='p',copies=0,finish,started;
+ const dispatch=await createDispatcher({root:dir,tasks,ui:async action=>{
+  if(action==='snapshot')return {projectId,revision:'v1',document:{}};
+  assert.equal(action,'directory.operation');copies++;started();
+  return finish.promise;
+ }});
+ const run=(command,args)=>dispatch('run_command',{command,args,expectedRevision:'v1'});
+ t.mock.timers.enable({apis:['setTimeout']});
+ async function slowImport(){
+  finish=Promise.withResolvers();
+  const ready=new Promise(resolve=>{started=resolve;});
+  const request=run('directory.importFile',{path:'video.mp4'});
+  await ready;
+  t.mock.timers.tick(15000);
+  const {taskId}=await request;
+  assert.ok(taskId);
+  return {id:taskId};
+ }
+ const first=await slowImport();
+ assert.equal((await run('task.wait',{...first,timeoutMs:0})).timedOut,true);
+ assert.equal((await run('task.cancel',first)).cancelled,false);
+ const receipt={id:'disk:video.mp4',bytes:2**31+1,sha256:'a'.repeat(64),revision:'v2'};
+ finish.resolve(receipt);
+ await tasks.execution;
+ assert.deepEqual(await run('task.result',first),{status:'completed',result:receipt});
+ assert.equal(copies,1);
+ projectId='other';
+ await assert.rejects(run('task.result',first),/当前工程/);
+ const second=await slowImport();
+ finish.reject(Error('目标磁盘空间不足'));
+ await tasks.execution;
+ assert.deepEqual(await run('task.result',second),{status:'failed',message:'目标磁盘空间不足'});
+});
 test('wait reports real stages, finishes on review, and abort never cancels the underlying task',async t=>{
  const dir=await root(t);let task={id:'t',status:'running',stage:'generating'},reads=0;
  const dispatch=await createDispatcher({root:dir,ui:async()=>({}),tasks:{list:()=>{reads++;return [task];},cancel:()=>{throw Error('must not cancel');}}});

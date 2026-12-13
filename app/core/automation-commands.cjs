@@ -285,7 +285,7 @@ define('task.list','列出任务及执行阶段',{},[],'read');
 define('task.get','读取单个任务',{id:string},['id'],'read');
 define('task.cancel','取消任务；已提交供应商的请求可能仍计费',{id:string},['id'],'task');
 define('task.wait','有界等待任务结束，最多 30 秒',{id:string,timeoutMs:{type:'integer',minimum:0,maximum:30000}},['id'],'read');
-define('asset.import','从会话文件根目录导入图片、音视频并添加到当前工程',{path:string},['path'],'file');
+define('asset.import','从会话文件根目录导入图片、音视频。若返回 taskId，用 task.wait 等待后从 task.result 读取 result.ids，勿重复导入',{path:string},['path'],'file');
 define('asset.export','导出原始素材到会话文件根目录；不覆盖文件',{id:string,path:string},['id','path'],'file');
 define('artboard.export','导出指定画板 PNG 到会话文件根目录；不覆盖文件',{artboardId:string,path:string},['artboardId','path'],'file');
 define('artboard.exportSheet','将多张画板排版输出为带编号与尺寸标注的审稿拼图 PNG（Contact Sheet）；不覆盖文件',{artboardIds:{...ids,maxItems:24},path:string,title:{type:'string',maxLength:120},columns:{type:'integer',minimum:1,maximum:4},theme:enumeration('light','dark')},['artboardIds','path'],'file');

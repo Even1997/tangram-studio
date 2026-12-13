@@ -33,7 +33,15 @@ app.on('browser-window-created',(_,win)=>win.webContents.once('did-finish-load',
     for(let n=0;n<80;n++){
       const state=await call('get_state');
       if(!state.busy)try{
-        const result=await call('run_command',{command,args,expectedRevision:state.revision});commands.add(command);return result;
+        const result=await call('run_command',{command,args,expectedRevision:state.revision});commands.add(command);
+        if(result.taskId&&['directory.importFile','asset.import'].includes(command)){
+          const id=result.taskId;
+          let wait;
+          do{wait=await call('run_command',{command:'task.wait',args:{id,timeoutMs:20000}});}while(wait.timedOut);
+          assert.equal(wait.task.status,'completed',wait.task.message);
+          return (await call('run_command',{command:'task.result',args:{id}})).result;
+        }
+        return result;
       }catch(e){if(e.code!=='BUSY')throw e;}
       await delay(75);
     }

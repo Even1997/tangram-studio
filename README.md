@@ -6,18 +6,36 @@
   <strong>简体中文</strong> · <a href="README.en.md">English</a>
 </p>
 
-<h1 align="center">七巧·Tangram Studio</h1>
+<h1 align="center">七巧·Tangram Studio｜开源视频剪辑与 AI 创作工作台</h1>
 
-**在本地项目里编排画布、生成图片和视频、编辑图层，以及制作 PPT、Word 和 Excel 文件。**
+七巧是一款运行在 Windows 和 macOS 上的开源桌面应用。用内置的**七巧剪辑**，你可以在多轨时间线上剪视频、配字幕、混音，导出 MP4。基础剪辑可以离线完成，无需配置模型。
 
-七巧是一款面向所有人的自由创作工作台，各模块可独立使用，没有必须遵循的创作顺序。你可以手动编辑，也可以把它连接到支持 MCP 的 AI 客户端，让 AI 使用画布、生图、图片工具和 PPT 等能力。工程与素材保存在本机；云端生成和分析使用你自己配置的模型服务。
+你也可以在画布上生成图片和视频，把新镜头直接加入时间线，或用同一份素材做封面、PPT、Word 和 Excel 文件。工程与素材保存在本机。连接支持 MCP 的 AI 客户端后，可以让它先做粗剪，再由你逐帧调整。
 
-[下载最新稳定版](https://github.com/Even1997/tangram-studio/releases/latest) · [更新日志](CHANGELOG.md) · [开发说明](app/README.md)
+[下载最新稳定版](https://github.com/Even1997/tangram-studio/releases/latest) · [七巧剪辑](#七巧剪辑) · [MCP 接入](#mcp让-ai-使用七巧) · [更新日志](CHANGELOG.md) · [开发说明](app/README.md)
+
+## 七巧剪辑
+
+打开工程，进入「剪辑」新建时间线，把本地视频拖进来。也可以在「目录」里右键点击视频，把它加入已有时间线。剪辑随安装包提供，无需另装插件。
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 剪口播、访谈 | 在多轨时间线上裁剪片段，分开调整画面和声音。通过 MCP 可分析静音段、缩短停顿，在有人说话时自动压低背景音乐。 |
+| 做短视频 | 调整速度、转场、关键帧和调色。用 MCP 把横屏视频转为竖屏时，可离线跟踪人物，自动调整取景。 |
+| 加字幕和 AI 配音 | 连接语音模型，把录音转成带时间戳的逐字稿，校对后生成字幕，或将旁白文字合成为配音。 |
+| 补镜头、导出成片 | 从时间线截帧，在画布上生成补充镜头，再放回时间线。通过 MCP 可导出 MP4、独立音频或 SRT / VTT 字幕，文件保存在工程的「成片」目录。 |
+
+**试试 AI 粗剪。** 连接 MCP 后，可以这样告诉 AI 客户端：
+
+> 把「访谈」文件夹里的视频按文件名顺序放到一条新时间线，保留原声。找出超过两秒的停顿，先列出时间码给我确认，再把选中的停顿缩短到半秒。
+
+七巧提供 25 条剪辑命令，可用 `list_commands` 查询 `cut` 域。云端转写、配音和视频生成需要自行配置对应的模型服务。
 
 ## 可以做什么
 
 | 模块 | 主要功能 |
 | --- | --- |
+| 剪辑 | 多轨视频剪辑、字幕、配音、音频混合、调色、转场、关键帧和 MP4 导出 |
 | 首页 | 查看工程与任务概览、继续最近创作、查看 MCP 连接引导 |
 | 提示词 | 管理可复用的模块与配方，悬浮查看模块全文或配方组合内容，整理参考图、创作要求和视觉分析结果 |
 | 画布 | 连接文字、参考图、生成台和图片工具台；结果在右侧生成独立图片节点，可继续串联或分支处理；选中多张图片可并排对比 |
@@ -30,19 +48,19 @@
 | 字体 | 创建字体项目，导入字形图集、识别与复核字符映射、调整轮廓、导出 TTF / WOFF2，并在七巧中使用 |
 | 设置 | 分别配置外观、画布交互、通知、文件存储、模型连接、MCP、快捷键和更新 |
 
-按需要打开任意模块：手动排版、处理图片、制作 PPT 或连接 AI。模块可复用同一工程的素材，图层与 PPT 共用字体库。画布支持多图对比，提示词模块与配方支持完整内容预览；工具用法可在应用内「帮助」搜索。
+各模块可以单独使用，图层与 PPT 共用字体库。工具用法可在应用内「帮助」搜索。
 
 ## 下载安装
 
-首次使用直接下载安装包，无需克隆源码，也不需要启动 Web 或 Go 服务。
+打开[最新稳定版的附件列表](https://github.com/Even1997/tangram-studio/releases/latest)，按系统选择安装包。无需克隆源码或启动 Web、Go 服务。
 
 | 平台 | 安装包 |
 | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-win-x64.exe) |
-| macOS 13+ · Apple Silicon（M 系列） | [下载 arm64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-mac-arm64.dmg) |
-| macOS 13+ · Intel | [下载 x64 DMG](https://github.com/Even1997/tangram-studio/releases/download/v0.8.29/tugou-0.8.29-mac-x64.dmg) |
+| Windows x64 | `tugou-版本号-win-x64.exe` |
+| macOS 13+ · Apple Silicon（M 系列） | `tugou-版本号-mac-arm64.dmg` |
+| macOS 13+ · Intel | `tugou-版本号-mac-x64.dmg` |
 
-[完整附件与 SHA256 校验文件](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.29)中另有 Mac ZIP。当前没有正式 Linux 安装包。
+发布页还提供 SHA256 校验文件和对应的剪辑源码 `tangram-cut-版本号-source.zip`。如需 Mac ZIP，可在[历史版本](https://github.com/Even1997/tangram-studio/releases)查看各版附件。当前没有正式 Linux 安装包。
 
 三个平台的安装包使用同一版本源码。Mac 包使用临时签名，尚未经过 Apple 公证。
 
@@ -83,7 +101,7 @@
 
 连接采用**本机 stdio**，不是远程 HTTP URL。支持标准 stdio 的 AI 客户端均可按其规范接入，不限 Codex；配置包含本机路径，请使用自己设备生成的内容。复制出的配置不包含供应商 API Key。
 
-MCP 覆盖工程、提示词、画布、图片工具、图层与蒙版、PPT 大纲和讲稿、字体、模型与任务等能力。编辑与界面共用工程，支持实时版本检查、批次撤销和生成请求去重。`ppt.preview` 直接返回真实 PNG 图片，`ui.capture` 可截取可见应用界面；客户端需支持 MCP 图片，截图时七巧窗口需可见。
+MCP 覆盖视频剪辑、工程、提示词、画布、图片工具、图层与蒙版、PPT 大纲和讲稿、字体、模型与任务。编辑与界面共用工程，支持实时版本检查、批次撤销和生成请求去重。`ppt.preview` 直接返回真实 PNG 图片，`ui.capture` 可截取可见应用界面；客户端需支持 MCP 图片，截图时七巧窗口需可见。大视频导入返回任务 ID 时，见[如何取回导入结果](docs/engineering/independent-mcp.md#导入大视频)。
 
 连接后，可以把这样的请求交给 AI：
 
@@ -126,7 +144,7 @@ npm run dev
 
 ## 文档、许可与反馈
 
-- [版本说明](https://github.com/Even1997/tangram-studio/releases/tag/v0.8.29) · [更新日志](CHANGELOG.md)
+- [版本说明](https://github.com/Even1997/tangram-studio/releases/latest) · [更新日志](CHANGELOG.md)
 - [PPT 设计与 MCP 流程](docs/engineering/ppt-design-standard.md) · [字体目录](app/assets/fonts/CATALOG.md)
 - [开发文档](app/README.md) · [文档索引](docs/index.md) · [待测试事项](docs/progress/pending-test.md) · [后续计划](docs/progress/todo.md)
 
