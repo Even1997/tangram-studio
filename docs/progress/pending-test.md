@@ -9,7 +9,7 @@ description: 当前版本已实现但仍需人工验证的变更项
 
 - Windows 安装包和 Mac DMG / ZIP 使用 `tangram-studio-` 前缀，程序名为 `Tangram Studio`。待实机确认 Windows 从旧版覆盖安装后的快捷方式与卸载入口、两种 Mac 的挂载与首次手动升级。历史附件保留。
 - 全新安装使用 Tangram Studio 数据目录，升级沿用原目录。核对近期工程、连接、字体缓存及本地 AI 组件；新组件目录用 `tangram-components`，旧目录继续使用。新建画布、图层和演示文稿使用 `.tangram-canvas`、`.tangram-layers`、`.tangram-ppt`，检查旧作品可打开、重命名和保存。
-- v0.9.5 已在升级说明中提示 Mac 手动下载与 MCP 重连。复核历史附件链接；重新复制设置中的 MCP 配置，替换客户端旧条目，核对 `tangram` 服务、资源列表和工程读写。
+- v0.9.4 已在升级说明中提示 Mac 手动下载与 MCP 重连。复核历史附件链接；重新复制设置中的 MCP 配置，替换客户端旧条目，核对 `tangram` 服务、资源列表和工程读写。
 
 ## 3D 编辑器与画布建模
 
