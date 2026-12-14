@@ -45,7 +45,15 @@ w.webContents.once('did-finish-load',async()=>{
   check('border colour and width appear at element frame',samples.border[2]>200&&samples.border[0]<80);
   await selectPpt('rect');await number('外阴影模糊半径',12);await number('外阴影不透明度',45);await number('外阴影距离',18);await number('内阴影模糊半径',8);await number('内阴影不透明度',55);await number('内阴影距离',10);
   await number('旋转',25);await save();await js(`document.querySelector('.element-effects').scrollIntoView({block:'center'})`);await capture('ppt-effects-light');
-  await selectPpt('image');await click('添加内阴影');await number('内阴影角度',0);await number('内阴影距离',20);await number('内阴影模糊半径',0);await number('内阴影不透明度',100);await color('内阴影颜色','#22bb55');await click('取消选择');bytes=await capture('ppt-transparent');
+  await selectPpt('image');await click('添加内阴影');await number('内阴影角度',0);await number('内阴影距离',20);await number('内阴影模糊半径',0);await number('内阴影不透明度',100);await color('内阴影颜色','#22bb55');await click('取消选择');
+  await wait(`!document.querySelector('.ppt-edit-page .ppt-element.selected') && !!document.querySelector('.ppt-edit-page [data-element-id="image"] [result="innerShadow-color"]')`);
+  // A native screenshot can still contain the unfiltered image after the SVG updates.
+  for(let i=0;i<12;i++){
+    await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+    bytes=await capture('ppt-transparent');
+    const edge=await pixel(bytes,775,340);
+    if(edge[1]>150&&edge[0]<70)break;
+  }
   const transparent={corner:await pixel(bytes,735,235),edge:await pixel(bytes,775,340),centre:await pixel(bytes,850,340)};report.transparent=transparent;
   check('image inner shadow follows alpha rather than rectangular box',transparent.corner.every(v=>v>245)&&transparent.edge[1]>150&&transparent.edge[0]<70&&transparent.centre[2]>150);
   await selectPpt('text');await click('添加外阴影');await click('添加内阴影');await click('添加边框');await save();
