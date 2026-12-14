@@ -1772,8 +1772,13 @@ input,textarea { caret-color:var(--accent); }
   font-variant-numeric: tabular-nums;
   color: var(--subtle);
 }
+@media (max-width: 1160px) {
+  .studio-project-pill { max-width: 146px; }
+  .studio-tabs-region .studio-tool-link.ant-btn { padding: 0; width: 30px; flex: none; }
+  .studio-tool-link > span:not(.ant-btn-icon), .studio-project-caret > span:not(.ant-btn-icon) { display: none; }
+  .studio-tab { max-width: 144px; }
+}
 @media (max-width: 900px) {
-  .studio-project-pill { max-width: 188px; }
   .studio-tab { max-width: 132px; }
   .directory-drawer { flex-basis: 196px; }
 }

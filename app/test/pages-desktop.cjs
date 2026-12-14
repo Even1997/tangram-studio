@@ -107,7 +107,11 @@ app.on('browser-window-created',(_,w)=>{
       check('save/reopen preserves page lists and active pages',(await state()).pages.canvas.length===count&&(await state()).pages.layers.find(p=>p.active).id===composition);
       await run('page.activate',{kind:'canvas',id:'canvas-main'});check('save/reopen preserves original content',(await query('canvasNode')).some(n=>n.id===a));
       const nav=await run('ui.navigate',{overview:true});await run('page.activate',{kind:'canvas',id:b});const restored=await run('ui.restore',{restoreToken:nav.restoreToken});check('UI checkpoint restores original page',restored.complete&&(await state()).pages.canvas.find(p=>p.active).id==='canvas-main');
-      const extra=[];for(let i=0;i<12;i++)extra.push((await run('page.create',{kind:'canvas',name:'长页面名称 '+i})).id);check('many tabs scroll without hiding the active tab',await js(`(()=>{const h=document.querySelector('.studio-tab-strip'),a=h.querySelector('[aria-selected=true]').getBoundingClientRect(),r=h.getBoundingClientRect();return h.scrollWidth>h.clientWidth&&a.left>=r.left-1&&a.right<=r.right+1})()`));await capture('many-tabs');
+      const extra=[];for(let i=0;i<12;i++)extra.push((await run('page.create',{kind:'canvas',name:'长页面名称 '+i})).id);
+      check('many tabs scroll without hiding the active tab or its close button',await js(`(()=>{
+        const h=document.querySelector('.studio-tab-strip'),a=h.querySelector('[aria-selected=true]').closest('.studio-tab').getBoundingClientRect(),r=h.getBoundingClientRect();
+        return h.scrollWidth>h.clientWidth&&a.width>0&&a.left>=r.left-1&&a.right<=r.right+1;
+      })()`));await capture('many-tabs');
       await call('batch',{expectedRevision:(await state()).revision,steps:extra.map((id,i)=>({name:'p'+i,command:'page.delete',args:{kind:'canvas',id}}))});
       await run('page.delete',{kind:'canvas',id:b});await assert.rejects(run('page.delete',{kind:'canvas',id:'canvas-main'}));check('last page cannot be deleted',true);
       check('no renderer errors',report.errors.length===0);finish(0);

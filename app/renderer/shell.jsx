@@ -62,7 +62,7 @@ export function StudioHeader({
 
   useEffect(() => {
     tabStripRef.current
-      ?.querySelector('[aria-selected="true"]')
+      ?.querySelector('.studio-tab.is-active')
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [activeTabKey, tabs.length]);
 
@@ -219,8 +219,8 @@ export function StudioHeader({
             </ToolPopover>
           )}
 
-          {record&&onOpenModel&&<Button icon="layers" disabled={busy} onClick={onOpenModel} title="打开 3D 编辑器">3D 编辑</Button>}
-          {record&&onOpenCut&&<Button icon="cut" disabled={busy||cutPending} onClick={onOpenCut} title="查看当前项目的剪辑目录">剪辑</Button>}
+          {record&&onOpenModel&&<Button className="studio-tool-link" aria-label="3D 编辑" icon="layers" disabled={busy} onClick={onOpenModel} title="打开 3D 编辑器">3D 编辑</Button>}
+          {record&&onOpenCut&&<Button className="studio-tool-link" aria-label="剪辑" icon="cut" disabled={busy||cutPending} onClick={onOpenCut} title="查看当前项目的剪辑目录">剪辑</Button>}
           {tabs.length > 0 && <span className="studio-tab-sep" aria-hidden="true" />}
 
           <div className="studio-tab-strip" ref={tabStripRef}>
