@@ -12,7 +12,7 @@
 .model-dialog.ant-modal .ant-modal-close {inset-block-start:10px;inset-inline-end:12px}
 .model-dialog .lucide {width:16px;height:16px;stroke-width:1.75;flex:none}
 .model-dialog small {font-size:12px;color:var(--muted);font-weight:400}
-.model-toolbar,.model-row,.model-actions,.model-status,.model-block h3,.model-studio summary,.model-color,.model-command>div,.model-size,.model-stage small {
+.model-toolbar,.model-row,.model-actions,.model-status,.model-block h3,.model-studio summary,.model-color,.model-size,.model-stage small {
   display:flex;align-items:center;gap:8px;min-width:0
 }
 .model-toolbar {position:absolute;top:0;left:140px;right:55px;height:var(--chrome);gap:3px}
@@ -38,31 +38,40 @@
 .model-parts .model-block>button {width:100%;min-height:35px;padding:7px 9px;margin-top:2px}
 .model-parts .model-tree>button+button {padding-left:22px}
 .model-tree button small {flex:none;margin-left:auto;color:inherit;opacity:.76}
-.model-tree button span,.model-selected b,.model-scope span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-tree button span,.model-selected b {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .model-shapes,.model-transform,.model-xyz {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .model-shapes button:not(.ant-btn) {flex-direction:column;padding:10px 0 7px;background:var(--surface);font-size:12px}
 .model-shapes .lucide {height:21px;width:21px;color:var(--accent);stroke-width:1.45}
 .model-presets svg {width:42px;flex:none}
 .model-parts .model-presets>button {gap:12px;padding:5px;margin-bottom:5px}
-.model-studio section {display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0;background:var(--work-surface)}
-.model-stage {position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--surface) 92%,var(--accent)),var(--work-surface) 82%)}
+.model-stage {position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--surface) 92%,var(--accent)),var(--work-surface) 82%)}
 .model-stage [data-model-view] {position:absolute;inset:0}
 .model-stage canvas {width:100%;height:100%;display:block;cursor:grab;mask-image:linear-gradient(transparent,black 15%,black 82%,transparent)}
 .model-stage canvas:active {cursor:grabbing}
-.model-stage .ant-btn {position:absolute;right:12px;top:12px;font-size:12px}
+.model-views {position:absolute;right:12px;top:12px;display:flex;gap:3px;align-items:center}
+.model-views .studio-select {width:100px}
+.model-views .ant-btn {font-size:12px;padding-inline:8px}
+.model-views .ant-btn[aria-pressed=true] {color:var(--accent);background:var(--accent-bg)}
+.model-drawing {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:54px 6px 8px;background:var(--work-surface)}
+.model-transform.model-categories {grid-template-columns:1fr 1.5fr;margin-bottom:8px}
+.model-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.model-fields label {margin:0;min-width:0;font-size:12px;color:var(--muted)}
+.model-inspector .model-fields .ant-input {width:100%;padding:4px 6px;margin:4px 0 0}
+.model-inspector fieldset>.model-fields {padding:0 var(--gutter)}
+.model-modifiers .studio-select+.studio-select {margin-top:8px}
+.model-modifiers .studio-select,.model-modifiers .ant-btn {width:100%}
+.model-modifiers .ant-input {margin:8px 0;font:12px/1.6 monospace}
+.model-report .ant-btn {margin-left:auto}
+.model-report p {font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+.model-inspector pre {font:12px/1.65 monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.model-help {display:flex;flex-wrap:wrap;margin-top:8px}
+.model-help button {padding:5px}
 .model-size,.model-stage small {position:absolute;pointer-events:none}
 .model-size {top:19px;left:20px;font-size:12px;font-variant-numeric:tabular-nums}
 .model-size svg {color:var(--muted)}
 .model-stage small {bottom:12px;left:50%;transform:translateX(-50%);white-space:nowrap}
-.model-command {margin:4px var(--gutter) var(--gutter);padding:12px 14px;background:var(--panel);border-radius:12px;border:1px solid var(--line-strong);box-shadow:var(--shadow-card)}
-.model-command:focus-within {border-color:var(--accent)}
-.model-scope {color:var(--accent)}
-.model-scope strong {flex:none}
-.model-scope span {border-left:1px solid var(--line-strong);margin-left:3px;padding-left:12px;color:var(--text)}
-.model-command textarea.ant-input {resize:none;padding:8px 0;background:transparent;border:0;box-shadow:none;font-size:13px}
-.model-command>div:last-child {justify-content:space-between}
-.model-command .ant-btn {font-size:13px}
 .model-inspector {border-left:1px solid var(--line-strong)}
+.model-selection h3 .ant-btn {margin-left:auto;padding-inline:5px;font-size:12px;height:26px}
 .model-selected b {margin-right:auto;font-size:13px;font-weight:500}
 .model-selected .ant-btn {padding-inline:3px;font-size:12px;gap:4px}
 .model-selected .model-remove:enabled:hover,.model-selected .model-remove:hover svg {color:var(--danger)}
@@ -87,13 +96,14 @@
 .model-studio summary {cursor:pointer;margin:0}
 .model-studio details[open] summary svg:last-child {transform:rotate(180deg)}
 .model-studio details textarea {font:12px/1.6 monospace;margin-top:12px}
-.model-status {position:absolute;bottom:calc(213px + var(--gutter));left:calc(var(--sidebar) + 8px);right:calc(var(--inspector) + 8px);padding:9px 14px;font-size:12px;overflow-wrap:anywhere;max-height:130px;overflow:auto;background:var(--panel);border:1px solid var(--line-strong);border-radius:8px}
+.model-status {position:absolute;bottom:calc(64px + var(--gutter));left:calc(var(--sidebar) + 8px);right:calc(var(--inspector) + 8px);padding:9px 14px;font-size:12px;overflow-wrap:anywhere;max-height:130px;overflow:auto;background:var(--panel);border:1px solid var(--line-strong);border-radius:8px}
 .model-status [role=alert] {color:var(--danger)}
 .model-dialog:has(.model-status) .model-stage small {visibility:hidden}
 .model-dialog .model-actions {padding:0 var(--gutter);height:64px;gap:10px;border-top:1px solid var(--line-strong)}
+.model-dialog:not(.scene-dialog) .model-actions label {display:flex;align-items:center;gap:6px;margin:0;font-size:12px;color:var(--muted);cursor:pointer}
+.model-actions input[type=checkbox] {margin:0;accent-color:var(--accent)}
 .model-actions>span:empty {flex:1}
-.model-actions .studio-select {width:148px}
-.model-actions .studio-select:first-child {width:92px}
+.model-actions .studio-select {width:92px}
 .scene-dialog .model-toolbar .studio-select {width:clamp(120px,15vw,220px)}
 .scene-dialog .model-toolbar small {margin-right:16px;font-variant-numeric:tabular-nums}
 .scene-workspace {display:flex}
@@ -131,20 +141,20 @@
   .model-studio .model-xyz {gap:4px}
   .model-block h3 {margin-bottom:9px}
   .model-parts .model-presets>button {padding:2px 5px;margin:0}
-  .model-stage .ant-btn {right:5px;top:6px}
+  .model-views {right:6px;top:6px}
+  .model-size {max-width:45%;flex-wrap:wrap}
+  .model-views .ant-btn-icon {display:none}
+  .model-toolbar .ant-btn {padding-inline:6px}
   .model-size {left:10px;top:14px}
   .model-dialog .model-actions {gap:5px}
-  .model-command {padding:9px 10px}
-  .model-command textarea.ant-input {padding:4px 0}
 }
 @media(max-width:850px) {
   .model-dialog.ant-modal {--sidebar:125px;--inspector:230px;--gutter:9px}
-  .model-presets svg,.model-stage .ant-btn-icon,.model-size svg,.model-selected>svg,.model-command small,.model-transform svg {display:none}
+  .model-toolbar .ant-btn-icon,.model-presets svg,.model-stage .ant-btn-icon,.model-size svg,.model-selected>svg,.model-transform svg {display:none}
   .model-shapes {grid-template-columns:1fr}
   .model-shapes button:not(.ant-btn) {flex-direction:row;padding:5px}
   .model-tree button small {display:none}
   .model-range {grid-template-columns:54px 1fr 58px;gap:6px}
-  .model-command>div:last-child {justify-content:flex-end}
   .model-dialog .model-actions .studio-select {width:95px}
   .model-dialog .model-actions .ant-btn {padding-inline:6px}
 }

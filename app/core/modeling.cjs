@@ -1,5 +1,7 @@
 const engine='sculta-3d@0.4.6';
-const formats=['glb','obj','stl','3mf'];
+const formats=['glb','obj','stl','3mf','step','stp','blend','svg','png'];
+const views=['quad','iso','front','back','left','right','top'];
+const topics=['pipe','gbnf','curves','deform','remesh','uv','scene'];
 const material={color:'#cb8153',metallic:0.45,roughness:0.32};
 const presets=[
   {name:'圆角展台',source:'stand = box({{width}}, {{depth}}, {{height}}) | bevel(vertical, {{radius}}) | {{material}}',
@@ -12,10 +14,11 @@ const presets=[
 
 // Only substitute bounded numbers and a material. Sculta-Pipe is never JavaScript.
 function recipeOf(input){
-  const {name,source,params=[],color=material.color,metallic=material.metallic,roughness=material.roughness}=input||{};
+  const {name,source,assets=[],params=[],color=material.color,metallic=material.metallic,roughness=material.roughness}=input||{};
   if(typeof name!=='string'||!name.trim()||name.length>64||typeof source!=='string'||!source.trim()||source.length>16000||
-    /\b(?:load|load_scene|units)\s*\(/i.test(source)||!Array.isArray(params)||params.length>24)throw Error('请提供模型名称和毫米制建模指令，不可加载外部资源或改写单位');
+    /\b(?:load_scene|units)\s*\(/i.test(source)||(!assets?.length&&/\bload\s*\(/i.test(source))||!Array.isArray(params)||params.length>24)throw Error('请提供模型名称和毫米制建模指令，不可加载外部资源或改写单位');
   if(typeof color!=='string'||!/^#[a-f\d]{6}$/i.test(color)||![metallic,roughness].every(n=>Number.isFinite(n)&&n>=0&&n<=1))throw Error('材质颜色或金属度、粗糙度无效');
+  if(!Array.isArray(assets)||assets.length>16||assets.some(file=>typeof file!=='string'||!/^([a-f0-9]{64})\.(glb|obj|stl)$/.test(file)))throw Error('模型文件引用无效');
   const keys=new Set(['material']);
   const clean=params.map(({key,label,value,min,max})=>{
     if(typeof key!=='string'||!(/^[a-zA-Z]\w{0,31}$/).test(key)||keys.has(key)||!source.includes('{{'+key+'}}')||
@@ -23,7 +26,7 @@ function recipeOf(input){
       throw Error('参数名称、占位符或取值范围无效：'+String(key).slice(0,32));
     keys.add(key);return {key,label,value,min,max};
   });
-  return {name:name.trim(),source,params:clean,color,metallic,roughness};
+  return {name:name.trim(),source,assets,params:clean,color,metallic,roughness};
 }
 function program(recipe){
   const {source,params,color,metallic,roughness}=recipeOf(recipe);
@@ -35,15 +38,22 @@ function program(recipe){
     return vars.get(key);
   });
 }
+function withMesh(recipe,file){
+  const assets=[...new Set([...(recipe?.assets||[]),file])];
+  let i=1;
+  while(recipe?.source.includes('mesh'+i))i++;
+  return recipeOf({...recipe,name:recipe?.name||'导入模型',assets,source:[recipe?.source,'mesh'+i+' = load("'+file+'")'].filter(Boolean).join('\n')});
+}
 function updateModel(nodes,nodeId,design){
   if(!nodes.some(n=>n.id===nodeId&&n.type==='model3d'))throw Error('原建模节点已移除');
-  return nodes.map(n=>{
-    if(n.id===nodeId)return {...n,data:{...n.data,design}};
-    if(n.type!=='director')return n;
-    const scene=n.data.scene;
-    const sync=objects=>objects.map(o=>o.modelNodeId===nodeId?{...o,resource:design.resource,name:design.recipe.name}:o);
-    return {...n,data:{...n.data,scene:{...scene,objects:sync(scene.objects),frames:scene.frames?.map(f=>({...f,objects:sync(f.objects)}))}}};
-  });
+  return nodes.map(n=>n.id===nodeId?{...n,data:{...n.data,design}}:n);
+}
+function modelScene(design){
+  const [width,depth,height]=design.size;
+  const span=Math.max(.025,Math.hypot(width,depth,height)/1000),y=height/2000;
+  const camera={id:'camera',name:'主机位',fov:45,position:[span*.8,y+span*.65,span*1.1],target:[0,y,0]};
+  const object={id:crypto.randomUUID(),name:design.recipe.name,resource:design.resource,kind:'model',position:[0,0,0],rotation:[0,0,0],scale:[1,1,1]};
+  return {activeCamera:camera.id,cameras:[camera],objects:[object]};
 }
 function toDirector(nodes,nodeId,directorId){
   const node=nodes.find(n=>n.id===nodeId&&n.type==='model3d'),design=node?.data.design;
@@ -52,20 +62,22 @@ function toDirector(nodes,nodeId,directorId){
     require('./workflow-nodes.cjs').workflowNode('director',{x:node.position.x+(node.width||300)+70,y:node.position.y});
   if(!director)throw Error('未找到导演台');
   const scene=structuredClone(director.data.scene);
+  const {objects:[object],cameras}=modelScene(design);
   if(!directorId){
-    const [width,depth,height]=design.size;
-    const span=Math.max(.025,Math.hypot(width,depth,height)/1000),y=height/2000;
-    Object.assign(scene.cameras[0],{position:[span*.8,y+span*.65,span*1.1],target:[0,y,0]});
+    scene.cameras=cameras;
     director.data.name=design.recipe.name+' · 导演台';
   }
   const existing=scene.objects.find(o=>o.modelNodeId===nodeId);
-  if(existing)return {nodes,directorId,id:existing.id};
-  const object={id:crypto.randomUUID(),modelNodeId:nodeId,name:design.recipe.name,resource:design.resource,kind:'model',position:[0,0,0],rotation:[0,0,0],scale:[1,1,1]};
   for(const frame of [scene,...scene.frames||[]]){
-    if(frame.objects.length>=200)throw Error('导演台预览最多支持 200 个物体');
-    frame.objects.push(structuredClone(object));
+    if(existing){
+      const item=frame.objects.find(o=>o.id===existing.id);
+      if(item)Object.assign(item,{name:object.name,resource:object.resource});
+    }else{
+      if(frame.objects.length>=200)throw Error('导演台预览最多支持 200 个物体');
+      frame.objects.push({...structuredClone(object),modelNodeId:nodeId});
+    }
   }
   const next={...director,data:{...director.data,scene}};
-  return {nodes:directorId?nodes.map(n=>n.id===directorId?next:n):[...nodes,next],directorId:director.id,id:object.id};
+  return {nodes:directorId?nodes.map(n=>n.id===directorId?next:n):[...nodes,next],directorId:director.id,id:existing?.id||object.id};
 }
-module.exports={updateModel,toDirector,engine,formats,presets,recipeOf,program};
+module.exports={withMesh,updateModel,modelScene,toDirector,engine,formats,views,topics,presets,recipeOf,program};

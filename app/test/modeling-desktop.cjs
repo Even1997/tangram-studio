@@ -1,8 +1,9 @@
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),http=require('node:http');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {app}=require('electron'),{setTimeout:delay}=require('node:timers/promises');
 const {Client}=require('@modelcontextprotocol/sdk/client/index.js');
 const {StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js');
 const out=path.resolve('test-results/modeling');
+fs.mkdirSync(out,{recursive:true});
 const profile=fs.mkdtempSync(path.join(fs.realpathSync(require('node:os').tmpdir()),'tangram-model-test-'));
 process.env.TUGOU_DATA_DIR=profile;
 const theme=process.env.TUGOU_MODEL_LIGHT?'light':'dark';
@@ -42,25 +43,71 @@ app.once('browser-window-created',(_,w)=>{
       const run=async(command,args={})=>value('run_command',{command,args,expectedRevision:(await state()).revision});
       const data=async id=>(await value('get_object',{kind:'canvasNode',id})).object.data;
       const found=await value('list_commands',{domain:'modeling',schemas:true});
-      check('MCP discovers eight modeling schemas',found.commands.length===8&&found.commands.every(c=>c.inputSchema));
+      check('MCP discovers 14 modeling schemas',found.commands.length===14&&found.commands.every(c=>c.inputSchema));
+      const home='document.querySelector(\'[data-module="model3d"]\')';
+      await wait(home+'&&!'+home+'.disabled');
+      await snap('home-'+theme);
+      await js(home+'.click()');
+      await wait('!!document.querySelector("[data-model-view] canvas") && !document.querySelector(".model-actions button:last-child").disabled');
+      check('home opens editor without choosing a project',(await state()).counts.nodes===1);
+      const press=label=>js(`[...document.querySelectorAll('.model-dialog button')].find(b=>b.textContent.trim()==='${label}').click()`);
+      await press('齿轮');
+      const canSave='!document.querySelector(".model-actions button:last-child").disabled';
+      await wait('!!document.querySelector(".model-fields input[aria-label=齿数]") && '+canSave);
+      await js(`(()=>{const el=document.querySelector('input[aria-label="齿数"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'20');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await wait('document.querySelector("[aria-label=建模指令]").value.includes("gear(20,") && '+canSave);
+      check('gear parameters change the generated geometry',await js('document.querySelector(".model-size").textContent.includes("mm")'));
+      await snap('gear-'+theme);
+      await press('撤销');await press('撤销');
+      await wait('!document.querySelector(".model-tree").innerText.includes("part1") && '+canSave);
+      await press('曲线与面');await press('扫掠');
+      await wait('document.querySelector(".model-tree").innerText.includes("part1") && !document.querySelector(".model-actions button:last-child").disabled');
+      await press('检查模型');await wait('!!document.querySelector(".model-report")');
+      await snap('check-'+theme);
+      await wait(canSave);
+      await press('保存模型');await wait('!document.querySelector(".model-dialog")');
+      await run('project.save');
       await run('project.create',{name:'建模验证'});
       await run('workspace.show',{workspace:'canvas'});
       const {id:nodeId}=await run('canvas.create',{type:'model3d',position:{x:70,y:120}});
+      check('MCP curve reference',(await run('modeling.spec',{topic:'curves'})).spec.includes('sweep'));
       const {presets}=await run('modeling.presets');
       const initial=await run('modeling.edit',{nodeId,steps:[{op:'add',part:'base',expression:'box(200,120,20)'},{op:'add',part:'top',expression:'box(120,80,30) | move(0,0,25)'}]});
+      const pattern=await run('modeling.check',{nodeId,steps:[
+        {op:'add',part:'hole',expression:'cyl(5,100)'},{op:'subtract',part:'base',target:'hole'},
+        {op:'mirror',part:'top',axis:'x'},{op:'linear',part:'top',count:2,xyz:[160,0,0]}]});
+      check('typed boolean and linear array',!pattern.parts.hole&&pattern.parts.base.genus===1&&pattern.parts.top.size[0]===280);
+      const radial=await run('modeling.check',{nodeId,steps:[{op:'radial',part:'top',count:4,radius:200,axis:'z'}]});
+      check('typed circular pattern',radial.parts.top.components===4);
+      await assert.rejects(run('modeling.edit',{nodeId,steps:[{op:'subtract',part:'base',target:'base'}]}));
+      await assert.rejects(run('modeling.edit',{nodeId,steps:[{op:'linear',part:'top',count:2,xyz:[0,0,0]}]}));
       const preview=await call('run_command',{command:'modeling.preview',args:{nodeId}});
       check('direct model preview without director',preview.content.some(c=>c.type==='image')&&(await state()).counts.nodes===1);
-      await run('modeling.open',{nodeId});
+      const match=await run('modeling.list',{search:'TOP'});
+      check('discover named parts without guessing node IDs',match.total===1&&match.models[0].nodeId===nodeId&&match.models[0].matches[0]==='top');
+      await run('modeling.open',{nodeId,part:'top'});
       const live='!!document.querySelector("[data-model-view] canvas") && ![...document.querySelectorAll(".model-actions button")].at(-1).disabled';
       await wait(live);
-      await js(`[...document.querySelectorAll('.model-parts button')].find(b=>b.textContent.startsWith('top')).click()`);
-      await until(async()=>(await run('modeling.inspect',{nodeId})).editor?.selected==='top');
-      const edited=await run('modeling.edit',{nodeId,steps:[{op:'move',part:'top',xyz:[0,0,30]},{op:'material',part:'top',color:'#468acc'},{op:'append',part:'top',expression:'cut(cyl(12,200))'}]});
+      check('MCP opens and focuses selected part',(await run('modeling.inspect',{nodeId})).editor.selected==='top');
+      await js('window.modelViewportBefore=document.querySelector("[data-model-view] canvas");true');
+      const steps=[{op:'move',part:'top',xyz:[0,0,30]},{op:'material',part:'top',color:'#468acc'},{op:'append',part:'top',expression:'cut(cyl(12,200))'}];
+      const initialPreview=(await data(nodeId)).design.preview;
+      const trial=await run('modeling.check',{nodeId,steps});
+      const trialPng=await call('run_command',{command:'modeling.render',args:{nodeId,steps,view:'iso',size:384}});
+      const meta=JSON.parse(trialPng.content.find(c=>c.type==='text').text);
+      check('trial does not modify scene or revision',trial.trial&&meta.trial&&meta.revision===match.revision&&(await state()).revision===match.revision&&(await data(nodeId)).design.resource===initial.resource);
+      await assert.rejects(run('modeling.check',{nodeId,recipe:presets[0],steps}));
+      const edited=await value('run_command',{command:'modeling.edit',args:{nodeId,steps},expectedRevision:meta.revision});
+      const updated=(await data(nodeId)).design;
+      check('MCP refreshed canvas preview',!!initialPreview&&initialPreview!==updated.preview&&updated.preview.endsWith('.png'));
+      assert.deepEqual(meta.modelSizeMm,updated.size);
+      check('trial matches committed geometry',trial.parts.top.tris===edited.parts.find(p=>p.id==='top').triangles);
+      await assert.rejects(value('run_command',{command:'modeling.edit',args:{nodeId,steps},expectedRevision:meta.revision}));
       const part=(model,id)=>model.parts.find(p=>p.id===id);
       assert.deepEqual(part(edited,'base'),part(initial,'base'));
       check('AI changes only top geometry',part(edited,'top').max[2]===70&&part(edited,'top').triangles>part(initial,'top').triangles);
       await wait('document.querySelector(".model-size")?.textContent.includes("80 mm") && '+live);
-      await js(`[...document.querySelectorAll('.model-parts button')].find(b=>b.textContent.startsWith('top')).click()`);
+      check('live changes preserve selection and viewport',await js('window.modelViewportBefore===document.querySelector("[data-model-view] canvas")')&&(await run('modeling.inspect',{nodeId})).editor.selected==='top');
       await wait('document.documentElement.dataset.theme==="'+theme+'"');
       await snap('parts-'+theme);
       const windowSize=w.getSize();
@@ -69,7 +116,12 @@ app.once('browser-window-created',(_,w)=>{
         await until(()=>{const [cw,ch]=w.getContentSize();return js(`Math.abs(innerWidth-${cw})<=2 && Math.abs(innerHeight-${ch})<=2`);});
         await wait(`(()=>{const c=document.querySelector('[data-model-view] canvas');return c.clientHeight>100&&Math.abs(c.width-c.clientWidth*Math.min(devicePixelRatio,2))<2;})()`);
         await snap('editor-'+theme+'-'+width);
-        check('3D layout fits '+width,await js(`[...document.querySelectorAll('.model-parts,.model-inspector,.model-actions,.model-command,.model-studio')].every(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().bottom<=innerHeight)`));
+        check('full height independent model preview '+width,await js(`(()=>{
+          const dialog=document.querySelector('.model-dialog'),view=dialog.querySelector('[data-model-view] canvas');
+          return !dialog.querySelector('[aria-label="建模要求"],[aria-label="目标导演台"]')&&!/AI 编辑|导演台/.test(dialog.textContent)
+            && Math.abs(view.clientHeight-dialog.querySelector('.model-studio').clientHeight)<2;
+        })()`));
+        check('3D layout fits '+width,await js(`[...document.querySelectorAll('.model-parts,.model-inspector,.model-actions,.model-studio')].every(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().bottom<=innerHeight)`));
       }
       await js(`[...document.querySelectorAll('.model-dialog button')].find(b=>b.textContent==='复制').click()`);
       await until(async()=>(await run('modeling.inspect',{nodeId})).editor?.dirty);
@@ -80,14 +132,29 @@ app.once('browser-window-created',(_,w)=>{
       await wait('!document.querySelector(".model-dialog")');
       const recipe=presets[0];
       const before=await run('modeling.build',{nodeId,recipe});
+      const inspect=await run('modeling.check',{nodeId,part:'stand'});
+      check('MCP topology and thickness',inspect.parts.stand.watertight&&inspect.facts.features.wall_thickness.min>0);
+      const native=await call('run_command',{command:'modeling.render',args:{nodeId,part:'stand',view:'front',size:512}});
+      check('native part render',native.content.some(c=>c.type==='image'&&c.data.startsWith('iVBOR')));
+      await run('modeling.tx',{nodeId,action:'checkpoint',tag:'展台'});
       const {directorId,id}=await run('modeling.send',{nodeId});
       await run('scene.frame.set',{nodeId:directorId,time:0});
       await run('scene.object.update',{nodeId:directorId,id,patch:{position:[.05,0,0]}});
       await run('scene.frame.set',{nodeId:directorId,time:1});
+      const second=await run('modeling.send',{nodeId});
+      await run('canvas.update',{id:second.directorId,position:{x:440,y:480}});
+      const snapshot=(await data(second.directorId)).scene;
+      const originalScene=(await data(directorId)).scene;
       recipe.params[0].value=300;
       const after=await run('modeling.build',{nodeId,recipe});
       const scene=async()=>(await data(directorId)).scene;
+      assert.deepEqual(await scene(),originalScene);
+      assert.deepEqual((await data(second.directorId)).scene,snapshot);
+      check('rebuild leaves both scenes and animation untouched',before.resource!==after.resource);
+      const resend=await run('modeling.send',{nodeId,directorId});
       const changed=await scene();
+      assert.deepEqual((await data(second.directorId)).scene,snapshot);
+      check('explicit send updates only the requested scene without duplication',resend.id===id&&changed.objects.length===1&&changed.objects[0].resource===after.resource);
       check('changed mesh, preserved motion',before.resource!==after.resource&&changed.frames.every(f=>f.objects[0].resource===after.resource)&&changed.frames[1].objects[0].position[0]===.05);
       await run('history.undo');check('atomic undo',(await scene()).objects[0].resource===before.resource);
       await run('history.redo');check('atomic redo',(await scene()).objects[0].resource===after.resource);
@@ -95,7 +162,7 @@ app.once('browser-window-created',(_,w)=>{
       await assert.rejects(run('modeling.build',{nodeId,recipe:{name:'invalid',source:'p = nothing(1)'}}));
       await assert.rejects(run('modeling.build',{nodeId,recipe:{name:'invalid',source:'p = load("outside.glb")'}}));
       check('rejected invalid model without mutation',(await state()).revision===invalid.revision);
-      for(const format of ['glb','obj','stl','3mf']){
+      for(const format of ['glb','obj','stl','3mf','step','svg','png']){
         const args={nodeId,format,path:'stand.'+format};
         const file=await run('modeling.export',args),bytes=fs.readFileSync(file.path);
         check(format+' export',bytes.length===file.bytes&&bytes.length>100);
@@ -106,6 +173,7 @@ app.once('browser-window-created',(_,w)=>{
           check('GLB physical scale and metalness',Math.abs(size.x-.3)<.00001&&Math.abs(size.y-.04)<.00001&&Math.abs(glb.scene.children[0].material.metalness-.45)<.001);
         }
       }
+      await assert.rejects(run('modeling.import',{nodeId,path:'../stand.obj'}));
       await assert.rejects(run('modeling.export',{nodeId,format:'obj',path:'../stand.obj'}));
       await assert.rejects(run('modeling.export',{nodeId,format:'obj',path:'stand.obj'}));
       const image=await call('run_command',{command:'scene.preview',args:{nodeId:directorId,maxSize:512,time:.5}});
@@ -134,15 +202,6 @@ app.once('browser-window-created',(_,w)=>{
       await run('project.save');
       await run('project.open',{id:(await state()).projectId});
       check('saved recipe survives reopening',(await data(nodeId)).design.recipe.params[0].value===300);
-      const server=http.createServer(async(req,res)=>{
-        let raw='';for await(const chunk of req)raw+=chunk;
-        const ok=req.url==='/v1/chat/completions'&&raw.includes('换成双层')&&raw.includes('300');
-        const local=raw.includes('仅允许编辑选中部件 top')&&raw.includes('上移十毫米');
-        const reply=local?{steps:[{op:'move',part:'top',xyz:[0,0,10]}]}:ok?presets[2]:null;
-        res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(reply)}}]}));
-      });
-      await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-      await js(`tugou.saveConnection({baseUrl:'http://127.0.0.1:${server.address().port}/v1',apiKey:'fixture',textModel:'fixture',analysisModel:'fixture'})`);
       await run('workspace.show',{workspace:'canvas'});
       await run('canvas.viewport',{x:30,y:30,zoom:1});
       const selector=`document.querySelector('[data-id="${nodeId}"] .node-empty')`;
@@ -150,23 +209,24 @@ app.once('browser-window-created',(_,w)=>{
       const ready='!!document.querySelector("[data-model-view] canvas") && ![...document.querySelectorAll(".model-actions button")].at(-1).disabled';
       await wait(ready);check('editor uses saved geometry',await js('document.querySelector(".model-size").innerText.includes("300")'));
       const click=label=>js(`[...document.querySelectorAll('.model-dialog button')].find(b=>b.textContent.trim()==='${label}').click()`);
-      await js(`(()=>{const el=document.querySelector('textarea[aria-label="建模要求"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'换成双层');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-      await wait('!document.querySelector(".model-command button").disabled');
-      await click('AI 建模');
+      await click('双层展架');
       await wait('document.querySelector(".model-size").textContent.includes("240") && '+ready);
-      check('AI request includes previous recipe and user instruction',true);
       await click('撤销');await wait('document.querySelector(".model-size").textContent.includes("300") && '+ready);
       await click('重做');await wait('document.querySelector(".model-size").textContent.includes("240") && '+ready);
-      check('editor undo redo across AI changes',true);
+      check('editor undo redo across template changes',true);
       await snap('model-'+theme);
       await js(`[...document.querySelectorAll('.model-parts button')].find(b=>b.textContent.startsWith('top')).click()`);
-      await js(`(()=>{const el=document.querySelector('textarea[aria-label="建模要求"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'上移十毫米');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-      await wait('!document.querySelector(".model-command button").disabled');
-      await click('AI 修改部件');
+      await js(`(()=>{const el=document.querySelector('input[aria-label="部件 Z"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'10');el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await click('应用变换');
       await wait('document.querySelector(".model-size").textContent.includes("60 mm") && '+ready);
-      check('selected part prompt executes a local operation',true);
-      server.close();
-      await click('保存并送入导演台');await wait('!!document.querySelector("[data-scene-view] canvas")');
+      await click('保存模型');await wait('!document.querySelector(".model-dialog")');
+      const saved=await data(nodeId);
+      check('manual transform and thumbnail saved independently',!!saved.design.preview&&saved.design.resource!==after.resource&&!await js('!!document.querySelector(".scene-dialog")'));
+      assert.deepEqual(await scene(),changed);
+      assert.deepEqual((await data(second.directorId)).scene,snapshot);
+      const directorButton=`document.querySelector('[data-id="${directorId}"] [aria-label="打开导演台"]')`;
+      await wait(directorButton+'!==null');await js(directorButton+'.click()');
+      await wait('!!document.querySelector("[data-scene-view] canvas")');
       await wait('![...document.querySelectorAll("button")].find(b=>b.textContent==="截图送入画布")?.disabled');
       for(const [width,height] of [windowSize,[940,640]]){
         w.setSize(width,height);
@@ -193,12 +253,24 @@ app.once('browser-window-created',(_,w)=>{
       })()`));
       await js('document.querySelector("[data-scene-view]").closest(".ant-modal").querySelector(".ant-modal-close").click()');
       await wait('!document.querySelector("[role=dialog]")');
-      const saved=await data(nodeId);
-      check('saved thumbnail and same linked object',!!saved.design.preview&&(await scene()).objects[0].resource===saved.design.resource);
+      await run('modeling.edit',{nodeId,steps:[{op:'move',part:'top',xyz:[0,0,20]}]});
+      check('MCP edit keeps previous scene resources',(await scene()).objects[0].resource===after.resource&&(await data(second.directorId)).scene.objects[0].resource===before.resource);
+      await run('modeling.tx',{nodeId,action:'rollback',tag:'展台'});
+      check('restore checkpoint after reopening',(await data(nodeId)).design.recipe.params[0].value===200);
+      await run('modeling.tx',{nodeId,action:'drop',tag:'展台'});
+      const {id:other}=await run('canvas.create',{type:'model3d',position:{x:1200,y:600}});
+      for(const ext of ['obj','glb','stl']){
+        const imported=await run('modeling.import',{nodeId:other,path:'stand.'+ext});
+        check('import '+ext,imported.recipe.assets.length===imported.parts.length);
+      }
+      await run('project.save');
+      await run('project.open',{id:(await state()).projectId});
+      const imported=await run('modeling.edit',{nodeId:other,steps:[{op:'move',part:'mesh2',xyz:[0,0,50]}]});
+      check('imported meshes remain editable after reopening',imported.parts.length===3&&part(imported,'mesh2').min[2]>20);
       check('no renderer errors',!errors.length);
       await client.close();finish(0);
     }catch(e){
-      report.failure=e.stack||String(e);report.status=await js('document.querySelector(".model-status")?.textContent').catch(()=>null);
+      report.failure=e.stack||String(e);console.error(report.failure);report.status=await js('document.querySelector(".model-status")?.textContent').catch(()=>null);
       await snap('failure').catch(()=>{});finish(1);
     }
   });

@@ -6,13 +6,13 @@
   <a href="README.md">简体中文</a> · <strong>English</strong>
 </p>
 
-<h1 align="center">Tangram Studio (七巧) · Open-source video editor and AI creative workspace</h1>
+<h1 align="center">Tangram Studio (七巧) · Open-source video editor, 3D modeling and AI creative workspace</h1>
 
 Tangram Studio is an open-source desktop app for Windows and macOS. Its built-in **multitrack video editor** lets you cut footage, add subtitles, mix audio, and export MP4 files. Basic editing works offline without a model or API key.
 
 Generate images and videos on the canvas, send a new shot straight to the timeline, or reuse the same assets in cover art, presentations, Word documents, and spreadsheets. Projects and media live on your computer. Connect an AI client via the Model Context Protocol (MCP) to assemble a rough cut, then fine-tune it frame by frame.
 
-[Download the latest stable release](https://github.com/Even1997/tangram-studio/releases/latest) · [Video editing](#video-editing) · [MCP setup](#mcp-let-ai-use-tangram-studio) · [Changelog](CHANGELOG.md) · [Development guide](app/README.md)
+[Download the latest stable release](https://github.com/Even1997/tangram-studio/releases/latest) · [Video editing](#video-editing) · [3D modeling](#3d-modeling) · [MCP setup](#mcp-let-ai-use-tangram-studio) · [Changelog](CHANGELOG.md) · [Development guide](app/README.md)
 
 This page is available in English; the guides linked below are in Chinese. Some application labels remain in Chinese, so the instructions include the original menu names where useful.
 
@@ -33,11 +33,26 @@ Open a project, select Video Editor (剪辑), create a timeline, and drag in loc
 
 Use `list_commands` with the `cut` domain to discover 25 video editing commands. Cloud transcription, voiceovers, and video generation require compatible providers you configure.
 
+## 3D modeling
+
+Select **3D Modeling (3D 建模)** on the home screen. Tangram creates a project if none is open. The first run downloads and verifies [Sculta](https://github.com/wrong-nebula/sculta). After that, you can model offline without an AI provider.
+
+![Editing a gear in Tangram Studio: tooth count, module, thickness and bore](docs/studio-evidence/modeling-gear.png)
+
+Start with one of 18 shapes or import a GLB, OBJ or STL mesh. Cut holes, bevel edges, arrange parts in a circular pattern and check wall thickness. Export STEP, 3MF, an SVG drawing or a four-view PNG. BLEND export requires a local Blender installation.
+
+**Try a non-destructive edit** in a connected MCP client:
+
+> Find the two-tier stand on my canvas. Raise the top shelf by 10 mm. Show me four views before saving and wait for my approval. Leave the base unchanged.
+
+Use `list_commands` with the `modeling` domain to discover [14 modeling commands](docs/engineering/mcp-creative-commands.md). Saving a model does not change scenes. Import it into the director workspace when you want to set up cameras or record a shot.
+
 ## What you can do
 
 | Module | Main features |
 | --- | --- |
 | Video editor | Multitrack editing, subtitles, voiceovers, audio mixing, color grading, transitions, keyframes, and MP4 export |
+| 3D modeling | Parametric parts, curves and surfaces, mesh import, geometry checks and technical drawings |
 | Home | See project and task summaries, resume recent work, and find MCP connection instructions |
 | Prompts | Manage reusable modules and recipes, preview module text or combined recipe content on hover, and organize references, requirements, and visual analysis results |
 | Canvas | Connect text, references, generation workbenches, and image tools; results appear as separate image nodes to the right, ready for further processing or branches; select multiple images for side-by-side comparison |

@@ -1,3 +1,4 @@
+import {Box} from 'lucide-react';
 import React,{useEffect,useState} from 'react';
 import {Button,Icon,Input,FormDialog} from './components.jsx';
 import {McpConnectionInfo} from './settings-connections.jsx';
@@ -13,6 +14,7 @@ const moduleCards=[
   ['canvas','无限画布','节点串联生图与工具',true],
   ['layers','图层编辑器','多画板排版与蒙版',true],
   ['cut','剪辑','多轨视频剪辑',false],
+  ['model3d','3D 建模','建模、检查与出图',false],
   ['ppt','PPT','大纲、设计与讲稿',false],
   ['word','Word 文档','撰写与排版',false],
   ['excel','Excel 工作簿','表格与计算',false],
@@ -23,7 +25,7 @@ const moduleCards=[
 const taskLabels={queued:'排队中',running:'进行中',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'已中断',review:'待确认'};
 const previewSrc=asset=>asset?.resource?`tugou-media://resource/${asset.resource}`:asset?.dataUrl?.startsWith('/api/studio/resource/')?`tugou-media://resource/${asset.dataUrl.split('/').at(-1)}`:asset?.dataUrl?.startsWith('data:image/')?asset.dataUrl:undefined;
 
-export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksReady,busy,create,open,openFolder,renameProject,deleteProject,navigate,showTasks,lastWorkspace,cutPending,onOpenCut,onSwitchProject}){
+export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksReady,busy,create,open,openFolder,renameProject,deleteProject,navigate,showTasks,lastWorkspace,cutPending,onOpenCut,onOpenModel,onSwitchProject}){
   const {t,locale}=usePreferences();
   const [mcp,setMcp]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[configOpen,setConfigOpen]=useState(false);
   const [guideOpen,setGuideOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0),[promptCopied,setPromptCopied]=useState(false);
@@ -63,17 +65,17 @@ export function HomeWorkspace({projects,projectsReady,record,dirty,tasks,tasksRe
         </select></div>
       </header>
       <div className="home-modules">
-        {moduleCards.slice(0,6).map(([id,title,desc,needsProject])=>{
+        {moduleCards.slice(0,7).map(([id,title,desc,needsProject])=>{
           const isCut=id==='cut', unavailable=needsProject&&!record;
           const detail=isCut&&cutPending?cutPending:desc;
           return <button key={id} type="button" data-module={id} className="home-module-card" disabled={busy||unavailable||(isCut&&cutPending)}
-            title={unavailable?'先打开或新建工程后使用':detail} onClick={isCut?onOpenCut:()=>navigate(id)}>
-            <span className="home-module-icon"><Icon name={id}/></span><strong>{title}</strong><small>{detail}</small>
+            title={unavailable?'先打开或新建工程后使用':detail} onClick={isCut?onOpenCut:id==='model3d'?onOpenModel:()=>navigate(id)}>
+            <span className="home-module-icon">{id==='model3d'?<Box size={18}/>:<Icon name={id}/>}</span><strong>{title}</strong><small>{detail}</small>
           </button>;
         })}
       </div>
       <div className="home-workbench-links">
-        {moduleCards.slice(6).map(([id,title,,needsProject])=><Button key={id} icon={id} disabled={busy||(needsProject&&!record)} onClick={()=>navigate(id)}>{title}</Button>)}
+        {moduleCards.slice(7).map(([id,title,,needsProject])=><Button key={id} icon={id} disabled={busy||(needsProject&&!record)} onClick={()=>navigate(id)}>{title}</Button>)}
         {lastWorkspace&&record&&<Button icon="history" disabled={busy} onClick={()=>navigate(lastWorkspace)}>继续{workspaceNames[lastWorkspace]}</Button>}
       </div>
     </section>

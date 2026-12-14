@@ -58,7 +58,7 @@ import {connectionVideoProtocol} from '../core/video-settings.cjs';
 import {WorkflowSettings} from './workflow-settings.jsx';
 import {MediaPreview} from './media-preview.jsx';
 import {ModelStudio} from './model-studio.jsx';
-import {updateModel,toDirector} from '../core/modeling.cjs';
+import {updateModel} from '../core/modeling.cjs';
 import {SceneView} from './scene-view.jsx';
 import {groupNodes,ungroupNodes,fitGroups} from '../core/canvas-groups.cjs';
 import {layoutSelection,arrangeNodes} from '../core/canvas-layout.cjs';
@@ -1429,14 +1429,12 @@ function CanvasWorkspace({modelRequest,onModelOpened,
       }}/>}
       {sceneNode&&(()=>{
         const n=nodes.find(n=>n.id===sceneNode);if(!n)return null;
-        if(n.type==='model3d')return <ModelStudio key={n.id+':'+(n.data.design?.resource||'')} node={n} directors={nodes.filter(o=>o.type==='director')} close={()=>setSceneNode(null)}
-          apply={(design,send,directorId)=>{
+        if(n.type==='model3d')return <ModelStudio key={n.id} node={n} close={()=>setSceneNode(null)}
+          apply={design=>{
             const latest=current.current;
             if(latest.nodes.find(o=>o.id===n.id)?.data.design?.resource!==n.data.design?.resource)throw Error('模型已在其他位置更新，请重新打开');
-            const next=updateModel(latest.nodes,n.id,design);
-            const result=send?toDirector(next,n.id,directorId):null;
-            commit(result?.nodes||next,latest.edges);
-            setSceneNode(result?.directorId||null);
+            commit(updateModel(latest.nodes,n.id,design),latest.edges);
+            setSceneNode(null);
           }}/>;
         const panorama=n.type!=='director',scene=n.data.scene||workflowNode('director',{x:0,y:0}).data.scene;
         const ids=panorama?[n.data.outputAssetId||n.data.assetId]:edges.filter(e=>e.target===n.id).map(e=>{const src=nodes.find(x=>x.id===e.source);return src?.data.outputAssetId||src?.data.assetId;});

@@ -321,14 +321,20 @@ async function boot() {
   const modeling=require('./core/modeling-service.cjs');
   handle('previewModel',async recipe=>new Uint8Array(await modeling.build(root,recipe)));
   handle('saveModel',recipe=>modeling.save(root,recipe));
-  handle('designModel',(prompt,recipe,selected)=>modeling.design(connections,prompt,recipe,selected));
-  handle('exportModel',async(recipe,format)=>{
+  handle('importMesh',async()=>{
+    const choice=await dialog.showOpenDialog(window,{title:'导入建模部件',properties:['openFile'],filters:[{name:'3D 网格',extensions:['obj','glb','stl']}]});
+    return choice.canceled?null:modeling.importMesh(root,choice.filePaths[0]);
+  });
+  handle('modelReport',async(recipe,part)=>JSON.parse(await modeling.build(root,recipe,'check',{part})));
+  handle('modelDrawing',async(recipe,view)=>'data:image/png;base64,'+(await modeling.build(root,recipe,'png',{view})).toString('base64'));
+  handle('modelSpec',async topic=>(await modeling.build(root,null,'spec',{topic})).toString());
+  handle('exportModel',async(recipe,format,view,part)=>{
     if(!require('./core/modeling.cjs').formats.includes(format))throw Error('模型导出格式无效');
     const name=require('./core/modeling.cjs').recipeOf(recipe).name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
     const pick=await dialog.showSaveDialog(window,{title:'导出 3D 模型',defaultPath:name+'.'+format,filters:[{name:format.toUpperCase(),extensions:[format]}]});
     if(pick.canceled)return false;
     if(path.extname(pick.filePath).toLowerCase()!=='.'+format)throw Error('文件扩展名与模型格式不一致');
-    await atomicWrite(pick.filePath,await modeling.build(root,recipe,format));
+    await atomicWrite(pick.filePath,await modeling.build(root,recipe,format,{view,part}));
     return true;
   });
   handle('importModel',async()=>{

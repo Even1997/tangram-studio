@@ -71,10 +71,19 @@
 | 网格与参考线 | `layout.update` 设置网格、吸附和参考线，位置相对画板 |
 | 文字字体 | `font.library` 列出本机、云端及已发布字体。把 `font.face` 的结果传给图层或 PPT 文字的 `properties` 或 `patch` |
 | 素材筛选 | `asset.search` 按名称、来源、形状筛选，按名称、像素数或时间排序，并分页 |
-| 直接编辑 3D | 新建 `canvas.create({type:"model3d",position:{x:60,y:60}})` 或查找已有建模节点。用 `modeling.open({nodeId})` 打开编辑器，`modeling.inspect({nodeId})` 查看编辑状态、选中部件、毫米包围盒及表达式。可在未打开界面时直接编辑。 |
+| 找到模型 | `modeling.list({search:"top",limit:30})` 按模型名、节点名或部件 ID 搜当前画布，返回 nodeId、命中部件、编辑器状态及 revision。省略 search 可列出全部模型；用 nextOffset 继续查询。其他画布先 page.activate。 |
+| 直接编辑 3D | 新建 `canvas.create({type:"model3d",position:{x:60,y:60}})` 或查找已有建模节点。用 `modeling.open({nodeId,part:"top"})` 打开编辑器并聚焦指定部件（part 可省略），`modeling.inspect({nodeId})` 查看编辑状态、选中部件、毫米包围盒及表达式。可在未打开界面时直接编辑。 |
 | 局部操作 | `modeling.edit({nodeId,steps:[{op:"add",part:"base",expression:"box(160,100,20)"},{op:"add",part:"top",expression:"box(90,60,30) \\| move(0,0,25)"}]})`；再次调用时仅传变化，如 `steps:[{op:"move",part:"top",xyz:[0,0,10]},{op:"material",part:"top",color:"#3984de"}]`。每批最多 40 步，整体撤销。通过 `modeling.preview({nodeId})` 获取 PNG；有未保存草稿先由用户处理。 |
+| 布尔与阵列 | steps 里可用 `{op:"subtract",part:"body",target:"hole"}`，也支持 union 和 intersect，结果保留在 part，移除 target。镜像 `{op:"mirror",part:"body",axis:"x"}`；直线阵列 `{op:"linear",part:"body",count:3,xyz:[100,0,0]}`；环形阵列 `{op:"radial",part:"body",count:6,radius:120,axis:"z"}`。数量 2–100，长度单位 mm。 |
+| 先试改再提交 | `modeling.check({nodeId,steps})` 试算几何，`modeling.render({nodeId,steps,view:"iso"})` 看效果。二者可改传完整 recipe，不能同时传两项。试改基于已保存模型，不读取手工草稿、不写工程。PNG 后的文本含 revision、trial、hasDraft、模型尺寸和总面数。用这次 revision 作 expectedRevision，原样提交 steps 到 modeling.edit 或 recipe 到 modeling.build。若发生版本冲突，重新检查后再试。 |
 | 3D 建模 | `canvas.create` 用 `type:model3d`；`modeling.presets` 获取参数示例，`modeling.build({nodeId,recipe})` 创建或更新。首次运行下载校验组件。读 `get_object(kind:canvasNode,id)` 的 `data.design.recipe` 改参后重新提交完整配方。 |
-| 模型输出 | `modeling.export({nodeId,format,path})` 导出 glb、obj、stl 或 3mf 到会话文件目录；`modeling.send({nodeId,directorId?})` 关联已有或新建导演台，再用返回的 directorId 作为 `scene.preview`、`scene.record` 的 nodeId。关联仅限同一画布，重建会同步当前物体及其关键帧。 |
+| 引擎语法 | `modeling.spec({topic:"pipe"})`，可选 curves、deform、uv、remesh、scene、gbnf。七巧固定毫米，使用 Sculta-Pipe。多行脚本可整体重建；逐部件编辑需每行一条命名定义。 |
+| 网格导入 | `modeling.import({nodeId,path:"stand.glb"})` 将会话目录内 GLB、OBJ、STL 作为新部件写入工程。保留返回配方的 assets 和 load 引用，勿传本机路径。每模型最多 16 个来源、总计 32 MiB。引擎严格检查网格，非封闭模型可能需要先修复。 |
+| 几何检查 | `modeling.check({nodeId,part:"stand"})` 获取拓扑、质量、接触、几何特征及壁厚；省略 part 检查整体。也可传完整 recipe 试算，追加 section(stand,0) 或 clearance(a,b) 后查看 report，不修改工程。 |
+| 原生出图 | `modeling.render({nodeId,view:"quad",size:1024})` 返回四视图 PNG。可选 iso、front、back、left、right、top；size 为 128–2048。可指定 part。 |
+| 检查点 | `modeling.tx({nodeId,action:"checkpoint",tag:"初稿"})` 保存配方；同名覆盖。list 列出名称，rollback 恢复，drop 删除。每个节点最多 12 个，随工程保存。撤销、重做使用 history.undo / history.redo。 |
+| 模型输出 | `modeling.export({nodeId,format,path})` 支持 glb、obj、stl、3mf、step（stp）、svg 工程图、png 与 blend。可指定 part 单独导出，PNG 可指定 view 和 size。blend 调用本机 Blender（PATH、BLENDER_BIN 或 macOS 默认安装路径）。保存、编辑和重建只改模型。 |
+| 可选：发送到场景 | `modeling.send({nodeId,directorId?})` 将已保存模型发送到同一画布的指定导演台，省略 directorId 会新建。再次指定同一导演台时，更新对应物体和关键帧中的模型，保留变换。用返回的 directorId 作为 `scene.preview`、`scene.record` 的 nodeId。 |
 | 导演台 | `scene.captureAngles` 拍摄 4/12 方位，创建独立素材和连线结果；`scene.record` 录制 1–60 秒动画为视频素材，后台也能运行 |
 | 迁入 | `project.importLegacy` 导入旧工程及相邻 `resources`；`project.migrateCanvas` 导入包含 `state`、`images` 的历史快照 JSON；保留归档，不切换当前工程 |
 

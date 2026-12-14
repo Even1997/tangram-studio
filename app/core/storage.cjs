@@ -3,7 +3,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const resourcePattern = /^[a-f0-9]{64}\.(png|jpe?g|webp|gif|mp4|webm|weba|mp3|wav|ogg|m4a|flac|obj|fbx|glb|ttf)$/;
+const resourcePattern = /^[a-f0-9]{64}\.(png|jpe?g|webp|gif|mp4|webm|weba|mp3|wav|ogg|m4a|flac|obj|fbx|glb|stl|ttf)$/;
 const projectPattern = /^[a-f0-9-]{36}$/;
 
 // Reject junctions/symlinks as well as lexical traversal at the filesystem boundary.
@@ -116,6 +116,11 @@ function validateCanvas(graph) {
     }
     if(require('./workflow-nodes.cjs').types.includes(node.type)){
       if(typeof node.data.name!=='string'||typeof node.data.prompt!=='string'||(node.data.inputOrder!==undefined&&(!Array.isArray(node.data.inputOrder)||node.data.inputOrder.some(id=>typeof id!=='string'))))throw Error('生成节点参数格式无效');
+      if(node.type==='model3d'&&node.data.checkpoints!==undefined){
+        const points=node.data.checkpoints;
+        if(!Array.isArray(points)||points.length>12||points.some(p=>typeof p?.tag!=='string'||!p.tag.trim()||p.tag.length>64))throw Error('建模检查点无效');
+        for(const p of points)require('./modeling.cjs').program(p.recipe);
+      }
       if(node.type==='model3d'&&node.data.design!==undefined){
         const design=node.data.design;
         if(!design||!Array.isArray(design.size)||design.size.length!==3||!design.size.every(n=>Number.isFinite(n)&&n>0&&n<=1e8)||!/^([a-f0-9]{64})\.glb$/.test(design.resource)||typeof design.engine!=='string'||design.preview!==undefined&&!/^[a-f0-9]{64}\.png$/.test(design.preview))throw Error('3D 模型资源无效');

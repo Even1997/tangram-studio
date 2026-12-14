@@ -29,7 +29,7 @@ function summary(item,kind,workspaces){
   if(kind==='presentation')return {...require('./presentation-summary.cjs').deckSummary(item),kind};
   if(kind==='slide')return {...require('./presentation-summary.cjs').slideSummary(item),kind};
   if(kind==='slideElement')return {id:item.id,kind,type:item.kind,text:item.text?.slice(0,120),assetId:item.assetId,x:item.x,y:item.y,w:item.w,h:item.h,rotation:item.rotation,visible:item.visible!==false,locked:!!item.locked};
-  return {id:item.id,kind,type:item.type||item.kind,name:item.name||item.data?.name||item.data?.binding?.snapshot?.name,parentId:item.parentId,position:item.position,...(kind==='asset'?{rating:item.rating||0,workspaces:workspaces?.get(item.id)||[],width:item.width,height:item.height}:{}),...(kind==='layer'||kind==='artboard'?{x:item.x,y:item.y,width:item.width,height:item.height,printSize:item.printSize,shape:item.shape,rotation:item.rotation,visible:item.visible,locked:item.locked,hasMask:!!item.mask,hasBeauty:Boolean(item.beauty?.enabled),coordinateSpace:'parent-local'}:{}),...(kind==='edge'?{source:item.source,target:item.target}:{})};}
+  return {id:item.id,kind,type:item.type||item.kind,name:item.name||item.data?.design?.recipe?.name||item.data?.name||item.data?.binding?.snapshot?.name,parentId:item.parentId,position:item.position,...(kind==='asset'?{rating:item.rating||0,workspaces:workspaces?.get(item.id)||[],width:item.width,height:item.height}:{}),...(kind==='layer'||kind==='artboard'?{x:item.x,y:item.y,width:item.width,height:item.height,printSize:item.printSize,shape:item.shape,rotation:item.rotation,visible:item.visible,locked:item.locked,hasMask:!!item.mask,hasBeauty:Boolean(item.beauty?.enabled),coordinateSpace:'parent-local'}:{}),...(kind==='edge'?{source:item.source,target:item.target}:{})};}
 
 // The journal records intent BEFORE a paid operation. An ambiguous crash is never retried automatically.
 class RequestJournal {
@@ -131,7 +131,7 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
       if(isScene&&!args.nodeId)fail('INVALID_ARGUMENT','查询 3D 物体或机位必须指定 nodeId');
       const list=isScene?sceneNode(doc,args.nodeId).data.scene[args.kind==='camera'?'cameras':'objects']:collection(doc,args.kind,args);
       if(method==='get_object'){const item=find(list,args.id);return {revision:state.revision,kind:args.kind,object:args.kind==='presentation'?{...require('./presentation-summary.cjs').deckSummary(item),slides:item.slides.map(require('./presentation-summary.cjs').slideSummary)}:args.kind==='slide'?{...item,content:require('./presentation-content.cjs').contentOf(item),contentStatus:require('./presentation-content.cjs').contentStatus(item)}:item};}
-      const matched=list.filter(v=>!args.search||[v.id,v.name,v.text,v.data?.name,v.data?.text].some(s=>String(s||'').toLowerCase().includes(args.search.toLowerCase()))),offset=args.offset||0,limit=args.limit||50;
+      const matched=list.filter(v=>!args.search||[v.id,v.name,v.text,v.data?.design?.recipe?.name,v.data?.name,v.data?.text].some(s=>String(s||'').toLowerCase().includes(args.search.toLowerCase()))),offset=args.offset||0,limit=args.limit||50;
       const workspaces=args.kind==='asset'?require('./materials.cjs').materialWorkspaces(doc):null;
       return {revision:state.revision,total:matched.length,offset,nextOffset:offset+limit<matched.length?offset+limit:null,objects:matched.slice(offset,offset+limit).map(v=>({...summary(v,args.kind,workspaces),...(['slide','slideElement'].includes(args.kind)?{index:list.indexOf(v)}:{})}))};
     }

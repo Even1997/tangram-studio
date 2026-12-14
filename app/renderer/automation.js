@@ -9,7 +9,7 @@ import {worldMatrix,enclosingBox} from '../core/layers.cjs';
 import {loadLayerTextFonts,layerTextBounds,textBoxCorners} from './layer-text-layout.js';
 import {measureSelection} from './selection-raster-client.js';
 import {createStroke} from './painting.js';
-import {toDirector} from '../core/modeling.cjs';
+import {modelScene} from '../core/modeling.cjs';
 import {renderScene} from './scene-render.js';
 import {sceneNode,appendCapture} from '../core/automation-scene.cjs';
 import {views} from './ui-view.js';
@@ -55,15 +55,26 @@ export function useAutomation(context) {
       if(current().folder?.waitForRefresh())await current().folder.waitForRefresh();
       if(action==='snapshot')value=state();
       else if(action==='modeling.open'){
-        guard();navigationGuard(current());leaveGuard(current(),'canvas');
-        current().openModel(args.nodeId);
+        guard();
+        if(views.get('model3d')?.get().nodeId!==args.nodeId){
+          navigationGuard(current());leaveGuard(current(),'canvas');
+          current().openModel(args.nodeId);
+        }
         for(let i=0;i<100&&views.get('model3d')?.get().nodeId!==args.nodeId;i++)await new Promise(resolve=>setTimeout(resolve,25));
         value=views.get('model3d')?.get();
         if(!value||value.nodeId!==args.nodeId)failure('UI_NOT_READY','3D 编辑器未就绪');
+        if(args.part){
+          const editor=views.get('model3d');
+          for(let i=0;i<150&&!editor.get().ready&&!editor.get().dirty;i++)await new Promise(resolve=>setTimeout(resolve,25));
+          guard();
+          if(editor!==views.get('model3d')||editor.get().dirty||!editor.get().ready)failure('UI_NOT_READY','请先保存草稿或等待模型加载');
+          editor.navigate(args);await settle();value=editor.get();
+          if(value.selected!==args.part)failure('UI_NOT_READY','部件尚未选中');
+        }
       }else if(action==='modeling.preview'){
         guard();
         const nodes=current().present.current.document.tugouCanvas.nodes;
-        const scene=toDirector(nodes,args.nodeId).nodes.at(-1).data.scene;
+        const scene=modelScene(nodes.find(n=>n.id===args.nodeId).data.design);
         value={...await renderScene(scene,[],{maxSize:768}),revision:revision()};
         guard();
       }

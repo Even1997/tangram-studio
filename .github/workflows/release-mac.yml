@@ -231,6 +231,12 @@ jobs:
           TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tangram Studio.app/Contents/Resources/app.asar/desktop-main.cjs
           TUGOU_FONT_QA_OUT: test-results/font-downloads-native
         run: node_modules/.bin/electron test/font-downloads-desktop.cjs
+      - name: Test packaged 3D modeling and MCP
+        if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged 3D modeling and MCP') }}
+        env:
+          TUGOU_TEST_APP: release/${{ matrix.bundle }}/Tangram Studio.app/Contents/Resources/app.asar/desktop-main.cjs
+          TUGOU_MCP_BINARY: release/${{ matrix.bundle }}/Tangram Studio.app/Contents/MacOS/Tangram Studio
+        run: node_modules/.bin/electron test/modeling-desktop.cjs
       - name: Test packaged pages and confirmation buttons
         if: ${{ !cancelled() && steps.native_bundle.outcome == 'success' && !contains(fromJSON(steps.coverage.outputs.passed || '[]'), 'Test packaged pages and confirmation buttons') }}
         env:
@@ -361,6 +367,8 @@ jobs:
             app/test-results/mac-release/*.log
             app/test-results/font-downloads-native/*.json
             app/test-results/font-downloads-native/*.png
+            app/test-results/modeling/*.json
+            app/test-results/modeling/*.png
             app/test-results/pages-native/*.json
             app/test-results/pages-native/*.png
             app/test-results/comparison-view/*.json

@@ -49,7 +49,7 @@
 .home-art-empty>.anticon { font-size:17px; }
 
 /* 6 格自由工作区直达条（克制的功能身份色点缀） */
-.home-modules { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; }
+.home-modules { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:10px; }
 .home-module-card { --mod-color:var(--accent); --mod-bg:var(--accent-bg); display:flex; flex-direction:column; align-items:flex-start; gap:5px; padding:12px 14px; border:1px solid var(--panel-line); border-radius:10px; background:var(--panel); box-shadow:var(--shadow-card); color:var(--text); text-align:left; cursor:pointer; min-width:0; transition:border-color 140ms var(--ease-ui), background-color 140ms var(--ease-ui), box-shadow 140ms var(--ease-ui); }
 .home-module-card[data-module="layers"] { --mod-color:#a78bfa; --mod-bg:rgba(167,139,250,.13); }
 .home-module-card[data-module="ppt"] { --mod-color:#fb923c; --mod-bg:rgba(251,146,60,.13); }
@@ -69,6 +69,8 @@
 .home-project-context label { white-space:nowrap; }
 .home-project-context select { min-width:0; max-width:260px; color:var(--text); background:var(--panel); border:0; font:inherit; font-weight:600; cursor:pointer; }
 .home-launcher .home-module-card { position:relative; min-height:94px; box-shadow:none; }
+.home-module-card[data-module="model3d"] { --mod-color:#32b5cc; --mod-bg:color-mix(in srgb,var(--mod-color) 12%,var(--panel)); }
+:root[data-theme="light"] .home-module-card[data-module="model3d"] { --mod-color:#067d96; }
 .home-module-card[data-module="cut"] { --mod-color:var(--success); --mod-bg:color-mix(in srgb,var(--success) 12%,var(--panel)); }
 .home-module-status { position:absolute; top:10px; right:10px; font-size:11px; font-style:normal; color:var(--accent); }
 .home-workbench-links { margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
@@ -187,6 +189,6 @@
 .home-mcp-footnote { display:flex; align-items:flex-start; gap:7px; margin-top:16px; padding-top:12px; border-top:1px solid var(--panel-line); font-size:11.5px; line-height:1.6; color:var(--subtle); }
 .home-mcp-footnote>.anticon { margin-top:3px; flex-shrink:0; font-size:13px; }
 .home-workspace :focus-visible,.home-guide :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-@media(max-width:1100px){.home-content{padding:20px 24px}.home-modules{grid-template-columns:repeat(3,minmax(0,1fr))}.home-recent,.home-recent.paginated{grid-template-columns:repeat(2,minmax(0,1fr))}.home-recent.paginated{grid-template-rows:repeat(3,172px)}}
+@media(max-width:1100px){.home-content{padding:20px 24px}.home-modules{grid-template-columns:repeat(4,minmax(0,1fr))}.home-recent,.home-recent.paginated{grid-template-columns:repeat(2,minmax(0,1fr))}.home-recent.paginated{grid-template-rows:repeat(3,172px)}}
 @media(max-width:860px){.home-current,.home-bottom-grid{grid-template-columns:1fr}.home-spotlight-gallery{height:132px}.home-heading{flex-wrap:wrap;gap:14px}.home-content{padding:18px 16px}.home-steps>li{padding-left:30px}}
 @media(max-width:560px){.home-modules{grid-template-columns:repeat(2,minmax(0,1fr))}.home-recent,.home-recent.paginated{grid-template-columns:1fr}.home-recent.paginated{grid-template-rows:repeat(6,172px)}.home-recent-section>header{flex-wrap:wrap}.home-project-search{width:100%;max-width:none}}

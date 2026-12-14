@@ -14,7 +14,8 @@ export function modelViewport(host,pick){
   const grid=new THREE.GridHelper(4,40,0x818b94,0x949da5);
   grid.material.transparent=true;grid.material.opacity=.14;
   world.add(grid);
-  let current,span=1,height=0;
+  let current,span=1;
+  const center=new THREE.Vector3();
   const draw=()=>renderer.render(world,camera);
   const ray=new THREE.Raycaster(),highlight=new THREE.Box3Helper(new THREE.Box3(),0x469dff);
   highlight.visible=false;world.add(highlight);
@@ -36,12 +37,27 @@ export function modelViewport(host,pick){
   const observer=new ResizeObserver(resize);observer.observe(host);resize();
   controls.addEventListener('change',draw);
   function fit(){
-    controls.target.set(0,height/2,0);
-    camera.position.set(1,.72,1.45).normalize().multiplyScalar(span*1.78/Math.min(camera.aspect,1)).add(controls.target);
+    controls.target.copy(center);
+    camera.position.set(1,.72,1.45).normalize().multiplyScalar(span*2.05/Math.min(camera.aspect,1)).add(controls.target);
     controls.update();draw();
   }
   return {
     fit,
+    focus(id){
+      const part=current?.getObjectByName(id);
+      if(!part)return false;
+      const bounds=new THREE.Box3().setFromObject(part);
+      if(bounds.isEmpty())return false;
+      const distance=bounds.getSize(new THREE.Vector3()).length()*2.05/Math.min(camera.aspect,1);
+      const direction=camera.position.clone().sub(controls.target).normalize();
+      bounds.getCenter(controls.target);
+      camera.position.copy(controls.target).addScaledVector(direction,distance);
+      controls.update();draw();return true;
+    },
+    wireframe(enabled){
+      current?.traverse(item=>{if(item.isMesh)item.material.wireframe=enabled;});
+      draw();
+    },
     select(id){
       const part=id&&current?.getObjectByName(id);
       highlight.visible=!!part;
@@ -54,13 +70,16 @@ export function modelViewport(host,pick){
       return surface;
     },
     show(model){
-      const size=new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+      const bounds=new THREE.Box3().setFromObject(model);
+      const size=bounds.getSize(new THREE.Vector3());
+      const previousCenter=center.clone();
+      bounds.getCenter(center);
       const prev=span;
-      span=size.length();height=size.y;
-      grid.scale.setScalar(span);grid.position.y=-span*.001;
+      span=size.length();
+      grid.scale.setScalar(span);grid.position.set(center.x,bounds.min.y-span*.001,center.z);
       camera.near=span/1000;camera.far=span*200;camera.updateProjectionMatrix();
       controls.minDistance=span*.1;controls.maxDistance=span*40;
-      const reset=!current||span/prev>2||prev/span>2;
+      const reset=!current||span/prev>1.4||prev/span>1.4||previousCenter.distanceTo(center)>span*.12;
       if(current){world.remove(current);dispose(current);}
       current=model;world.add(model);
       if(reset)fit();else draw();

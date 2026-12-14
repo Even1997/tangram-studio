@@ -1,7 +1,7 @@
 {
   "scope": "独立桌面 app 的业务 IPC 与主要编辑动作；不包含历史 web 项目、第三方模型内部功能和每个视觉控件",
   "ipc": [
-    {"area":"3D 建模","status":"partial","handlers":["previewModel","saveModel","designModel","exportModel"],"commands":["modeling.presets","modeling.open","modeling.inspect","modeling.edit","modeling.preview","modeling.build","modeling.send","modeling.export","scene.preview"],"note":"外部 Agent 可直接打开 3D 编辑器，读取选中部件、按名称局部编辑、获取 PNG，无需导演台。调用已配置文本模型、未保存草稿和视角操作仅在界面进行。"},
+    {"area":"3D 建模","status":"partial","handlers":["importMesh","modelDrawing","modelReport","modelSpec","previewModel","saveModel","exportModel"],"commands":["modeling.list","modeling.spec","modeling.import","modeling.check","modeling.render","modeling.tx","modeling.presets","modeling.open","modeling.inspect","modeling.edit","modeling.preview","modeling.build","modeling.send","modeling.export"],"note":"外部 Agent 可搜索模型、打开并聚焦部件、只读试改和出图，再按版本提交。仅 modeling.send 主动发送到场景；未保存草稿和视角操作仅在界面进行。"},
     {"area":"工作室组件管理","status":"uiOnly","handlers":["listStudios","studioAction"],"commands":[],"note":"在设置的更新页查看内置剪辑的版本、检查和应用签名更新。PPT、Word 和 Excel 随主程序提供。"},
     {"area":"工程目录导入","status":"partial","handlers":["importDirectoryFiles","cancelDirectoryImport"],"commands":["directory.importFile","directory.exportFile"],"note":"MCP 通过受控相对路径逐文件流式复制。慢导入返回 taskId，由 task.wait、task.result 取回 ID、字节数和 SHA-256。系统选择框与界面的批量导入取消仍属桌面操作。"},
     {"area":"真实项目目录","status":"partial","handlers":["projectFolder"],"commands":["directory.list","directory.readText","directory.createFolder","directory.createFile","directory.writeText","directory.rename","directory.copy","directory.move","directory.trash","directory.restore","directory.emptyTrash","asset.addFromDirectory"],"note":"真实工程目录和回收站可读写。绑定外部目录和 Finder 或资源管理器定位由桌面界面操作。"},

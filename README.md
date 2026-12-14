@@ -6,10 +6,10 @@
   <strong>简体中文</strong> · <a href="README.en.md">English</a>
 </p>
 
-<h1 align="center">七巧·Tangram Studio｜开源视频剪辑与 AI 创作工作台</h1>
+<h1 align="center">七巧·Tangram Studio｜开源视频剪辑、3D 建模与 AI 创作工作台</h1>
 
 <p align="center">
-  An open-source multitrack video editor for Windows and macOS with a built-in MCP server.<br>
+  An open-source multitrack video editor and 3D modeling app for Windows and macOS with a built-in MCP server.<br>
   <a href="README.en.md#video-editing">Edit your first video</a> · <a href="README.en.md#mcp-let-ai-use-tangram-studio">Connect an AI assistant</a>
 </p>
 
@@ -17,7 +17,7 @@
 
 你也可以在画布上生成图片和视频，把新镜头直接加入时间线，或用同一份素材做封面、PPT、Word 和 Excel 文件。工程与素材保存在本机。连接支持 MCP 的 AI 客户端后，可以让它先做粗剪，再由你逐帧调整。
 
-[下载最新稳定版](https://github.com/Even1997/tangram-studio/releases/latest) · [七巧剪辑](#七巧剪辑) · [MCP 接入](#mcp让-ai-使用七巧) · [更新日志](CHANGELOG.md) · [开发说明](app/README.md)
+[下载最新稳定版](https://github.com/Even1997/tangram-studio/releases/latest) · [七巧剪辑](#七巧剪辑) · [3D 建模](#3d-建模) · [MCP 接入](#mcp让-ai-使用七巧) · [更新日志](CHANGELOG.md) · [开发说明](app/README.md)
 
 ## 七巧剪辑
 
@@ -36,11 +36,26 @@
 
 七巧提供 25 条剪辑命令，可用 `list_commands` 查询 `cut` 域。云端转写、配音和视频生成需要自行配置对应的模型服务。
 
+## 3D 建模
+
+在首页点击 **3D 建模** 就能开始。没有工程时，七巧会自动创建一个。首次建模需联网下载并校验 [Sculta](https://github.com/wrong-nebula/sculta) 组件，之后可以在本机离线建模，无需配置 AI 模型。
+
+![七巧 3D 编辑器：选择齿轮，调整齿数、模数、厚度和孔径](docs/studio-evidence/modeling-gear.png)
+
+从 18 种造型中选择齿轮、曲面或文字，也可导入 GLB、OBJ、STL。用布尔运算打孔、给边缘倒角、按圆周排列部件，检查壁厚后导出 STEP、3MF、SVG 工程图或 PNG 四视图。导出 BLEND 需本机安装 Blender。
+
+**试试让 AI 改模型。** 在外部 MCP 客户端中输入：
+
+> 找到画布上的「双层展架」，把上层向上移 10 毫米。先给我看四视图，等我确认后再保存，底座保持原样。
+
+用 `list_commands` 查询 `modeling` 域的 [14 条建模命令](docs/engineering/mcp-creative-commands.md)。模型独立保存，需要布置机位或录制时再导入导演台。
+
 ## 可以做什么
 
 | 模块 | 主要功能 |
 | --- | --- |
 | 剪辑 | 多轨视频剪辑、字幕、配音、音频混合、调色、转场、关键帧和 MP4 导出 |
+| 3D 建模 | 参数化建模、曲线与曲面、网格导入、几何检查和工程图导出 |
 | 首页 | 查看工程与任务概览、继续最近创作、查看 MCP 连接引导 |
 | 提示词 | 管理可复用的模块与配方，悬浮查看模块全文或配方组合内容，整理参考图、创作要求和视觉分析结果 |
 | 画布 | 连接文字、参考图、生成台和图片工具台；结果在右侧生成独立图片节点，可继续串联或分支处理；选中多张图片可并排对比 |
