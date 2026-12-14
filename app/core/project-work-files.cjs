@@ -5,7 +5,7 @@ const {hash,safePath,resourcePattern}=require('./storage.cjs');
 const disk=require('./disk-directory.cjs');
 const {workCategories,categoryForFolder}=require('./work-categories.cjs');
 
-const collections={ppt:'presentations',word:'wordDocuments',excel:'workbooks'};
+const collections={model3d:'models3d',ppt:'presentations',word:'wordDocuments',excel:'workbooks'};
 const isPage=type=>pages.kinds.includes(type);
 const isWork=type=>Object.hasOwn(disk.workExtensions,type);
 function implicitBlank(doc,kind,data){
@@ -87,6 +87,7 @@ async function createFile(store,id,root,input){
   const title=displayName(type,filename);
   if(type==='text'&&(disk.typeOf(filename)!=='text'||typeof input.text!=='string'||Buffer.byteLength(input.text)>4*1024*1024))throw Error('请输入有效文本文件名，内容须在 4 MiB 以内');
   const data=isPage(type)?pages.content({},type,pages.group({},type).activeId):
+    type==='model3d'?{id:crypto.randomUUID(),name:title,data:{}}:
     type==='ppt'?require('./presentations.cjs').create(title):
     type==='text'?{text:input.text}:require('./office.cjs').createOffice(type,title);
   if(!parent)parent=await categoryParent(root,type);
@@ -97,7 +98,7 @@ async function createFile(store,id,root,input){
 async function writeWork(store,projectId,work,file){
   const {type,data}=work;
   if(type==='word'||type==='excel')return fs.writeFile(file,await require('./office-files.cjs').exportOffice(type,data),{flag:'wx'});
-  if(isPage(type)||type==='ppt'){
+  if(isPage(type)||type==='ppt'||type==='model3d'){
     const content=data??await store.readPage(projectId,work.fingerprint);
     return fs.writeFile(file,JSON.stringify({format:'tugou-work',version:1,type,content},null,2),{flag:'wx'});
   }

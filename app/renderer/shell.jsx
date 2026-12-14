@@ -24,7 +24,7 @@ export function StudioHeader({
   onCreateTab,
   drawerOpen = false,
   canToggleDrawer = false,
-  onToggleDrawer, onOpenCut, onOpenModel, cutPending,
+  onToggleDrawer, onOpenCut, onOpenModel, modelBusy, cutPending,
   busy,
   dirty,
   saveState,
@@ -71,7 +71,7 @@ export function StudioHeader({
   const hasUpdate =
     ["available", "ready"].includes(update?.status) && update.skippedVersion !== update.version;
   const showEditHistory = Boolean(
-    record && !["home", "settings", "fonts"].includes(workspace),
+    record && !["home", "settings", "fonts", "model3d"].includes(workspace),
   );
 
   const handleDragHover = (event, allowed, onEnter) => {
@@ -109,7 +109,7 @@ export function StudioHeader({
         />
       )}
       <header className="studio-header figma-header" data-platform={window.tugou.platform}>
-        <div className="studio-tabs-region" role="tablist" aria-label="工作区标签">
+        <div className="studio-tabs-region" inert={modelBusy} role="tablist" aria-label="工作区标签">
           <button
             type="button"
             role="tab"
@@ -219,7 +219,7 @@ export function StudioHeader({
             </ToolPopover>
           )}
 
-          {record&&onOpenModel&&<Button className="studio-tool-link" aria-label="3D 编辑" icon="layers" disabled={busy} onClick={onOpenModel} title="打开 3D 编辑器">3D 编辑</Button>}
+          {record&&onOpenModel&&<Button className="studio-tool-link" aria-label="3D 编辑" icon="layers" disabled={busy} onClick={onOpenModel} title="新建 3D 建模">3D 编辑</Button>}
           {record&&onOpenCut&&<Button className="studio-tool-link" aria-label="剪辑" icon="cut" disabled={busy||cutPending} onClick={onOpenCut} title="查看当前项目的剪辑目录">剪辑</Button>}
           {tabs.length > 0 && <span className="studio-tab-sep" aria-hidden="true" />}
 
@@ -296,6 +296,7 @@ export function StudioHeader({
                 <Button icon="layers" disabled={busy} onClick={() => onCreateTab?.("layers")}>
                   新建图层页
                 </Button>
+                <Button icon="layers" disabled={busy} onClick={onOpenModel}>新建 3D 建模</Button>
                 <Button icon="ppt" disabled={busy} onClick={() => onCreateTab?.("ppt")}>
                   新建 PPT
                 </Button>

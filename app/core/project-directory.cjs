@@ -5,7 +5,7 @@ const { paragraphText, cellInput } = require('./office.cjs');
 
 const categories = [
   ['canvas', '画布', 'canvas'], ['layers', '图层页', 'layers'], ['ppt', '演示文稿', 'ppt'],
-  ['word', 'Word 文档', 'word'], ['excel', 'Excel 工作簿', 'excel'],
+  ['model3d', '3D 建模', 'layers'], ['word', 'Word 文档', 'word'], ['excel', 'Excel 工作簿', 'excel'],
   ['image', '图片', 'assets'], ['video', '视频', 'video'], ['audio', '音频', 'audio'],
   ['text', '文本', 'text'],
 ];
@@ -57,6 +57,10 @@ function directoryGroups(doc, failedPages = new Set()) {
       }
       row.meta = row.preview.length + (kind === 'canvas' ? ' 个节点' : ' 个图层');
     }
+  }
+  for (const model of doc.models3d || []) {
+    const design=model.data.design;
+    item('model3d',model,{meta:design?design.size.join(' × ')+' mm':'3D 建模',preview:[]});
   }
   for (const word of doc.wordDocuments || []) {
     item('word', word, {meta:word.body.content.length+' 段', preview:[{id:word.id,label:word.name,text:word.body.content.slice(0,40).map(paragraphText).join('\n').slice(0,6000)}]});

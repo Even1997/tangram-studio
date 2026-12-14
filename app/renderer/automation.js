@@ -37,7 +37,7 @@ export function useAutomation(context) {
     const state=()=>{
       const c=current(),r=c.present.current;
       return {revision:revision(),projectId:r?.id||null,savedRevision:r?.revision,dirty:c.dirtyRef.current,busy:c.busyRef.current,
-        workspace:c.workspace,modelEditor:views.get('model3d')?.get()||null,presentation:views.get('ppt')?.get()||null,layerSelection:c.layerSelection,history:{undo:c.history.current.past.length,redo:c.history.current.future.length},document:r?.document||null};
+        workspace:c.workspace,modelDrafts:[...c.modelSessions].filter(([,s])=>s.busy||s.dirty).map(([nodeId,s])=>({nodeId,busy:s.busy,dirty:s.dirty})),modelEditor:views.get('model3d')?.get()||null,presentation:views.get('ppt')?.get()||null,layerSelection:c.layerSelection,history:{undo:c.history.current.past.length,redo:c.history.current.future.length},document:r?.document||null};
     };
     const guard=()=>{
       if(current().busyRef.current)failure('BUSY','界面正在处理操作，请稍后重试');
@@ -49,6 +49,11 @@ export function useAutomation(context) {
         const recipe=d=>d.tugouCanvas?.nodes.find(n=>n.id===editor.nodeId)?.data.design;
         if(JSON.stringify(recipe(doc))!==JSON.stringify(recipe(current().present.current.document)))failure('CONFLICT','3D 编辑器中有未保存的修改');
       }
+      for(const [id,s] of current().modelSessions){
+        if(!s.dirty&&!s.busy)continue;
+        const design=d=>d.models3d?.find(m=>m.id===id)?.data.design;
+        if(JSON.stringify(design(doc))!==JSON.stringify(design(current().present.current.document)))failure('CONFLICT','建模文件中有未保存的修改');
+      }
       if(pageKinds.some(kind=>pageGroup(doc,kind).activeId!==pageGroup(current().present.current.document,kind).activeId))navigationGuard(current());if(!current().change(suspendPages(doc)))failure('BUSY','界面正在处理操作');return state();};
     try {
       let value;const {action,args={}}=request;
@@ -57,7 +62,7 @@ export function useAutomation(context) {
       else if(action==='modeling.open'){
         guard();
         if(views.get('model3d')?.get().nodeId!==args.nodeId){
-          navigationGuard(current());leaveGuard(current(),'canvas');
+          navigationGuard(current());leaveGuard(current(),current().present.current.document.models3d?.some(m=>m.id===args.nodeId)?'model3d':'canvas');
           current().openModel(args.nodeId);
         }
         for(let i=0;i<100&&views.get('model3d')?.get().nodeId!==args.nodeId;i++)await new Promise(resolve=>setTimeout(resolve,25));
@@ -73,8 +78,8 @@ export function useAutomation(context) {
         }
       }else if(action==='modeling.preview'){
         guard();
-        const nodes=current().present.current.document.tugouCanvas.nodes;
-        const scene=modelScene(nodes.find(n=>n.id===args.nodeId).data.design);
+        const doc=current().present.current.document;
+        const scene=modelScene((doc.models3d?.find(m=>m.id===args.nodeId)||doc.tugouCanvas.nodes.find(n=>n.id===args.nodeId)).data.design);
         value={...await renderScene(scene,[],{maxSize:768}),revision:revision()};
         guard();
       }
@@ -151,6 +156,7 @@ export function useAutomation(context) {
       else if(action==='page.activate'){guard();const c=current();navigationGuard(c);leaveGuard(c,args.kind);await c.activatePage(args.kind,args.id);value=state();}
       else if(action==='project.create'||action==='project.open'){
         guard();const c=current();navigationGuard(c);
+        if([...c.modelSessions.values()].some(s=>s.dirty||s.busy))failure('CONFLICT','请先保存或关闭建模草稿');
         c.busyRef.current=true;c.setBusy(true);
         try {
           await c.flushSave();

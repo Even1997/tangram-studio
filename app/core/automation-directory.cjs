@@ -9,7 +9,7 @@ function register({define,string,ids,enumeration}){
   define('directory.createFolder','创建目录（新建文件夹），可指定父文件夹以建立多级目录',{parentId,name:string},['name'],'file');
   define('directory.importFile','从 MCP 文件目录流式导入文件到项目文件夹，支持大型音视频。若返回 taskId，用 task.wait 等待后从 task.result 读取 result.id、bytes 和 sha256，勿重复导入',{parentId,path:entryId},['path'],'file');
   define('directory.exportFile','把项目文件流式复制到 MCP 文件目录，不覆盖已有文件',{id:entryId,path:entryId},['id','path'],'file');
-  define('directory.createFile','在真实项目文件夹内创建画布、图层、PPT、Word、Excel 或文本；根目录按类型归档',{parentId,name:string,type:enumeration('canvas','layers','ppt','word','excel','text'),text},['name','type'],'file');
+  define('directory.createFile','在真实项目文件夹内创建画布、图层、3D 建模（model3d）、PPT、Word、Excel 或文本；根目录按类型归档',{parentId,name:string,type:enumeration('canvas','layers','ppt','model3d','word','excel','text'),text},['name','type'],'file');
   define('directory.writeText','保存文本，stamp 使用最近一次 directory.readText 的值',{id:entryId,stamp:string,text},['id','stamp','text'],'file');
   define('directory.rename','重命名项目目录里的文件或文件夹',{id:entryId,name:string},['id','name'],'file');
   for(const [action,label] of [['copy','复制'],['move','移动']])

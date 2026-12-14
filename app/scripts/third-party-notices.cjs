@@ -35,5 +35,6 @@ module.exports = async function writeNotices(output = 'dist', bundledInputs = []
     if (!texts.length) throw new Error(`依赖缺少许可证正文：${folder}`);
     sections.push(`${folder.replace(/^node_modules\//,'')} ${metadata.version}\n${texts.join('\n')}`);
   }
+  sections.push('Sculta 0.4.6 · wrong-nebula · GPL-3.0-or-later\nhttps://github.com/wrong-nebula/sculta\nSource: app.asar.unpacked/runtime/sculta/sculta-source.zip\n'+await fs.readFile('runtime/sculta/LICENSE.txt','utf8'));
   await fs.writeFile(path.join(output,'THIRD_PARTY_NOTICES.txt'),sections.join('\n\n--------------------\n\n'));
 };

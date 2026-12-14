@@ -12,12 +12,21 @@ const packaged=process.env.TUGOU_TEST_APP&&path.resolve(process.env.TUGOU_TEST_A
 if(packaged)delete process.env.TUGOU_BUILD_DIR;else process.env.TUGOU_BUILD_DIR=path.join(out,'build');
 process.argv.push('--mcp-enable');
 if(process.platform==='darwin'){app.commandLine.appendSwitch('use-angle','swiftshader');app.commandLine.appendSwitch('enable-unsafe-swiftshader');}
-const errors=[],report={profile,errors,checks:[]};
+const errors=[],report={profile,errors,checks:[],httpAttempts:0};
+const localFetch=globalThis.fetch;
+globalThis.fetch=async (resource,...args)=>{
+  if(/^https?:/i.test(resource?.url||String(resource))){
+    report.httpAttempts++;
+    throw Error('离线建模验收禁止网络下载');
+  }
+  return localFetch(resource,...args);
+};
 const check=(name,v)=>{assert.ok(v,name);report.checks.push(name);};
 const client=new Client({name:'modeling-acceptance',version:'1.0.0'});
 const finish=code=>{fs.writeFileSync(path.join(out,packaged?'packaged.json':'acceptance.json'),JSON.stringify(report,null,2));app.exit(code);};
 setTimeout(()=>{report.failure='timeout after '+(report.checks.at(-1)||'startup');console.error(report.failure);finish(1);},180000);
 app.once('browser-window-created',(_,w)=>{
+  w.webContents.session.enableNetworkEmulation({offline:true});
   w.webContents.setBackgroundThrottling(false);
   w.webContents.on('console-message',d=>{if(d.level==='error')errors.push(d.message);});
   w.webContents.once('did-finish-load',async()=>{
@@ -49,7 +58,17 @@ app.once('browser-window-created',(_,w)=>{
       await snap('home-'+theme);
       await js(home+'.click()');
       await wait('!!document.querySelector("[data-model-view] canvas") && !document.querySelector(".model-actions button:last-child").disabled');
-      check('home opens editor without choosing a project',(await state()).counts.nodes===1);
+      const closeModel=()=>js('document.querySelector(".studio-tab.is-active .studio-tab-close").click()');
+      check('home opens a temporary tab without a project',!(await state()).projectId&&await js('!!document.querySelector(".model-workspace")&&!document.querySelector(".canvas-workspace")'));
+      await js("document.querySelector('.model-shapes button').click()");
+      await wait('!!document.querySelector(".model-tree button[aria-pressed=true]")');
+      await closeModel();
+      await wait('!!document.querySelector(".model-status strong")');
+      await js("document.querySelector('.model-status button:last-child').click()");
+      await wait(home);
+      check('closing leaves no project',!(await state()).projectId&&!(await js('window.tugou.list().then(items=>items.length)')));
+      await js(home+'.click()');
+      await wait('!!document.querySelector("[data-model-view] canvas") && !document.querySelector(".model-actions button:last-child").disabled');
       const press=label=>js(`[...document.querySelectorAll('.model-dialog button')].find(b=>b.textContent.trim()==='${label}').click()`);
       await press('齿轮');
       const canSave='!document.querySelector(".model-actions button:last-child").disabled';
@@ -58,6 +77,13 @@ app.once('browser-window-created',(_,w)=>{
       await wait('document.querySelector("[aria-label=建模指令]").value.includes("gear(20,") && '+canSave);
       check('gear parameters change the generated geometry',await js('document.querySelector(".model-size").textContent.includes("mm")'));
       await snap('gear-'+theme);
+      const beforeResize=w.getSize();
+      w.setSize(940,640);
+      await until(()=>{const [cw,ch]=w.getContentSize();return js(`Math.abs(innerWidth-${cw})<=2 && Math.abs(innerHeight-${ch})<=2`);});
+      await wait('document.querySelector("[data-model-view] canvas").clientHeight>100');
+      await snap('tab-narrow-'+theme);
+      check('standalone tab fits narrow window',await js('[...document.querySelectorAll(".model-toolbar,.model-actions,.model-studio,.model-inspector")].every(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().bottom<=innerHeight)'));
+      w.setSize(...beforeResize);
       await press('撤销');await press('撤销');
       await wait('!document.querySelector(".model-tree").innerText.includes("part1") && '+canSave);
       await press('曲线与面');await press('扫掠');
@@ -65,7 +91,41 @@ app.once('browser-window-created',(_,w)=>{
       await press('检查模型');await wait('!!document.querySelector(".model-report")');
       await snap('check-'+theme);
       await wait(canSave);
-      await press('保存模型');await wait('!document.querySelector(".model-dialog")');
+      await press('保存模型');
+      await until(async()=>{const s=await state();return s.counts?.models3d===1&&!s.dirty&&!s.modelEditor?.busy;});
+      const savedFile=(await run('modeling.list')).models[0];
+      check('first save creates a file without canvas nodes',savedFile.location==='file'&&(await state()).counts.nodes===0);
+      const files=await run('directory.list',{search:'3D 建模'});
+      check('model in real project directory',files.entries.some(e=>e.type==='model3d'&&e.entityId===savedFile.nodeId));
+      await js('document.querySelector(".studio-tab-pin.is-home").click()');await wait(home);await js(home+'.click()');
+      await wait('document.querySelectorAll(".studio-tab").length===2&&'+canSave);
+      await press('齿轮');await wait('!!document.querySelector(".model-fields input[aria-label=齿数]") && '+canSave);
+      await js('document.querySelectorAll(".studio-tab-trigger")[0].click()');
+      await until(async()=> (await state()).modelEditor?.nodeId===savedFile.nodeId);
+      await js('document.querySelectorAll(".studio-tab-trigger")[1].click()');
+      await wait('!!document.querySelector(".model-fields input[aria-label=齿数]") && '+canSave);
+      check('switching tabs retains edits without writing',(await run('modeling.list')).total===1);
+      await closeModel();await wait('!!document.querySelector(".model-status strong")');await press('放弃修改');
+      await until(async()=> (await state()).modelEditor?.nodeId===savedFile.nodeId);
+      check('discard second draft preserves first file',(await run('modeling.list')).total===1&&(await state()).counts.nodes===0);
+      await closeModel();
+      await run('project.open',{id:(await state()).projectId});
+      await run('workspace.show',{workspace:'directory'});
+      const row=id=>'document.querySelector(\'.directory-browser [data-entry-id="'+id+'"]\')';
+      for(const id of ['disk:3D 建模',files.entries.find(e=>e.type==='model3d').id]){
+        await wait('!!'+row(id));await js(row(id)+'.click()');
+      }
+      await wait('!!document.querySelector(".model-workspace")&&'+canSave);
+      check('directory opens original file',(await state()).modelEditor?.nodeId===savedFile.nodeId);
+      await closeModel();
+      await run('modeling.open',{nodeId:savedFile.nodeId});
+      await wait('!!document.querySelector(".model-workspace")&&'+canSave);
+      check('MCP opens saved model in tab',(await state()).workspace==='model3d'&&(await run('modeling.inspect',{nodeId:savedFile.nodeId})).parts.length===2);
+      await closeModel();
+      await run('directory.createFile',{type:'model3d',name:'独立盒子'});
+      const boxFile=(await run('modeling.list',{search:'独立盒子'})).models[0];
+      await run('modeling.edit',{nodeId:boxFile.nodeId,steps:[{op:'add',part:'box',expression:'box(20,10,5)'}]});
+      check('MCP edits independent directory file',(await run('modeling.inspect',{nodeId:boxFile.nodeId})).parts.length===1&&(await state()).counts.nodes===0);
       await run('project.save');
       await run('project.create',{name:'建模验证'});
       await run('workspace.show',{workspace:'canvas'});
@@ -205,7 +265,7 @@ app.once('browser-window-created',(_,w)=>{
       await run('workspace.show',{workspace:'canvas'});
       await run('canvas.viewport',{x:30,y:30,zoom:1});
       const selector=`document.querySelector('[data-id="${nodeId}"] .node-empty')`;
-      await wait(selector+'!==null');await js('document.querySelector(\'[title="打开 3D 编辑器"]\').click()');
+      await wait(selector+'!==null');await js(selector+'.click()');
       const ready='!!document.querySelector("[data-model-view] canvas") && ![...document.querySelectorAll(".model-actions button")].at(-1).disabled';
       await wait(ready);check('editor uses saved geometry',await js('document.querySelector(".model-size").innerText.includes("300")'));
       const click=label=>js(`[...document.querySelectorAll('.model-dialog button')].find(b=>b.textContent.trim()==='${label}').click()`);
@@ -267,6 +327,7 @@ app.once('browser-window-created',(_,w)=>{
       await run('project.open',{id:(await state()).projectId});
       const imported=await run('modeling.edit',{nodeId:other,steps:[{op:'move',part:'mesh2',xyz:[0,0,50]}]});
       check('imported meshes remain editable after reopening',imported.parts.length===3&&part(imported,'mesh2').min[2]>20);
+      check('offline first run and MCP require no download or engine cache',!report.httpAttempts&&!fs.existsSync(path.join(profile,'components','sculta')));
       check('no renderer errors',!errors.length);
       await client.close();finish(0);
     }catch(e){

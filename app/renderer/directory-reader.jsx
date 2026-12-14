@@ -6,13 +6,14 @@ import {DirectoryOfficeSnapshot} from "./directory-office-snapshot.jsx";
 
 export const hasOfficeSnapshot=type=>['ppt','word','excel'].includes(type);
 
-export const EXPORTABLE_TYPES = new Set(["image","video","audio","text","model","file","ppt","canvas","layers","word","excel"]);
+export const EXPORTABLE_TYPES = new Set(["image","video","audio","text","model","file","ppt","canvas","layers","model3d","word","excel"]);
 
 export const TYPE_META = {
   file:{label:"文件",icon:"text",openLabel:"打开所在位置"},
   folder: { label: "文件夹", icon: "open", openLabel: "打开文件夹" },
   canvas: { label: "画布", icon: "canvas", openLabel: "打开画布" },
   layers: { label: "图层", icon: "layers", openLabel: "打开图层" },
+  model3d: { label:"3D 建模",icon:"layers",openLabel:"打开 3D 建模" },
   word: { label:"Word 文档",icon:"word",openLabel:"编辑 Word 文档" },
   excel: { label:"Excel 工作簿",icon:"excel",openLabel:"编辑 Excel 工作簿" },
   ppt: { label: "PPT", icon: "ppt", openLabel: "打开 PPT" },
@@ -1133,7 +1134,7 @@ export function DirectoryReader({
   const loadedText=diskText?.id===entry.id&&diskText.stamp===entry.stamp?diskText:null;
   const fullText = loadedText?.text ?? entry.text ?? "";
   const isTextDoc = entry.type === "text";
-  const isWorkDoc = ["ppt","canvas","layers","word","excel"].includes(entry.type);
+  const isWorkDoc = ["ppt","canvas","layers","model3d","word","excel"].includes(entry.type);
   const canEditText = isTextDoc && !trashed && typeof loadedText?.text==="string" && Boolean(onEditText);
   const canExport = !trashed && EXPORTABLE_TYPES.has(entry.type) && Boolean(onExport);
   const sizeText = formatBytes(entry.bytes);

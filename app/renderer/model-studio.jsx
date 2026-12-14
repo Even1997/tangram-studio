@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Button,FormDialog,Input,TextArea} from './components.jsx';
 import {Box,Boxes,Layers,LayoutGrid,Plus,Import,FileCheck2,Grid3X3,Orbit,Shapes,Ruler,Mouse,Scan,Undo2,Redo2,SlidersHorizontal,Move,RotateCw,Scaling,Move3D,Palette,Copy,Trash2,CodeXml,ChevronDown,Download,Check} from 'lucide-react';
 import {Select} from './select.jsx';
@@ -25,13 +25,13 @@ function ToolFields({expression,change}){
   })}</div>;
 }
 
-export function ModelStudio({node,close,apply}){
-  const [original,setOriginal]=useState(node.data.design);
+export function ModelStudio({node,close,apply,session,onStatus}){
+  const [original,setOriginal]=useState(session?.original||node.data.design);
   const inspector=useRef(),host=useRef(),view=useRef(),lastEdit=useRef({});
-  const [history,setHistory]=useState({prev:[],recipe:original?.recipe||presets[0],next:[]});
+  const [history,setHistory]=useState(session?.history||{prev:[],recipe:original?.recipe||session?.initial||presets[0],next:[]});
   const {recipe,prev,next}=history;
   const [surface,setSurface]=useState(null);
-  const [picked,pick]=useState(''),[operation,setOperation]=useState('move'),[vector,setVector]=useState([0,0,0]);
+  const [picked,pick]=useState(session?.picked||''),[operation,setOperation]=useState('move'),[vector,setVector]=useState([0,0,0]);
   const parts=partsOf(recipe.source),selected=parts?.has(picked)?picked:'';
   const [busy,setBusy]=useState(''),[error,setError]=useState('');
   const [ready,setReady]=useState(null),[size,setSize]=useState(''),[failure,setFailure]=useState(''),[retry,setRetry]=useState(0);
@@ -44,7 +44,7 @@ export function ModelStudio({node,close,apply}){
   const [modifier,setModifier]=useState('倒角'),[expression,setExpression]=useState(modifiers['倒角']);
   const [onlyPart,setOnlyPart]=useState(false);
   useEffect(()=>{setReport(null);setDrawing('');setViewName('live');setOnlyPart(false);setOperand('');},[recipe,selected]);
-  const dirty=recipe!==(original?.recipe||presets[0]),valid=ready===recipe&&!busy;
+  const dirty=recipe!==(original?.recipe||session?.initial||presets[0]),valid=ready===recipe&&!busy;
   // Accept external commits without rebuilding the WebGL viewport or clearing the selection.
   const incoming=node.data.design;
   if(!dirty&&!busy&&(incoming?.resource!==original?.resource||JSON.stringify(incoming?.recipe)!==JSON.stringify(original?.recipe))){
@@ -80,6 +80,7 @@ export function ModelStudio({node,close,apply}){
   }
   useUiView('model3d',{
     get:()=>({nodeId:node.id,selected,dirty,busy:!!busy,ready:!!valid,view:viewName,wireframe:wire}),
+    blocked:()=>busy?'请等待建模操作完成':null,
     restore:state=>pick(state.selected||''),navigate:({part})=>focusPart(part)
   });
   useEffect(()=>{setSurface(view.current?.select(selected));},[ready,selected]);
@@ -124,8 +125,18 @@ export function ModelStudio({node,close,apply}){
     const design=original?.recipe===recipe?original:await window.tugou.saveModel(recipe);
     const thumb=await view.current.thumbnail();
     const image=await window.tugou.storeRaster(thumb,recipe.name);
-    apply({...design,preview:image.resource});
+    const saved={...design,preview:image.resource};
+    await apply(saved);
+    if(session){setOriginal(saved);setHistory(h=>({...h,recipe:saved.recipe}));}
   });
+  useLayoutEffect(()=>{
+    if(!session)return;
+    if(session.askClose){delete session.askClose;setDiscard(true);}
+    Object.assign(session,{history,original,picked,dirty,busy:!!busy,
+      save:()=>valid&&save(),travel:back=>{if(!busy&&(back?prev:next).length)travel(back);},
+      confirmClose:()=>setDiscard(true)});
+    onStatus();
+  },[session,history,original,picked,busy,valid]);
   function slider(label,value,min,max,change,step=1){
     return <div key={label} className="model-range"><span>{label}</span>
       <input style={{'--level':(value-min)/(max-min)*100+'%'}} aria-label={label+'滑块'} type="range" {...{min,max,step,value}} onChange={e=>change(Number(e.target.value))}/>
@@ -149,11 +160,11 @@ export function ModelStudio({node,close,apply}){
     const target='copy'+i;
     partEdit([{op:'duplicate',part:selected,target},{op:'move',part:target,xyz:[40,0,0]}]);pick(target);
   }
-  return <FormDialog title="3D 编辑器" className="model-dialog" width="97vw" close={()=>{if(!busy)dirty?setDiscard(true):close();}}>
+  const content=<>
     <div className="model-toolbar">
       <Box className="model-logo"/>
       <Input aria-label="模型名称" disabled={!!busy} value={recipe.name} maxLength={64} onChange={e=>edit({name:e.target.value},'name')}/>
-      {dirty&&<small>未保存</small>}
+      {(dirty||session&&!original)&&<small>未保存</small>}
       <div/>
       <Button icon={<Import/>} disabled={!!busy} onClick={importMesh}>导入网格</Button>
       <Button icon={<FileCheck2/>} disabled={!valid} onClick={()=>run('正在检查…',async()=>setReport(await window.tugou.modelReport(recipe,selected)))}>检查模型</Button>
@@ -278,7 +289,7 @@ export function ModelStudio({node,close,apply}){
     {(discard||error||failure||busy||!valid)&&<div className="model-status" aria-live="polite">
       {discard?<><strong>还有修改未保存</strong><Button onClick={()=>setDiscard(false)}>继续编辑</Button><Button onClick={close}>放弃修改</Button></>:
         error||failure?<><span role="alert">{error||failure}</span>{failure&&<Button onClick={()=>setRetry(n=>n+1)}>重试</Button>}</>:
-        busy||'正在生成预览，首次使用需下载约 1.24 MB 建模组件…'}
+        busy||'正在生成模型预览…'}
     </div>}
     <footer className="model-actions">
       <Select aria-label="模型导出格式" value={format} onChange={e=>setFormat(e.target.value)}>{formats.filter(f=>f!=='stp').map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}</Select>
@@ -287,5 +298,7 @@ export function ModelStudio({node,close,apply}){
       <span/>
       <Button primary icon={<Check/>} disabled={!valid} onClick={save}>保存模型</Button>
     </footer>
-  </FormDialog>;
+  </>;
+  return session?<section className="model-dialog model-workspace" aria-label="3D 建模">{content}</section>:
+    <FormDialog title="3D 编辑器" className="model-dialog" width="97vw" close={()=>{if(!busy)dirty?setDiscard(true):close();}}>{content}</FormDialog>;
 }

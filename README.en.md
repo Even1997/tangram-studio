@@ -35,7 +35,7 @@ Use `list_commands` with the `cut` domain to discover 25 video editing commands.
 
 ## 3D modeling
 
-Select **3D Modeling (3D 建模)** on the home screen. Tangram creates a project if none is open. The first run downloads and verifies [Sculta](https://github.com/wrong-nebula/sculta). After that, you can model offline without an AI provider.
+Select **3D Modeling (3D 建模)** on the home screen. Each click opens a new tab. The first save writes a file to the project’s 3D 建模 folder, creating a project only if needed. Discarding a draft leaves no empty project or canvas node. [Sculta](https://github.com/wrong-nebula/sculta) is bundled with the app, so you can model offline from the first launch without an AI provider.
 
 ![Editing a gear in Tangram Studio: tooth count, module, thickness and bore](docs/studio-evidence/modeling-gear.png)
 

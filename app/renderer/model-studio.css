@@ -1,8 +1,15 @@
-.model-dialog.ant-modal {
+.model-dialog:is(.ant-modal,.model-workspace) {
   --sidebar:clamp(178px,16vw,248px);
   --inspector:clamp(274px,23vw,340px);
   --gutter:clamp(13px,1.35vw,22px);
   --chrome:54px;
+}
+.model-workspace {position:relative;flex:1;min-height:0;display:grid;grid-template-rows:var(--chrome) minmax(0,1fr) 64px;background:var(--panel);color:var(--text)}
+.model-workspace .model-toolbar {position:static;padding:0 var(--gutter);border-bottom:1px solid var(--line-strong)}
+.model-workspace .model-toolbar:before {display:none}
+.model-workspace .model-toolbar .model-logo {position:static;margin-right:5px}
+.model-workspace .model-studio {height:auto;min-height:0}
+.model-dialog.ant-modal {
   top:2vh;
   padding:0;
 }
@@ -137,7 +144,7 @@
   .scene-tools .ant-btn-icon {display:none}
 }
 @media(max-width:1060px),(max-height:720px) {
-  .model-dialog.ant-modal {--gutter:11px;--sidebar:164px;--inspector:262px}
+  .model-dialog:is(.ant-modal,.model-workspace) {--gutter:11px;--sidebar:164px;--inspector:262px}
   .model-studio .model-xyz {gap:4px}
   .model-block h3 {margin-bottom:9px}
   .model-parts .model-presets>button {padding:2px 5px;margin:0}
@@ -149,7 +156,7 @@
   .model-dialog .model-actions {gap:5px}
 }
 @media(max-width:850px) {
-  .model-dialog.ant-modal {--sidebar:125px;--inspector:230px;--gutter:9px}
+  .model-dialog:is(.ant-modal,.model-workspace) {--sidebar:125px;--inspector:230px;--gutter:9px}
   .model-toolbar .ant-btn-icon,.model-presets svg,.model-stage .ant-btn-icon,.model-size svg,.model-selected>svg,.model-transform svg {display:none}
   .model-shapes {grid-template-columns:1fr}
   .model-shapes button:not(.ant-btn) {flex-direction:row;padding:5px}

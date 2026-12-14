@@ -1,6 +1,6 @@
 # 第三方许可声明
 
-按需获取的 3D 建模引擎 Sculta 0.4.6（wrong-nebula，GPL-3.0-or-later）见 [组件授权及来源](app/LICENSING.md#可选-3d-建模组件)。
+随安装包内置的 3D 建模引擎 Sculta 0.4.6（wrong-nebula，GPL-3.0-or-later）见 [组件授权及来源](app/LICENSING.md#内置-3d-建模组件)。
 
 项目自有代码的授权为 Apache-2.0，署名 Even，范围见 app/LICENSING.md。本文件保留第三方及历史版本的适用声明；其许可条件不因主项目协议变化而被替换。旧 AGPL 正文保存在 docs/licenses/retired/AGPL-3.0.txt，仅适用于受其约束的内容；发布时仍需遵守相应版权、许可及源码提供要求。
 

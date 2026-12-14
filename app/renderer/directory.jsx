@@ -30,7 +30,7 @@ const ROOT_ID = "root";
 const TRASH_ID = "trash";
 const DRAG_MIME = "application/x-tugou-directory-entry";
 const VISUAL_TYPES = new Set(["image", "video", "canvas", "layers", "ppt"]);
-const DIRECT_EDITOR_TYPES = new Set(["canvas", "layers"]);
+const DIRECT_EDITOR_TYPES = new Set(["canvas", "layers", "model3d"]);
 
 function hasOsFiles(dataTransfer) {
   return Boolean(dataTransfer?.types && Array.from(dataTransfer.types).includes("Files"));

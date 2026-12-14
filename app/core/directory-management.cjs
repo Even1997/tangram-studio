@@ -1,6 +1,6 @@
 const pages = require('./pages.cjs');
 const ppt = require('./presentations.cjs');
-const collections = { prompt: 'modules', recipe: 'recipes', ppt: 'presentations', word: 'wordDocuments', excel: 'workbooks' };
+const collections = { model3d: 'models3d', prompt: 'modules', recipe: 'recipes', ppt: 'presentations', word: 'wordDocuments', excel: 'workbooks' };
 const maxTextBytes = 4*1024*1024;
 const uid = () => globalThis.crypto.randomUUID();
 const fail = message => { throw new Error(message); };
@@ -14,11 +14,11 @@ function validateDirectory(state) {
     cleanName(folder.name);
     parents.set(folder.id, folder.parentId);
   }
-  const allowed = new Set(['root','trash', ...['canvas','layers','ppt','word','excel','image','video','audio','text','model','prompt','recipe'].map(k=>'cat:'+k)]);
+  const allowed = new Set(['root','trash', ...['canvas','layers','ppt','model3d','word','excel','image','video','audio','text','model','prompt','recipe'].map(k=>'cat:'+k)]);
   const validParent = id => allowed.has(id) || parents.has(id);
   for (const parent of parents.values()) if (!validParent(parent)) fail('文件夹位置无效');
   for (const [id, data] of Object.entries(state.files)) {
-    if (!/^(canvas|layers|ppt|word|excel|image|video|audio|text|model|prompt|recipe):.+$/.test(id) || !data || !validParent(data.parentId)) fail('文件位置无效');
+    if (!/^(canvas|layers|ppt|model3d|word|excel|image|video|audio|text|model|prompt|recipe):.+$/.test(id) || !data || !validParent(data.parentId)) fail('文件位置无效');
   }
   const checked = new Set();
   for (const id of parents.keys()) {
@@ -142,7 +142,7 @@ function manageDirectory(document, entries, action, input) {
       const key=collections[entry.type] || 'assets';
       const original=document[key].find(obj=>obj.id===entry.entityId);
       if (entry.type==='ppt' && document.presentations.length>=100) fail('每个工程最多可保存 100 份演示文稿');
-      if (['word','excel'].includes(entry.type) && document[key].length >= 100) fail('同类文档最多可保存 100 份');
+      if (['model3d','word','excel'].includes(entry.type) && document[key].length >= 100) fail('同类文档最多可保存 100 份');
       const copy=entry.type==='ppt'?ppt.duplicate(original):{...original,id:uid()};
       entityId=copy.id;
       document={...document,[key]:[...document[key],{...copy,name,...(entry.type==='prompt'?{global:false}:{}),createdAt:now,updatedAt:now}]};

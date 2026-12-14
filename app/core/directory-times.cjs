@@ -6,7 +6,7 @@ const pages = require('./pages.cjs');
 function sources(doc) {
   const result = new Map();
   if (!doc) return result;
-  for (const [type,key] of [['prompt','modules'],['recipe','recipes'],['ppt','presentations'],['word','wordDocuments'],['excel','workbooks'],['asset','assets']]) {
+  for (const [type,key] of [['prompt','modules'],['recipe','recipes'],['ppt','presentations'],['model3d','models3d'],['word','wordDocuments'],['excel','workbooks'],['asset','assets']]) {
     for (const obj of doc[key] || []) result.set((type==='asset' ? obj.kind || 'image' : type)+':'+obj.id, obj);
   }
   for (const kind of pages.kinds) for (const page of pages.group(doc,kind).items) {

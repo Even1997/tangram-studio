@@ -1,4 +1,4 @@
-const {presets,formats,views,topics,withMesh,updateModel,toDirector}=require('./modeling.cjs');
+const {presets,formats,views,topics,withMesh,toDirector}=require('./modeling.cjs');
 function register(define,{object,string,enumeration}){
   const number={type:'number',minimum:-100000,maximum:100000},factor={type:'number',minimum:0,maximum:1};
   const param=object({key:string,label:string,value:number,min:number,max:number},['key','label','value','min','max']);
@@ -12,7 +12,7 @@ function register(define,{object,string,enumeration}){
   },['op']);
   const steps={type:'array',items:step,minItems:1,maxItems:40};
   const output={part:string,view:enumeration(...views),size:{type:'integer',minimum:128,maximum:2048}};
-  define('modeling.list','查找当前画布上的 3D 模型、选中部件和草稿状态。可按模型名或部件名搜索，返回用于 inspect / render / edit 的 nodeId 和 revision。',{search:string,offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}},[],'read');
+  define('modeling.list','查找已保存的独立建模文件（file）和当前画布模型（canvas）、选中部件和草稿状态。可按模型名或部件名搜索，返回用于 inspect / render / edit 的 nodeId 和 revision。',{search:string,offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}},[],'read');
   define('modeling.spec','查看 Sculta-Pipe 完整语法、曲线、变形、UV、重网格、实例或 GBNF',{topic:enumeration(...topics)},[],'read');
   define('modeling.import','从会话目录向模型添加 GLB、OBJ、STL 网格。用返回的 recipe 继续编辑。',{nodeId:string,path:string},['nodeId','path'],'resourceEdit');
   define('modeling.check','只读检查。省略 recipe 和 steps 读取保存版；传完整 recipe 或 modeling.edit 的 steps 试算，不落盘。返回拓扑、接触、质量与查询报告；传 part 获取特征和壁厚。',{nodeId:string,part:string,recipe,steps},['nodeId'],'read');
@@ -22,8 +22,8 @@ function register(define,{object,string,enumeration}){
   define('modeling.edit','直接编辑部件，一次提交、一次撤销。part 为部件 ID。add/replace 传 expression 如 box(60,30,20)，append 传 cut(cyl(5,100)) 等操作；duplicate 传 target；union/subtract/intersect 传 target 为另一部件，运算后移除它；mirror 传 axis；linear 传 count 和间距 xyz；radial 传 count、radius、axis；move/rotate/scale 传 xyz（毫米/度/倍数）；material 传 color、metallic、roughness；parameter 传 key、value。空节点先 add。',{nodeId:string,steps},['nodeId','steps'],'resourceEdit');
   define('modeling.preview','直接预览最新保存的 3D 模型，返回 PNG',{nodeId:string},['nodeId'],'read');
   define('modeling.open','打开 3D 编辑器，可传 part 选中并聚焦已保存的部件，随后用 modeling.inspect / edit 编辑',{nodeId:string,part:string},['nodeId'],'resourceEdit');
-  define('modeling.presets','读取 3D 建模参数示例；canvas.create(type=model3d) 后传完整 recipe 给 modeling.build',{},[],'read');
-  define('modeling.build','在 3D 建模节点独立生成或重建模型，不改动已有场景；首次下载校验 Sculta 组件。通过 get_object 获取现有 data.design.recipe',{nodeId:string,recipe},['nodeId','recipe'],'resourceEdit');
+  define('modeling.presets','读取 3D 建模参数示例；directory.createFile(type=model3d) 后用 modeling.list 获取 nodeId，再传完整 recipe 给 modeling.build',{},[],'read');
+  define('modeling.build','在建模文件或节点中生成或重建模型，不改动已有场景；内置 Sculta 引擎，支持离线建模。通过 modeling.inspect 查看部件',{nodeId:string,recipe},['nodeId','recipe'],'resourceEdit');
   define('modeling.send','将已保存模型发送到指定导演台。再次发送到同一导演台时更新该物体及其关键帧，保留变换。后续编辑不会自动同步；不填 directorId 则新建，返回物体 id 与 directorId',{nodeId:string,directorId:string},['nodeId'],'resourceEdit');
   define('modeling.export','导出模型至会话文件目录，不覆盖已有文件，扩展名须与 format 一致',{nodeId:string,path:string,format:enumeration(...formats),...output},['nodeId','path','format'],'file');
 }
@@ -32,30 +32,34 @@ async function execute(name,input,{state,doc,root,commit,filePath,writeNew,ui}){
   if(name==='modeling.spec')return {spec:(await service.build(root,null,'spec',input)).toString()};
   if(name==='modeling.presets')return {presets};
   const {nodeId,directorId,format,path}=input;
-  const nodes=doc.tugouCanvas?.nodes,node=nodes?.find(n=>n.id===nodeId&&n.type==='model3d');
+  const nodes=doc.tugouCanvas?.nodes||[],files=doc.models3d||[];
+  const file=files.find(f=>f.id===nodeId),node=file||nodes.find(n=>n.id===nodeId&&n.type==='model3d');
+  const update=data=>file?{...doc,models3d:files.map(f=>f===file?{...f,data}:f)}:
+    {...doc,tugouCanvas:{...doc.tugouCanvas,nodes:nodes.map(n=>n===node?{...n,data}:n)}};
+  const editorOf=id=>state.modelEditor?.nodeId===id?state.modelEditor:state.modelDrafts?.find(e=>e.nodeId===id)||null;
   if(name==='modeling.list'){
     const {search='',offset=0,limit=30}=input;
     const term=search.trim().toLowerCase();
-    const models=(nodes||[]).filter(n=>n.type==='model3d').flatMap(n=>{
-      const d=n.data.design,label=d?.recipe.name||n.data.name;
+    const models=[...files,...nodes.filter(n=>n.type==='model3d')].flatMap(n=>{
+      const d=n.data.design,label=n.name||d?.recipe.name||n.data.name;
       const matches=d?.parts?.filter(p=>term&&p.id.toLowerCase().includes(term)).map(p=>p.id)||[];
-      if(!matches.length&&![n.id,label,n.data.name].some(s=>s.toLowerCase().includes(term)))return [];
-      return [{nodeId:n.id,name:label,saved:!!d,size:d?.size,partCount:d?.parts?.length||0,matches,
-        editor:state.modelEditor?.nodeId===n.id?state.modelEditor:null}];
+      if(!matches.length&&![n.id,label,n.data.name,d?.recipe.name].some(s=>s?.toLowerCase().includes(term)))return [];
+      return [{nodeId:n.id,location:n.type==='model3d'?'canvas':'file',name:label,saved:!!d,size:d?.size,partCount:d?.parts?.length||0,matches,
+        editor:editorOf(n.id)}];
     });
     return {revision:state.revision,unit:'mm',total:models.length,nextOffset:offset+limit<models.length?offset+limit:null,models:models.slice(offset,offset+limit)};
   }
-  if(!node)throw Error('当前画布没有这个模型，请用 modeling.list 查找 nodeId');
+  if(!node)throw Error('当前工程没有这个模型，请用 modeling.list 查找 nodeId');
   const saved=node.data.design;
-  const editor=state.modelEditor?.nodeId===nodeId?state.modelEditor:null;
+  const editor=editorOf(nodeId);
   if(name==='modeling.open'){
-    if(!input.part&&editor)return editor;
+    if(!input.part&&editor&&editor===state.modelEditor)return editor;
     if(input.part&&!saved?.parts?.some(p=>p.id===input.part))throw Error('请选择已保存的部件');
     return ui(name,input,state.revision);
   }
   if(name==='modeling.inspect'){
     const lines=saved&&require('./model-parts.cjs').partsOf(saved.recipe.source);
-    return {nodeId,editor,name:saved?.recipe.name||node.data.name,size:saved?.size,canEditParts:!saved||!!lines,checkpoints:node.data.checkpoints?.map(p=>p.tag)||[],revision:state.revision,unit:'mm',up:'Z',params:saved?.recipe.params||[],parts:(saved?.parts||[]).map(p=>({...p,expression:lines?.get(p.id)}))};
+    return {nodeId,editor,name:saved?.recipe.name||node.name||node.data.name,size:saved?.size,canEditParts:!saved||!!lines,checkpoints:node.data.checkpoints?.map(p=>p.tag)||[],revision:state.revision,unit:'mm',up:'Z',params:saved?.recipe.params||[],parts:(saved?.parts||[]).map(p=>({...p,expression:lines?.get(p.id)}))};
   }
   if(name==='modeling.preview'){
     if(!saved)throw Error('请先创建部件');
@@ -90,8 +94,7 @@ async function execute(name,input,{state,doc,root,commit,filePath,writeNew,ui}){
       const checkpoints=points.filter(p=>p!==match);
       if(action==='checkpoint')checkpoints.push({tag,recipe:saved.recipe});
       if(checkpoints.length>12)throw Error('请先删除不用的检查点，最多保留 12 个');
-      const next=nodes.map(n=>n===node?{...node,data:{...node.data,checkpoints}}:n);
-      return commit(state,{...doc,tugouCanvas:{...doc.tugouCanvas,nodes:next}});
+      return commit(state,update({...node.data,checkpoints}));
     }
   }
   if(name==='modeling.import')recipe=withMesh(saved?.recipe,await service.importMesh(root,await filePath(path)));
@@ -101,7 +104,8 @@ async function execute(name,input,{state,doc,root,commit,filePath,writeNew,ui}){
   }
   if(!recipe&&name!=='modeling.send')throw Error('请提供有效建模配方');
   const design=recipe?await service.save(root,recipe,{thumbnail:true}):null;
-  const {nodes:next,...result}=design?{nodes:updateModel(nodes,nodeId,design),nodeId,resource:design.resource,size:design.size,parts:design.parts,...(name==='modeling.import'?{recipe}:{})}:toDirector(nodes,nodeId,directorId);
+  if(design)return {...await commit(state,update({...node.data,design})),nodeId,resource:design.resource,size:design.size,parts:design.parts,...(name==='modeling.import'?{recipe}:{})};
+  const {nodes:next,...result}=toDirector(nodes,nodeId,directorId,file);
   return {...await commit(state,{...doc,tugouCanvas:{...doc.tugouCanvas,nodes:next}}),...result};
 }
 module.exports={register,execute};

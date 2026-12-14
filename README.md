@@ -38,7 +38,7 @@
 
 ## 3D 建模
 
-在首页点击 **3D 建模** 就能开始。没有工程时，七巧会自动创建一个。首次建模需联网下载并校验 [Sculta](https://github.com/wrong-nebula/sculta) 组件，之后可以在本机离线建模，无需配置 AI 模型。
+在首页点击 **3D 建模**，每次都会打开一个独立页签。首次保存时才写入工程的「3D 建模」目录；若没有工程，此时才自动创建。放弃草稿不会留下空工程或画布节点。安装包已内置 [Sculta](https://github.com/wrong-nebula/sculta) 引擎，首次打开即可离线建模，无需配置 AI 模型。
 
 ![七巧 3D 编辑器：选择齿轮，调整齿数、模数、厚度和孔径](docs/studio-evidence/modeling-gear.png)
 

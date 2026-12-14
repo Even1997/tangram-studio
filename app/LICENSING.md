@@ -10,9 +10,11 @@
 
 分发时应依 Apache-2.0 第 4 节保留适用的版权、署名和 NOTICE，附带许可证，标明修改。来源署名为“图构（Tugou）／Even”，不额外要求在产品首页展示标志。
 
-## 可选 3D 建模组件
+## 内置 3D 建模组件
 
-建模时从 jsDelivr 下载 npm 发布的 [Sculta 0.4.6](https://www.npmjs.com/package/sculta-3d/v/0.4.6) 的 WebAssembly 文件，按 SHA-256 校验后由独立进程加载。作者 wrong-nebula，采用 [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html)，见 [npm 标注的源码提交](https://github.com/wrong-nebula/sculta/tree/c2d1aa94b5be42c4445678d0114efd30eaaed51a)。该引擎不包含在安装包中，也不属于七巧自有代码的授权范围。若另行打包、镜像或修改分发该组件，须核对组合发行边界、许可声明和对应源码提供要求。
+安装包内含 [Sculta 0.4.6](https://www.npmjs.com/package/sculta-3d/v/0.4.6)（wrong-nebula，GPL-3.0-or-later）。独立进程校验并运行 npm 发布的原版 WebAssembly 文件。该引擎不属于七巧自有代码的 Apache-2.0 授权范围。
+
+安装目录的 `resources/app.asar.unpacked/runtime/sculta/`（macOS 为 `Contents/Resources/app.asar.unpacked/runtime/sculta/`）包含引擎、许可全文 LICENSE.txt 和对应源码 sculta-source.zip。源码取自 [npm 标注的提交](https://github.com/wrong-nebula/sculta/tree/c2d1aa94b5be42c4445678d0114efd30eaaed51a)，包含未修改的 Rust 工作区、语法、锁文件与构建脚本。参照其中 .github/workflows/npm-publish.yml，在 Linux 安装 Rust stable 和 wasm32-unknown-unknown 目标、Binaryen 与 Node.js 后，解压源码并执行 `npm run build:wasm`。再分发时请保留组件许可与对应源码。
 
 ## 第三方与历史内容
 

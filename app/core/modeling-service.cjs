@@ -1,18 +1,8 @@
 const {execFile}=require('node:child_process');
 const path=require('node:path');
 const {safePath,hash,atomicWrite}=require('./storage.cjs');
-const {verifiedDownload}=require('./runtime-files.cjs');
 const fs=require('node:fs/promises');
 const {engine,formats,program,recipeOf,views,topics}=require('./modeling.cjs');
-const component={url:'https://cdn.jsdelivr.net/npm/'+engine+'/wasm/sculta.wasm',
-  sha256:'ecc2059dc9b40a2a5a0be4de0147a12227dbd45405714ecfccac6bb23f4513d3',bytes:1303392};
-const installs=new Map();
-async function install(root){
-  const dir=await safePath(root,'components','sculta');
-  if(!installs.has(dir))installs.set(dir,verifiedDownload(component,dir,AbortSignal.timeout(60000))
-    .catch(()=>{throw Error('无法下载或校验 3D 建模组件，请检查网络后重试');}).finally(()=>installs.delete(dir)));
-  return installs.get(dir);
-}
 let running=0;
 const maxImport=32*1024*1024;
 async function importMesh(root,file){
@@ -28,7 +18,6 @@ async function build(root,recipe,format='glb',{bounds=false,thumbnail=false,view
   if(![...formats,'check','spec'].includes(format)||!views.includes(view)||!topics.includes(topic)||
     typeof part!=='string'||part.length>128||!Number.isInteger(size)||size<128||size>2048)throw Error('建模输出参数无效');
   const code=format==='spec'?'':program(recipe);
-  const wasm=await install(root);
   if(running>=3)throw Error('建模任务较多，请稍后重试');
   running++;
   try{
@@ -43,7 +32,7 @@ async function build(root,recipe,format='glb',{bounds=false,thumbnail=false,view
       files.push([resource,bytes.toString('base64')]);
     }
     const output=await new Promise((resolve,reject)=>{
-      const child=execFile(process.execPath,['--wasm-max-mem-pages=8192',path.join(__dirname,'sculta-cli.cjs'),wasm,format==='blend'?'glb':format,...(bounds?['--bounds']:[])],
+      const child=execFile(process.execPath,['--wasm-max-mem-pages=8192',path.join(__dirname,'sculta-cli.cjs'),format==='blend'?'glb':format,...(bounds?['--bounds']:[])],
         {env:{ELECTRON_RUN_AS_NODE:'1'},encoding:'buffer',windowsHide:true,timeout:15000,maxBuffer:64*1024*1024},
         (err,bytes,stderr)=>{
           if(err||!bytes.length)return reject(Error('建模失败：'+(err?.killed?'运算超时，请简化模型':stderr.toString().trim().slice(0,600)||'组件异常退出')));
@@ -83,4 +72,4 @@ async function blend(glb){
   }catch(e){throw Error(e.code==='ENOENT'?'导出 BLEND 需要安装 Blender，并配置 PATH 或 BLENDER_BIN':'Blender 转换失败，请检查模型或 Blender 版本');}
   finally{await fs.rm(dir,{recursive:true,force:true});}
 }
-module.exports={build,save,importMesh,component};
+module.exports={build,save,importMesh};

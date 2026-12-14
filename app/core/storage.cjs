@@ -83,6 +83,16 @@ function validateDocument(document, allowPageRefs = false) {
   if (document.tugouCanvas !== undefined) validateCanvas(document.tugouCanvas);
   require('./presentations.cjs').validate(document.presentations,document.assets);
   require('./office.cjs').validateOffice(document);
+  if(document.models3d!==undefined){
+    const models=document.models3d;
+    if(!Array.isArray(models)||models.length>100)throw Error('建模文件列表无效，最多 100 份');
+    const ids=new Set(document.tugouCanvas?.nodes.map(n=>n.id));
+    for(const item of models){
+      if(!item||typeof item.id!=='string'||!item.id||ids.has(item.id)||typeof item.name!=='string'||!item.name.trim()||item.name.length>120||!item.data||typeof item.data!=='object'||Array.isArray(item.data))throw Error('建模文件无效');
+      ids.add(item.id);
+      validateModel(item.data);
+    }
+  }
   if(document.compositionView!==undefined){const v=document.compositionView;if(!v||![v.x,v.y,v.zoom].every(Number.isFinite)||v.zoom<.02||v.zoom>8)throw Error('合成视图无效');}
   if (document.layers.some(l => l.artboard)) require('./artboards.cjs').validate(document);
   require('./pages.cjs').validate(document,validateDocument,allowPageRefs);
@@ -101,6 +111,19 @@ function validateBindings(bindings) {
     || (binding.overrideText !== undefined && typeof binding.overrideText !== 'string'))) throw new Error('模块引用格式无效');
 }
 
+function validateModel(data){
+  if(data.checkpoints!==undefined){
+    const points=data.checkpoints;
+    if(!Array.isArray(points)||points.length>12||points.some(p=>typeof p?.tag!=='string'||!p.tag.trim()||p.tag.length>64))throw Error('建模检查点无效');
+    for(const p of points)require('./modeling.cjs').program(p.recipe);
+  }
+  if(data.design!==undefined){
+    const design=data.design;
+    if(!design||!Array.isArray(design.size)||design.size.length!==3||!design.size.every(n=>Number.isFinite(n)&&n>0&&n<=1e8)||!/^([a-f0-9]{64})\.glb$/.test(design.resource)||typeof design.engine!=='string'||design.preview!==undefined&&!/^[a-f0-9]{64}\.png$/.test(design.preview))throw Error('3D 模型资源无效');
+    require('./modeling.cjs').program(design.recipe);
+  }
+}
+
 function validateCanvas(graph) {
   if (!graph || graph.version !== 1 || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)
     || !graph.viewport || ![graph.viewport.x, graph.viewport.y, graph.viewport.zoom].every(Number.isFinite) || graph.viewport.zoom <= 0) throw new Error('画布数据格式无效');
@@ -116,16 +139,7 @@ function validateCanvas(graph) {
     }
     if(require('./workflow-nodes.cjs').types.includes(node.type)){
       if(typeof node.data.name!=='string'||typeof node.data.prompt!=='string'||(node.data.inputOrder!==undefined&&(!Array.isArray(node.data.inputOrder)||node.data.inputOrder.some(id=>typeof id!=='string'))))throw Error('生成节点参数格式无效');
-      if(node.type==='model3d'&&node.data.checkpoints!==undefined){
-        const points=node.data.checkpoints;
-        if(!Array.isArray(points)||points.length>12||points.some(p=>typeof p?.tag!=='string'||!p.tag.trim()||p.tag.length>64))throw Error('建模检查点无效');
-        for(const p of points)require('./modeling.cjs').program(p.recipe);
-      }
-      if(node.type==='model3d'&&node.data.design!==undefined){
-        const design=node.data.design;
-        if(!design||!Array.isArray(design.size)||design.size.length!==3||!design.size.every(n=>Number.isFinite(n)&&n>0&&n<=1e8)||!/^([a-f0-9]{64})\.glb$/.test(design.resource)||typeof design.engine!=='string'||design.preview!==undefined&&!/^[a-f0-9]{64}\.png$/.test(design.preview))throw Error('3D 模型资源无效');
-        require('./modeling.cjs').program(design.recipe);
-      }
+      if(node.type==='model3d')validateModel(node.data);
       const scene=node.data.scene;
       if(scene){
         const vector=v=>Array.isArray(v)&&v.length===3&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e6);

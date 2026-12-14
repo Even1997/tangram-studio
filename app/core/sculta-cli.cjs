@@ -1,9 +1,11 @@
-// Standalone filter: node sculta-cli.cjs <wasm> <format> < request.json > output.glb
+// Standalone filter: node sculta-cli.cjs <format> < request.json > output.glb
 const fs=require('node:fs');
 const {createHash}=require('node:crypto');
 try {
-  const wasm=fs.readFileSync(process.argv[2]);
-  if(createHash('sha256').update(wasm).digest('hex')!=='ecc2059dc9b40a2a5a0be4de0147a12227dbd45405714ecfccac6bb23f4513d3')throw Error('建模组件校验失败');
+  const file=require('node:path').join(__dirname,'../runtime/sculta/sculta.wasm');
+  if(!fs.existsSync(file))throw Error('内置建模组件缺失，请重新安装七巧');
+  const wasm=fs.readFileSync(file);
+  if(createHash('sha256').update(wasm).digest('hex')!==require('./sculta-hashes.json')['sculta.wasm'])throw Error('内置建模组件校验失败，请重新安装七巧');
   const e=new WebAssembly.Instance(new WebAssembly.Module(wasm),{}).exports;
   const id=e.sculta_session_new();
   function call(fn,...args){
@@ -21,7 +23,7 @@ try {
     return result;
   }
   const {code,files,view,part,size,topic,thumbnail}=JSON.parse(fs.readFileSync(0,'utf8'));
-  const format=process.argv[3];
+  const format=process.argv[2];
   if(format==='spec'){
     process.stdout.write(['gbnf','pipe'].includes(topic)?call(e.sculta_spec,0,Number(topic==='gbnf')):call(e.sculta_spec_topic,topic));
     return;
@@ -42,7 +44,7 @@ try {
   const preview=thumbnail?call(e.sculta_session_export_scene_png_view,id,'iso',384).toString('base64'):undefined;
   const output=format==='png'?(part?call(e.sculta_session_export_png_view,id,part,view,size):call(e.sculta_session_export_scene_png_view,id,view,size)):
     part?call(e.sculta_session_export,id,format,part,size):call(e.sculta_session_export_scene_format,id,format);
-  if(process.argv[4]==='--bounds'){
+  if(process.argv[3]==='--bounds'){
     const size=[0,1,2].map(i=>Math.max(...parts.map(p=>p.bbox_max[i]))-Math.min(...parts.map(p=>p.bbox_min[i])));
     const info=Object.entries(obs.parts).map(([id,p])=>({id,size:p.size,min:p.bbox_min,max:p.bbox_max,triangles:p.tris,watertight:p.watertight}));
     process.stderr.write(JSON.stringify({size,parts:info,preview}));

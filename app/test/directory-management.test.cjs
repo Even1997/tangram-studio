@@ -14,6 +14,14 @@ function workspace(document=blank()) {
     do(action,input){const result=manageDirectory(document,this.entries(),action,input);document=result.document;return result.id;},
   };
 }
+test('独立建模文件拒绝重复标识、无效资源和非法检查点',()=>{
+  const item={id:'file',name:'模型',data:{}};
+  const check=models3d=>validateDocument({...blank(),models3d});
+  check([item]);
+  assert.throws(()=>check([item,item]),/建模文件/);
+  assert.throws(()=>check([{...item,data:{design:{resource:'../model.glb',size:[1,2,3],engine:'test'}}}]),/资源无效/);
+  assert.throws(()=>check([{...item,data:{checkpoints:[{tag:''}]}}]),/检查点无效/);
+});
 test('多级文件夹、重名、循环和可还原的删除',()=>{
   const w=workspace(), a=w.do('mkdir',{parentId:'root',name:'作品'}), b=w.do('mkdir',{parentId:a,name:'草稿'});
   assert.throws(()=>w.do('move',{id:a,parentId:b}),/子文件夹/);

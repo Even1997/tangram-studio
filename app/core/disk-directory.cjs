@@ -5,7 +5,7 @@ const {safePath, atomicWrite} = require('./storage.cjs');
 
 const privateName = '.tugou-project';
 const tempPrefix = '.tugou-write-';
-const workExtensions = {canvas:'.tangram-canvas', layers:'.tangram-layers', ppt:'.tangram-ppt', word:'.docx', excel:'.xlsx'};
+const workExtensions = {canvas:'.tangram-canvas', layers:'.tangram-layers', model3d:'.tangram-model', ppt:'.tangram-ppt', word:'.docx', excel:'.xlsx'};
 const extensions = {
   image: ['png','jpg','jpeg','webp','gif','bmp','avif'],
   video: ['mp4','webm','mov','m4v','mkv','avi'], audio: ['mp3','wav','ogg','m4a','flac','weba','aac'],

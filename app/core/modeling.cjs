@@ -55,11 +55,11 @@ function modelScene(design){
   const object={id:crypto.randomUUID(),name:design.recipe.name,resource:design.resource,kind:'model',position:[0,0,0],rotation:[0,0,0],scale:[1,1,1]};
   return {activeCamera:camera.id,cameras:[camera],objects:[object]};
 }
-function toDirector(nodes,nodeId,directorId){
-  const node=nodes.find(n=>n.id===nodeId&&n.type==='model3d'),design=node?.data.design;
+function toDirector(nodes,nodeId,directorId,file){
+  const node=file||nodes.find(n=>n.id===nodeId&&n.type==='model3d'),design=node?.data.design;
   if(!design)throw Error('请先保存模型');
   const director=directorId?nodes.find(n=>n.id===directorId&&n.type==='director'):
-    require('./workflow-nodes.cjs').workflowNode('director',{x:node.position.x+(node.width||300)+70,y:node.position.y});
+    require('./workflow-nodes.cjs').workflowNode('director',{x:file?70:node.position.x+(node.width||300)+70,y:file?120:node.position.y});
   if(!director)throw Error('未找到导演台');
   const scene=structuredClone(director.data.scene);
   const {objects:[object],cameras}=modelScene(design);

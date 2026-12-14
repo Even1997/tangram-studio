@@ -48,6 +48,8 @@ import {useProjectFolder} from './use-project-folder.js';
 import {UpdatePrompt} from './update-prompt.jsx';
 import {useDevPreview} from './dev-preview.jsx';
 import * as pages from '../core/pages.cjs';
+import {ModelStudio} from './model-studio.jsx';
+import {presets as modelPresets} from '../core/modeling.cjs';
 import {views} from './ui-view.js';
 import {useAutosave} from './use-autosave.js';
 import {loadPage,loadPages,rememberPages,suspendPages,undoPageFocus} from './page-storage.js';
@@ -447,6 +449,7 @@ function App() {
     if (!record || busy) return;
     const { type, entityId, slideId } = item;
     if (pages.kinds.includes(type)) return activatePage(type, entityId);
+    if (type === 'model3d') return openModel(entityId);
     if (type === 'ppt') {
       setViewedPptId(entityId);
       setPptFocus({deckId:entityId,slideId,nonce:Date.now()});
@@ -464,7 +467,7 @@ function App() {
   });
   const openDiskItem=(item,fromDrawer=false)=>run(async()=>{
     if(!item.relative && !item.id?.startsWith('disk:'))return openDirectoryItem(item);
-    const editable=['canvas','layers','ppt','word','excel'].includes(item.type);
+    const editable=['model3d','canvas','layers','ppt','word','excel'].includes(item.type);
     if(fromDrawer&&(!editable||['ppt','word','excel'].includes(item.type))){setDirectoryFocus({id:item.id});setDrawerOpen(false);setWorkspace('directory');return;}
     if(item.type==='file')return folder.reveal(item.id);
     const opened=await folder.perform('open',{id:item.id});
@@ -487,10 +490,52 @@ function App() {
     if(change(suspendPages(result.document))===false)throw Error('请等待当前操作完成');setLayerSelection([]);return result.id;
   };
   const [modelRequest,setModelRequest]=useState(null);
+  // Only the active tab owns a viewport. Other tabs retain their edit history in memory.
+  const modelSessions=useRef(new Map()).current;
+  const [modelId,setModelId]=useState(null);
+  const [modelVersion,setModelVersion]=useState(0);
+  const modelSession=workspace==='model3d'&&modelSessions.get(modelId);
+  const modelFile=record?.document.models3d?.find(m=>m.id===modelId);
+  const modelPending=modelSession&&(!modelFile||modelSession.dirty);
+  const modelBlocked=()=>[...modelSessions.values()].some(s=>s.dirty||s.busy);
+  useEffect(()=>{
+    if(workspace==='model3d'&&!modelFile&&!modelSession?.draft){
+      modelSessions.delete(modelId);
+      setWorkspace(record?'directory':'home');
+    }
+  },[workspace,modelId,modelFile,modelSession,record?.id]);
   const openModel=id=>{
-    const model=id||present.current.document.tugouCanvas?.nodes.findLast(n=>n.type==='model3d')?.id;
-    if(!model){addToCanvas('model3d');return;}
-    setModelRequest({id:model});setWorkspace('canvas');
+    const file=present.current?.document.models3d?.find(m=>m.id===id);
+    if(!file&&!modelSessions.has(id)){
+      setModelRequest({id});setWorkspace('canvas');return;
+    }
+    if(!modelSessions.has(id))modelSessions.set(id,{initial:{...modelPresets[0],name:file.name}});
+    setModelId(id);setWorkspace('model3d');
+  };
+  const startModel=()=>{
+    if(busyRef.current)return;
+    const id=crypto.randomUUID();
+    const names=new Set([...(present.current?.document.models3d||[]).map(m=>m.name),...[...modelSessions.values()].map(s=>s.initial.name)]);
+    let i=1;while(names.has('3D 建模 '+i))i++;
+    const name='3D 建模 '+i;
+    modelSessions.set(id,{initial:{...modelPresets[0],name},draft:{id,name,data:{}}});
+    openModel(id);
+  };
+  const saveModelFile=async design=>{
+    if(busyRef.current||present.current?.id!==record?.id)throw Error('工程已切换或正在处理操作');
+    if(!present.current){
+      const next=prepareRecord(await api.create('3D 建模工程'));
+      present.current=next;setRecord(next);
+      await refresh();
+    }
+    const doc=present.current.document,files=doc.models3d||[],old=files.find(m=>m.id===modelId);
+    if(old?.data.design?.resource!==modelFile?.data.design?.resource||(!old&&!modelSession.draft))throw Error('建模文件已变化，请重新打开');
+    if(!old&&files.length>=100)throw Error('每个工程最多可保存 100 份建模文件');
+    const name=old?.name||design.recipe.name.trim();
+    const file={...old,id:modelId,name,data:{...old?.data,design}};
+    if(!change({...doc,models3d:old?files.map(m=>m===old?file:m):[...files,file]}))throw Error('请等待当前操作完成');
+    await autosave.queue.flush();
+    delete modelSession.draft;
   };
   const addToCanvas = (type, id) => {
     const doc = present.current.document, graph = doc.tugouCanvas || emptyCanvas();
@@ -707,11 +752,12 @@ function App() {
     if(next!==doc&&change(next)===false)throw Error('工程正在保存，请稍后替换');
     setWorkspace('layers');
   };
-  const save = () => autosave.queue.flush().catch(()=>{});
+  const save = () => modelSession ? modelSession.save?.() : autosave.queue.flush().catch(()=>{});
   const prepareToLeave=async()=>{
     if(busyRef.current)throw Error('请等待当前操作完成');
     window.document.activeElement?.blur();
     await new Promise(resolve=>setTimeout(resolve,0));
+    if(modelBlocked())throw Error('请先保存或关闭未保存的 3D 建模页签');
     if(busyRef.current)throw Error('请等待当前操作完成');
     for(const view of views.values()){const reason=view.blocked();if(reason)throw Error(reason);}
     const local=window.document.querySelector('[data-dev-update-blocked]:not(.layer-editor)');
@@ -753,7 +799,7 @@ function App() {
     if(target?.closest('[role="dialog"]')||document.querySelector('[role="dialog"]'))return;
     if (command === "undo" || command === "redo") {
       if(workspace==='fonts')return;
-      void run(()=>travel(command));
+      if(modelSession)modelSession.travel(command==='undo');else void run(()=>travel(command));
       return;
     }
     const key = { copy: "c", cut: "x", paste: "v", selectAll: "a" }[command];
@@ -793,7 +839,7 @@ function App() {
       ) {
         event.preventDefault();
         if(workspace==='fonts')return;
-        void run(()=>travel(command));
+        if(modelSession)modelSession.travel(command==='undo');else void run(()=>travel(command));
       }
     };
     window.addEventListener("keydown", handler);
@@ -822,6 +868,7 @@ function App() {
           present.current = next;
           seenResults.current = new Set();
           setRecord(next);
+          modelSessions.clear();
           setOpenTabs((prev) => prev.filter((tab) => ["fonts", "settings"].includes(tab.kind)));
           setDrawerOpen(false);
           setModuleId(null);
@@ -839,21 +886,19 @@ function App() {
       }finally{release();}
     });
   };
-  const startModel = async () => {
-    if (!present.current) await switchProject(()=>api.create('3D 建模工程'),{stay:true});
-    if (present.current && !busyRef.current) openModel();
-  };
   const openFolder = () => switchProject(async () => {
     const id = await api.projectFolder('openDirectory', present.current?.id);
     return id ? api.open(id) : null;
   }, {keepCurrent:true});
   const deleteProject=async project=>{
+    if(present.current?.id===project.id&&modelBlocked())throw Error('请先保存或关闭建模草稿');
     if(busyRef.current)throw Error('请等待当前操作完成');
     busyRef.current=true;setBusy(true);
     try{
       await autosave.queue.flush();
       await api.deleteProject(project.id,present.current?.id===project.id?present.current.revision:project.revision);
       if(present.current?.id===project.id){
+        modelSessions.clear();
         present.current=null;setRecord(null);history.current={past:[],future:[]};historyMeta.current={past:[],future:[]};setPinnedAssetId(null);setBrandKitOpen(false);seenResults.current=new Set();
         setOpenTabs((prev)=>prev.filter((tab)=>["fonts","settings"].includes(tab.kind)));setDrawerOpen(false);
         setModuleId(null);setRecipeId(null);setLayerSelection([]);setToolSession(null);setDetailsSession(null);setAnalysisOpen(false);setAnalysisSource(null);markDirty(false);
@@ -862,14 +907,14 @@ function App() {
       await refresh();setNotice('项目已删除');
     }finally{busyRef.current=false;setBusy(false);}
   };
-  useAutomation({openModel,present,history,seenResults,busyRef,dirtyRef,workspace,layerSelection,change,travel,markDirty,refresh,folder,openOffice,
+  useAutomation({modelSessions,openModel,present,history,seenResults,busyRef,dirtyRef,workspace,layerSelection,change,travel,markDirty,refresh,folder,openOffice,
     flushSave:()=>autosave.queue.flush(),
     setRecord,setBusy,setWorkspace,setLayerSelection,moduleId,recipeId,setModuleId,setRecipeId,activatePage,pageDocument,prepareRecord,
-    resetPanels:()=>{setModuleId(null);setRecipeId(null);setToolSession(null);setDetailsSession(null);setAnalysisOpen(false);setAnalysisSource(null);}});
+    resetPanels:()=>{modelSessions.clear();setOpenTabs(prev=>prev.filter(tab=>tab.kind!=='model3d'));if(workspace==='model3d')setWorkspace('directory');setModuleId(null);setRecipeId(null);setToolSession(null);setDetailsSession(null);setAnalysisOpen(false);setAnalysisSource(null);}});
   const preview=useDevPreview({enabled:previewBootstrap.enabled,initial:previewBootstrap.snapshot,
     freeze:value=>{busyRef.current=value;setBusy(value);},
     getSnapshot:()=>({record:present.current,projects,workspace,recipeId,moduleId,layerSelection,dirty:dirtyRef.current,history:history.current,pageViews:pageViews.current,seenResults:[...seenResults.current]}),
-    blockReason:()=>busyRef.current||autosave.queue.saving?'等待当前操作完成':['fonts','tools'].includes(workspace)?'请先完成当前编辑，再切换工作区应用更新':tasks.some(t=>['running','queued'].includes(t.status))?'等待任务完成':''});
+    blockReason:()=>modelBlocked()?'请先保存或关闭建模草稿':busyRef.current||autosave.queue.saving?'等待当前操作完成':['fonts','tools'].includes(workspace)?'请先完成当前编辑，再切换工作区应用更新':tasks.some(t=>['running','queued'].includes(t.status))?'等待任务完成':''});
   const brandKitValue = {
     brandKit: normalizeBrandKit(record?.document?.brandKit),
     addColor: record && !busy ? addBrandColor : null,
@@ -916,18 +961,20 @@ function App() {
     });
   }
   const activeTabKey = useMemo(() => {
+    if (modelSession) return 'model3d:'+modelId;
     if (officeItem) return workspace+":"+officeItem.id;
     if (workspace === "home" || workspace === "directory") return workspace;
     if (workspace === "canvas" && activeCanvasId) return `canvas:${activeCanvasId}`;
     if (workspace === "layers" && activeLayerId) return `layers:${activeLayerId}`;
     if (workspace === "ppt") return activePptId ? `ppt:${activePptId}` : "ppt";
     return workspace;
-  }, [workspace, activeCanvasId, activeLayerId, activePptId, officeItem?.id]);
+  }, [workspace, activeCanvasId, activeLayerId, activePptId, officeItem?.id, modelId]);
 
   useEffect(() => {
-    if (workspace === "home" || workspace === "directory") return;
+    if (workspace === "home" || workspace === "directory" || workspace==='model3d'&&!modelSession) return;
     if (["canvas", "layers", "prompts", "assets", "tools"].includes(workspace) && !record) return;
     const entry =
+      modelSession ? {key:'model3d:'+modelId,kind:'model3d',entityId:modelId} :
       officeItem ? {key:workspace+":"+officeItem.id,kind:workspace,entityId:officeItem.id} :
       workspace === "canvas" && activeCanvasId
         ? { key: `canvas:${activeCanvasId}`, kind: "canvas", entityId: activeCanvasId }
@@ -940,7 +987,7 @@ function App() {
       const tabs=officeItem || (workspace==='ppt'&&activePptId) ? prev.filter(t=>t.key!==workspace) : prev;
       return tabs.some(t=>t.key===entry.key) ? tabs : [...tabs,entry];
     });
-  }, [workspace, record?.id, activeCanvasId, activeLayerId, activePptId, officeItem?.id]);
+  }, [workspace, record?.id, activeCanvasId, activeLayerId, activePptId, officeItem?.id, modelId]);
 
   const staticTabLabels = {
     prompts: "提示词",
@@ -958,6 +1005,11 @@ function App() {
     const decks = doc ? new Map((doc.presentations || []).map((d) => [d.id, d])) : new Map();
     return openTabs
       .map((tab) => {
+        if(tab.kind==='model3d'){
+          const session=modelSessions.get(tab.entityId);
+          const item=doc?.models3d?.find(m=>m.id===tab.entityId)||session?.draft;
+          return item?{...tab,label:item.name+(session?.dirty||session?.draft?' *':''),icon:'layers'}:null;
+        }
         if (Object.hasOwn(officeSpecs,tab.kind) && tab.entityId) {
           const item = doc?.[officeSpecs[tab.kind].key]?.find(d => d.id === tab.entityId);
           return item ? {...tab,label:item.name,icon:tab.kind} : null;
@@ -984,10 +1036,11 @@ function App() {
         return { ...tab, label: staticTabLabels[tab.kind] || tab.kind, icon: tab.kind };
       })
       .filter(Boolean);
-  }, [openTabs, record?.document]);
+  }, [openTabs, record?.document, modelVersion]);
 
   const activateTab = (tab) => {
     if (!tab || busy) return;
+    if(tab.kind==='model3d')return openModel(tab.entityId);
     if (tab.kind === "canvas" || tab.kind === "layers") {
       run(() => activatePage(tab.kind, tab.entityId));
       return;
@@ -1002,7 +1055,18 @@ function App() {
     setWorkspace(tab.kind);
   };
 
-  const closeTab = (key) => {
+  const closeTab = (key,discard=false) => {
+    const tab=resolvedTabs.find(t=>t.key===key);
+    if(tab?.kind==='model3d'){
+      const session=modelSessions.get(tab.entityId);
+      if(session?.busy)return;
+      if(session?.dirty&&!discard){
+        if(activeTabKey!==key){session.askClose=true;activateTab(tab);}
+        else session.confirmClose();
+        return;
+      }
+      modelSessions.delete(tab.entityId);
+    }
     const index = resolvedTabs.findIndex((tab) => tab.key === key);
     const remaining = resolvedTabs.filter((tab) => tab.key !== key);
     setOpenTabs((prev) => prev.filter((tab) => tab.key !== key));
@@ -1045,7 +1109,7 @@ function App() {
   const canToggleDrawer = Boolean(
     record && !["home", "directory", "settings", "fonts"].includes(workspace),
   );
-  const activeDrawerEntryId = officeItem ? activeTabKey :
+  const activeDrawerEntryId = officeItem || modelSession ? activeTabKey :
     workspace === "canvas" && activeCanvasId
       ? `canvas:${activeCanvasId}`
       : workspace === "layers" && activeLayerId
@@ -1057,7 +1121,7 @@ function App() {
   return (
     <BrandKitProvider value={brandKitValue}>
     <div className={"app-shell workspace-" + workspace}>
-      <StudioHeader onOpenModel={()=>openModel()}
+      <StudioHeader onOpenModel={startModel} modelBusy={!!modelSession?.busy}
         onOpenCut={openCut} cutPending={cutPendingText}
         help={()=>setHelpOpen(true)}
         openGithub={() => run(() => api.settings('sourcePage'))}
@@ -1076,7 +1140,7 @@ function App() {
         canToggleDrawer={canToggleDrawer}
         onToggleDrawer={() => setDrawerOpen((open) => !open)}
         busy={busy}
-        dirty={dirty}
+        dirty={modelSession?modelPending:dirty}
         saveState={autosave.state}
         save={save}
         create={() => switchProject(() => api.create("未命名创作"))}
@@ -1149,7 +1213,10 @@ function App() {
             />
           )}
           <div className="workspace-stage-main">
-        {workspace === 'directory' ? <ProjectDirectory onOpenCut={timelineAction} cutProgress={cutDialog ? null : cutPending} onCutVideo={entry=>addAssetToCut({id:entry.id,kind:'video',name:entry.name})} key={record?.id || 'empty'} record={record} busy={busy} folder={folder} focusEntry={directoryFocus} onError={setError} onOpen={openDiskItem} onOpenFolder={openFolder} onCreateProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'ppt' ? <PresentationsWorkspace onDeckChange={setViewedPptId} key={record?.id||'empty'} record={record} change={change} disabled={busy} save={save} undo={()=>run(()=>travel('undo'))} redo={()=>run(()=>travel('redo'))} canUndo={Boolean(history.current.past.length)} canRedo={Boolean(history.current.future.length)} focusTarget={pptFocus} createProject={()=>switchProject(()=>api.create('演示文稿工程'),{stay:true})}/> : officeSpec ? <OfficeWorkspace key={workspace+':'+(officeItem?.id || 'empty')} kind={workspace} item={officeItem} hasProject={!!record} disabled={busy} onCreate={()=>createDocumentTab(workspace)} onImport={()=>importOffice(workspace)} onChange={(item,options)=>updateOffice(workspace,item,options)} onExport={()=>run(async()=>{if(await api.exportOffice(workspace,officeItem))setNotice('已导出 '+officeItem.name);})} createProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'home' ? <HomeWorkspace onOpenModel={startModel} cutPending={cutPendingText} onOpenCut={openCut} onSwitchProject={id=>switchProject(()=>api.open(id),{stay:true})} openFolder={openFolder} lastWorkspace={lastWorkspace} projects={projects} projectsReady={projectsReady} record={record} dirty={dirty} tasks={tasks} tasksReady={tasksReady} busy={busy} create={()=>switchProject(()=>api.create('未命名创作'))} open={id=>switchProject(()=>api.open(id))} renameProject={(name)=>change({ ...present.current.document, name })} deleteProject={deleteProject} navigate={setWorkspace} showTasks={()=>setTasksOpen(true)}/> : workspace === 'settings' ? <SettingsWorkspace openModels={()=>setConnectionOpen(true)} modelsOpen={connectionOpen} /> : workspace === "fonts" ? <FontWorkspace /> : record ? (
+        {modelSession && (modelFile||modelSession.draft) ?
+          <ModelStudio key={modelId} node={modelFile||modelSession.draft} session={modelSession}
+            onStatus={()=>setModelVersion(v=>v+1)} close={()=>closeTab(activeTabKey,true)} apply={saveModelFile}/> :
+          workspace === 'directory' ? <ProjectDirectory onOpenCut={timelineAction} cutProgress={cutDialog ? null : cutPending} onCutVideo={entry=>addAssetToCut({id:entry.id,kind:'video',name:entry.name})} key={record?.id || 'empty'} record={record} busy={busy} folder={folder} focusEntry={directoryFocus} onError={setError} onOpen={openDiskItem} onOpenFolder={openFolder} onCreateProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'ppt' ? <PresentationsWorkspace onDeckChange={setViewedPptId} key={record?.id||'empty'} record={record} change={change} disabled={busy} save={save} undo={()=>run(()=>travel('undo'))} redo={()=>run(()=>travel('redo'))} canUndo={Boolean(history.current.past.length)} canRedo={Boolean(history.current.future.length)} focusTarget={pptFocus} createProject={()=>switchProject(()=>api.create('演示文稿工程'),{stay:true})}/> : officeSpec ? <OfficeWorkspace key={workspace+':'+(officeItem?.id || 'empty')} kind={workspace} item={officeItem} hasProject={!!record} disabled={busy} onCreate={()=>createDocumentTab(workspace)} onImport={()=>importOffice(workspace)} onChange={(item,options)=>updateOffice(workspace,item,options)} onExport={()=>run(async()=>{if(await api.exportOffice(workspace,officeItem))setNotice('已导出 '+officeItem.name);})} createProject={()=>switchProject(()=>api.create('未命名创作'),{stay:true})}/> : workspace === 'home' ? <HomeWorkspace onOpenModel={startModel} cutPending={cutPendingText} onOpenCut={openCut} onSwitchProject={id=>switchProject(()=>api.open(id),{stay:true})} openFolder={openFolder} lastWorkspace={lastWorkspace} projects={projects} projectsReady={projectsReady} record={record} dirty={dirty} tasks={tasks} tasksReady={tasksReady} busy={busy} create={()=>switchProject(()=>api.create('未命名创作'))} open={id=>switchProject(()=>api.open(id))} renameProject={(name)=>change({ ...present.current.document, name })} deleteProject={deleteProject} navigate={setWorkspace} showTasks={()=>setTasksOpen(true)}/> : workspace === 'settings' ? <SettingsWorkspace openModels={()=>setConnectionOpen(true)} modelsOpen={connectionOpen} /> : workspace === "fonts" ? <FontWorkspace /> : record ? (
           <>
             <div className="document-heading">
               <input
