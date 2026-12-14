@@ -1,10 +1,10 @@
 const {MAX_VIDEO_SECONDS,validVideoSeconds}=require('./video-settings.cjs');
-const types=['textgen','image','video','audio','panorama','config','director'];
+const types=['textgen','image','video','audio','panorama','config','director','model3d'];
 const retiredMode=node=>modeOf(node)==='audio';
 const videoModes={text:'文生视频',first:'首帧生视频',references:'多图参考',frames:'首尾帧'};
 const resolveVideoMode=(selection,imageCount)=>selection==='frames'?'frames':imageCount===0?'text':imageCount===1?'first':'references';
-const nodeWidth=type=>type==='imageTool'?320:types.includes(type)&&type!=='director'?400:300;
-const labels={textgen:'文本生成',image:'图片生成',video:'视频生成台',audio:'音频参考',panorama:'全景图',config:'图片生成台',director:'3D 导演台'};
+const nodeWidth=type=>type==='imageTool'?320:types.includes(type)&&!['director','model3d'].includes(type)?400:300;
+const labels={textgen:'文本生成',image:'图片生成',video:'视频生成台',audio:'音频参考',panorama:'全景图',config:'图片生成台',director:'3D 导演台',model3d:'3D 建模'};
 const nodeName=node=>node.type==='config'&&['生成台','配置节点','图片生成台'].includes(node.data.name)?(modeOf(node)==='text'?'文本生成台':modeOf(node)==='video'?'视频生成台':'图片生成台'):node.type==='video'&&node.data.name==='视频生成'?'视频生成台':node.data.name;
 const modeOf=node=>node.type==='config'?(node.data.mode||'image'):node.type==='textgen'?'text':node.type==='panorama'?'image':node.type;
 function workflowNode(type,position){
@@ -61,6 +61,7 @@ function canLink(graph,source,target){
   if(!a||!b||source===target||graph.edges.some(e=>e.source===source&&e.target===target))return false;
   if(a.data?.mediaKind==='video'||modeOf(a)==='video')return false;
   if(retiredMode(b)||a.type==='group'||b.type==='group'||(a.type==='config'&&b.type==='config'))return false;
+  if(a.type==='model3d'||b.type==='model3d')return false;
   if(b.type==='director'&&!['asset','image','panorama'].includes(a.type))return false;
   if(!['recipe','imageTool',...types].includes(b.type))return false;
   if(b.type==='imageTool'&&(!['asset','image','panorama','director','imageTool','config'].includes(a.type)||a.type==='config'&&modeOf(a)!=='image'||graph.edges.filter(e=>e.target===target).length>=require('./canvas-tools.cjs').inputLimit(b.data.operation)))return false;
@@ -85,7 +86,7 @@ function prioritizeEditReference(refs){
 }
 function compileWorkflow(document,id){
   const graph=document.tugouCanvas,node=graph.nodes.find(n=>n.id===id);
-  if(!node||!types.includes(node.type)||node.type==='director')throw Error('请选择生成节点');
+  if(!node||!types.includes(node.type)||['model3d','director'].includes(node.type))throw Error('请选择生成节点');
   if(retiredMode(node))throw Error('音频生成已移除，已有结果仍可查看');
   const active=new Set(),done=new Set();
   const checkCycle=id=>{if(active.has(id))throw Error('画布连线形成循环');if(done.has(id))return;active.add(id);for(const e of graph.edges.filter(e=>e.target===id))checkCycle(e.source);active.delete(id);done.add(id);};checkCycle(id);

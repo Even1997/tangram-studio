@@ -9,6 +9,7 @@ import {worldMatrix,enclosingBox} from '../core/layers.cjs';
 import {loadLayerTextFonts,layerTextBounds,textBoxCorners} from './layer-text-layout.js';
 import {measureSelection} from './selection-raster-client.js';
 import {createStroke} from './painting.js';
+import {toDirector} from '../core/modeling.cjs';
 import {renderScene} from './scene-render.js';
 import {sceneNode,appendCapture} from '../core/automation-scene.cjs';
 import {views} from './ui-view.js';
@@ -36,17 +37,36 @@ export function useAutomation(context) {
     const state=()=>{
       const c=current(),r=c.present.current;
       return {revision:revision(),projectId:r?.id||null,savedRevision:r?.revision,dirty:c.dirtyRef.current,busy:c.busyRef.current,
-        workspace:c.workspace,presentation:views.get('ppt')?.get()||null,layerSelection:c.layerSelection,history:{undo:c.history.current.past.length,redo:c.history.current.future.length},document:r?.document||null};
+        workspace:c.workspace,modelEditor:views.get('model3d')?.get()||null,presentation:views.get('ppt')?.get()||null,layerSelection:c.layerSelection,history:{undo:c.history.current.past.length,redo:c.history.current.future.length},document:r?.document||null};
     };
     const guard=()=>{
       if(current().busyRef.current)failure('BUSY','界面正在处理操作，请稍后重试');
       if(request.expectedRevision!==revision())failure('CONFLICT','实时文档已变化，请重新读取状态后重试');
     };
-    const commit=doc=>{guard();if(pageKinds.some(kind=>pageGroup(doc,kind).activeId!==pageGroup(current().present.current.document,kind).activeId))navigationGuard(current());if(!current().change(suspendPages(doc)))failure('BUSY','界面正在处理操作');return state();};
+    const commit=doc=>{guard();
+      const editor=views.get('model3d')?.get();
+      if(editor&&(editor.dirty||editor.busy)){
+        const recipe=d=>d.tugouCanvas?.nodes.find(n=>n.id===editor.nodeId)?.data.design;
+        if(JSON.stringify(recipe(doc))!==JSON.stringify(recipe(current().present.current.document)))failure('CONFLICT','3D 编辑器中有未保存的修改');
+      }
+      if(pageKinds.some(kind=>pageGroup(doc,kind).activeId!==pageGroup(current().present.current.document,kind).activeId))navigationGuard(current());if(!current().change(suspendPages(doc)))failure('BUSY','界面正在处理操作');return state();};
     try {
       let value;const {action,args={}}=request;
       if(current().folder?.waitForRefresh())await current().folder.waitForRefresh();
       if(action==='snapshot')value=state();
+      else if(action==='modeling.open'){
+        guard();navigationGuard(current());leaveGuard(current(),'canvas');
+        current().openModel(args.nodeId);
+        for(let i=0;i<100&&views.get('model3d')?.get().nodeId!==args.nodeId;i++)await new Promise(resolve=>setTimeout(resolve,25));
+        value=views.get('model3d')?.get();
+        if(!value||value.nodeId!==args.nodeId)failure('UI_NOT_READY','3D 编辑器未就绪');
+      }else if(action==='modeling.preview'){
+        guard();
+        const nodes=current().present.current.document.tugouCanvas.nodes;
+        const scene=toDirector(nodes,args.nodeId).nodes.at(-1).data.scene;
+        value={...await renderScene(scene,[],{maxSize:768}),revision:revision()};
+        guard();
+      }
       else if(action==='office.open'){
         guard();const c=current();navigationGuard(c);leaveGuard(c,args.kind);
         c.openOffice(args.kind,args.id);await settle();guard();value=state();

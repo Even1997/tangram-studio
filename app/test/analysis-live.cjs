@@ -15,7 +15,7 @@ app.whenReady().then(async()=>{
  if(!process.env.TUGOU_ANALYSIS_IMAGE)throw new Error('Reference image required');
  const root=path.join(profile,'workspace'),store=new ProjectStore(root);await store.init();
  const tasks=new TaskQueue(root);await tasks.init();if(tasks.list().length)throw new Error('Live analysis was already attempted; refusing automatic repeat');
- const current=path.join(app.getPath('appData'),'TugouIndependent');
+ const current=require('../core/desktop-platform.cjs').userDataDirectory(app.getPath('appData'));
  const fixture=await safePath(profile,'credential-fixture');await fs.mkdir(fixture,{recursive:true});
  const connection=new ConnectionStore(root,safeStorage);
  try{

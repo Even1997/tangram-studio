@@ -61,8 +61,8 @@ function filename(work){
   return name.toLowerCase().endsWith(work.ext.toLowerCase())?name:name+work.ext;
 }
 function displayName(type,relative){
-  const base=disk.leaf(relative),ext=disk.workExtensions[type];
-  return (ext&&base.toLowerCase().endsWith(ext)?base.slice(0,-ext.length):base).slice(0,isPage(type)?80:120)||'未命名';
+  const base=disk.leaf(relative),ext=disk.workExtensions[type]&&disk.typeOf(base)===type?path.extname(base):null;
+  return (ext?base.slice(0,-ext.length):base).slice(0,isPage(type)?80:120)||'未命名';
 }
 async function categoryParent(root,type){
   const name=workCategories[type],dir=await disk.resolveFile(root,name);
@@ -81,7 +81,7 @@ async function createFile(store,id,root,input){
   const category=categoryForFolder(parent);
   if(category && category!==type)throw Error('请在对应的分类目录中创建此类型');
   const ext=disk.workExtensions[type]||'.txt';
-  const hasExtension=type==='text'?Boolean(path.extname(name)):name.toLowerCase().endsWith(ext);
+  const hasExtension=type==='text'?Boolean(path.extname(name)):disk.typeOf(name)===type;
   const filename=hasExtension?name:name+ext;
   disk.validName(filename);
   const title=displayName(type,filename);

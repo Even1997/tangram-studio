@@ -84,7 +84,7 @@ test('new works use real category folders and respect explicit subfolders',async
   await assert.rejects(create('excel','预算','disk:Word/子目录'),/分类/);
   assert.equal((await create('word','二稿','disk:Word/子目录')).id,'disk:Word/子目录/二稿.docx');
   await fs.mkdir(path.join(root,'客户'));
-  assert.equal((await create('ppt','汇报','disk:客户')).id,'disk:客户/汇报.tugou-ppt');
+  assert.equal((await create('ppt','汇报','disk:客户')).id,'disk:客户/汇报.tangram-ppt');
   const doc=await store.readEditor(rec.id),book=createOffice('excel','全局新建');
   await store.save(rec.id,{...doc.document,workbooks:[...doc.document.workbooks,book]},doc.revision);
   assert.ok((await folders.list(rec.id)).entries.some(e=>e.relative==='Excel/全局新建.xlsx'&&e.entityId===book.id));
@@ -114,9 +114,9 @@ test('automatic folders isolate names, backfill on open, and keep explicit bindi
 });
 test('desktop project roots stay outside the installed executable and app bundle',()=>{
   const {defaultProjectParents:parents}=require('../core/desktop-platform.cjs');
-  assert.deepEqual(parents({packaged:true,platform:'win32',executable:'F:/Tugou/Tugou.exe',documents:'D:/Docs'}),['F:\\','D:/Docs']);
+  assert.deepEqual(parents({packaged:true,platform:'win32',executable:'F:/Tangram Studio/Tangram Studio.exe',documents:'D:/Docs'}),['F:\\','D:/Docs']);
   assert.deepEqual(parents({packaged:false,platform:'win32',source:'F:/Tangram-Studio/app',documents:'D:/Docs'}),['F:\\','D:/Docs']);
-  assert.deepEqual(parents({packaged:true,platform:'darwin',executable:'/Applications/Tugou.app/Contents/MacOS/Tugou',documents:'/Users/me/Documents'}),['/Users/me/Documents']);
+  assert.deepEqual(parents({packaged:true,platform:'darwin',executable:'/Applications/Tangram Studio.app/Contents/MacOS/Tangram Studio',documents:'/Users/me/Documents'}),['/Users/me/Documents']);
 });
 const value=doc=>doc.body.content[0].content[0].text;
 test('opening a legacy project files loose works once, keeps conflicts, and resumes an interrupted move',async t=>{
@@ -158,9 +158,9 @@ test('existing works become distinct real files alongside an existing folder, wi
   const saved=await store.save(rec.id,{...rec.document,width:1120,tugouCanvas:canvasData,wordDocuments:[word],workbooks:[book],presentations:[deck],directory:{folders:[oldFolder],files:{['word:'+word.id]:{parentId:oldFolder.id}}}},rec.revision);
   await folders.bind(rec.id,root,saved.revision);
   const tree=(await folders.list(rec.id)).entries;
-  for(const name of ['拍摄现场/清单.txt','我的分组/手记.docx','预算.xlsx','演示.tugou-ppt','画布 1.tugou-canvas','图层页 1.tugou-layers'])assert.ok(tree.some(e=>e.relative===name),name);
+  for(const name of ['拍摄现场/清单.txt','我的分组/手记.docx','预算.xlsx','演示.tangram-ppt','画布 1.tangram-canvas','图层页 1.tangram-layers'])assert.ok(tree.some(e=>e.relative===name),name);
   assert.ok(!tree.some(e=>e.system||e.name==='.tugou-project'));
-  const wordFile=path.join(root,'我的分组','手记.docx'),excelFile=path.join(root,'预算.xlsx'),pptFile=path.join(root,'演示.tugou-ppt');
+  const wordFile=path.join(root,'我的分组','手记.docx'),excelFile=path.join(root,'预算.xlsx'),pptFile=path.join(root,'演示.tangram-ppt');
   assert.equal(value(await importOffice('word',wordFile)),'初稿');
   const next=await store.save(rec.id,{...saved.document,wordDocuments:[writeText(word,'土狗修改')]},saved.revision);
   assert.equal(value(await importOffice('word',wordFile)),'土狗修改');
@@ -168,8 +168,8 @@ test('existing works become distinct real files alongside an existing folder, wi
   const moved=path.join(root,'改名的分组','手记.docx');await fs.writeFile(moved,await exportOffice('word',writeText(word,'外部修改')));
   const excel=await importOffice('excel',excelFile);excel.sheets[0].cells.A1={v:88};await fs.writeFile(excelFile,await exportOffice('excel',excel));
   const p=JSON.parse(await fs.readFile(pptFile));p.content.slides[0].notes='外部讲稿';await fs.writeFile(pptFile,JSON.stringify(p));
-  const layersFile=path.join(root,'图层页 1.tugou-layers'),layer=JSON.parse(await fs.readFile(layersFile));layer.content.width=1640;await fs.writeFile(layersFile,JSON.stringify(layer));
-  const canvasFile=path.join(root,'画布 1.tugou-canvas'),canvas=JSON.parse(await fs.readFile(canvasFile));canvas.content.tugouCanvas.viewport.zoom=1.4;await fs.writeFile(canvasFile,JSON.stringify(canvas));
+  const layersFile=path.join(root,'图层页 1.tangram-layers'),layer=JSON.parse(await fs.readFile(layersFile));layer.content.width=1640;await fs.writeFile(layersFile,JSON.stringify(layer));
+  const canvasFile=path.join(root,'画布 1.tangram-canvas'),canvas=JSON.parse(await fs.readFile(canvasFile));canvas.content.tugouCanvas.viewport.zoom=1.4;await fs.writeFile(canvasFile,JSON.stringify(canvas));
   const restored=await new ProjectStore(store.root).readEditor(rec.id);
   assert.equal(restored.diskNotice,undefined);assert.ok(restored.revision>next.revision);
   assert.equal(restored.document.wordDocuments[0].id,word.id);assert.equal(value(restored.document.wordDocuments[0]),'外部修改');
@@ -185,7 +185,7 @@ test('native presentation preserves pending content, notes and image references,
   slide.notes='现场讲解';slide.elements.push(ppt.element('image',{assetId:asset.id}));deck.slides[0]=slide;
   const saved=await store.save(rec.id,{...rec.document,presentations:[deck],assets:[asset]},rec.revision);
   await folders.bind(rec.id,root,saved.revision);
-  const workFile=path.join(root,'汇报.tugou-ppt'),native=JSON.parse(await fs.readFile(workFile,'utf8'));
+  const workFile=path.join(root,'汇报.tangram-ppt'),native=JSON.parse(await fs.readFile(workFile,'utf8'));
   assert.deepEqual(native.content,deck);assert.deepEqual(await fs.readFile(path.join(root,'现场照片.png')),bytes);
   native.content.slides[0].notes='磁盘修订的讲稿';await fs.writeFile(workFile,JSON.stringify(native));
   const reopened=await new ProjectStore(store.root).readEditor(rec.id),work=reopened.document.presentations[0];
@@ -210,10 +210,10 @@ test('conflicting edits keep both real files and external deletion is respected'
 });
 test('physical folder operations, recycling, missing parents, collision protection and bounded text edits',async t=>{
   const {root,rec,store,folders}=await fixture(t);
-  await fs.writeFile(path.join(root,'画布 1.tugou-canvas'),'用户原件');
+  await fs.writeFile(path.join(root,'画布 1.tangram-canvas'),'用户原件');
   const saved=await store.save(rec.id,{...rec.document,tugouCanvas:{version:1,nodes:[],edges:[],viewport:{x:5,y:0,zoom:1}}},rec.revision);
-  await folders.bind(rec.id,root,saved.revision);assert.equal(await fs.readFile(path.join(root,'画布 1.tugou-canvas'),'utf8'),'用户原件');
-  assert.ok((await fs.readdir(root)).includes('画布 1 (2).tugou-canvas'));
+  await folders.bind(rec.id,root,saved.revision);assert.equal(await fs.readFile(path.join(root,'画布 1.tangram-canvas'),'utf8'),'用户原件');
+  assert.ok((await fs.readdir(root)).includes('画布 1 (2).tangram-canvas'));
   const op=async(action,payload)=>(await folders.manage(rec.id,action,payload)).id;
   const folder=await op('mkdir',{parentId:'root',name:'目录'}),text=await op('newText',{parentId:folder,name:'笔记',text:'内容'});
   const stamp=(await folders.list(rec.id)).entries.find(e=>e.id===text).stamp;
@@ -304,7 +304,7 @@ test('new works, copied native presentations and loose Word documents keep their
   await folders.bind(rec.id,root,rec.revision);
   const deck=ppt.create('方案'),record=await store.save(rec.id,{...rec.document,presentations:[deck]},rec.revision);
   const location=path.join(root,'来稿');await fs.mkdir(location);
-  const source=path.join(root,'PPT','方案.tugou-ppt'),copy=path.join(location,'方案副本.tugou-ppt');
+  const source=path.join(root,'PPT','方案.tangram-ppt'),copy=path.join(location,'方案副本.tugou-ppt');
   await fs.copyFile(source,copy);
   const selected=await folders.refresh(rec.id,'来稿/方案副本.tugou-ppt');
   const a=await store.readEditor(rec.id),duplicate=a.document.presentations.find(d=>d.id===selected.item.entityId);
@@ -326,7 +326,7 @@ test('new works, copied native presentations and loose Word documents keep their
   const imported=await store.readEditor(rec.id);
   assert.deepEqual(pages.group(imported.document,'canvas').items.map(p=>p.id),[selectedCanvas.item.entityId]);
   await store.save(rec.id,{...imported.document,name:'项目改名'},imported.revision);
-  assert.ok(!(await fs.readdir(root)).includes('画布 1.tugou-canvas'));
+  assert.ok(!(await fs.readdir(root)).includes('画布 1.tangram-canvas'));
 });
 test('interrupted project commit resumes from the actual files without duplicating or reverting the work',async t=>{
   const {root,rec,store,folders}=await fixture(t);

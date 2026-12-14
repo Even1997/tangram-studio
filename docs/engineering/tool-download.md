@@ -5,8 +5,8 @@
 ## 行为和位置
 
 - 未安装的工具显示云端图标、大小、下载位置与来源；只点击“下载工具”或“继续下载”才调用安装器。选中工具、刷新、重新进入、重启均不会触发下载。
-- 直接下载落在当前应用 profile 的 `components/tugou-components/`，不弹系统目录选择框。具体完整路径可展开“下载位置与来源”；既有“管理本地组件”保留自选位置和使用已有组件。
-- Windows 正式版通常是 `%APPDATA%/TugouIndependent/components/tugou-components/`；开发预览使用 `app/preview-data/components/tugou-components/`；Mac 使用当前 Electron 用户数据目录下相同的相对路径。不能把开发预览目录当成正式安装路径。
+- 直接下载落在当前应用 profile 的 `components/tangram-components/`，不弹系统目录选择框。具体完整路径可展开“下载位置与来源”；既有“管理本地组件”保留自选位置和使用已有组件。
+- 升级沿用旧组件目录。Windows 全新安装通常是 `%APPDATA%/Tangram Studio/components/tangram-components/`；开发预览使用 `app/preview-data/components/tangram-components/`；Mac 使用当前 Electron 用户数据目录下相同的相对路径。不能把开发预览目录当成正式安装路径。
 - 云端来源是现有清单中的固定版本 GitHub/Hugging Face 项目；抠图还下载独立 Python/PyPI 依赖。本轮没有发布自建下载服务器或推送 release。
 - 圆形进度表示整个下载、安装、验证流程的阶段进度，不是所有网络传输字节总和。校验和验证通过才显示“已下载 · 离线可用”，云端图标消失；内存/显卡限制仍单独显示。
 - 下载取消、失败或重启中断后保留缓存；必须再次点击才能继续。不同组件串行安装，当前卡片不会误显示另一个工具的进度。

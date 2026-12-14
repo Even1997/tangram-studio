@@ -1,6 +1,6 @@
 !macro customCheckAppRunning
   InitPluginsDir
-  File /oname=$PLUGINSDIR\close-installed-tugou.ps1 "${PROJECT_DIR}\scripts\close-installed-tugou.ps1"
+  File /oname=$PLUGINSDIR\close-installed-tangram.ps1 "${PROJECT_DIR}\scripts\close-installed-tangram.ps1"
   Push $0
   Push $1
   Push $2
@@ -18,10 +18,10 @@
       ReadRegStr $1 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
     ${EndIf}
   !endif
-  System::Call 'kernel32::SetEnvironmentVariableW(w "TUGOU_SETUP_PREVIOUS_DIR", w r0)i'
-  System::Call 'kernel32::SetEnvironmentVariableW(w "TUGOU_SETUP_USER_DIR", w r1)i'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "TANGRAM_SETUP_PREVIOUS_DIR", w r0)i'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "TANGRAM_SETUP_USER_DIR", w r1)i'
   ${Do}
-    nsExec::Exec /TIMEOUT=45000 '"$3" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\close-installed-tugou.ps1" -Executable "$INSTDIR\${APP_EXECUTABLE_FILENAME}"'
+    nsExec::Exec /TIMEOUT=45000 '"$3" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\close-installed-tangram.ps1" -Executable "$INSTDIR\${APP_EXECUTABLE_FILENAME}"'
     Pop $2
     ${If} $2 == 0
       ${ExitDo}
@@ -30,8 +30,8 @@
     SetErrorLevel 2
     Quit
   ${Loop}
-  System::Call 'kernel32::SetEnvironmentVariableW(w "TUGOU_SETUP_PREVIOUS_DIR", p 0)i'
-  System::Call 'kernel32::SetEnvironmentVariableW(w "TUGOU_SETUP_USER_DIR", p 0)i'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "TANGRAM_SETUP_PREVIOUS_DIR", p 0)i'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "TANGRAM_SETUP_USER_DIR", p 0)i'
   Pop $3
   Pop $2
   Pop $1

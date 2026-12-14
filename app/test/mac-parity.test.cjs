@@ -1,19 +1,25 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),vm=require('node:vm');
-const {windowChrome,installedForUpdates}=require('../core/desktop-platform.cjs');
+const {userDataDirectory,windowChrome,installedForUpdates}=require('../core/desktop-platform.cjs');
 const {fontEnvironment,setupHint}=require('../core/font-environment.cjs');
 const {normalizeFonts}=require('../core/font-catalog.cjs'),{script,macFonts}=require('../core/mac-fonts.cjs');
 const {setup}=require('../scripts/setup-font-runtime.cjs');
 async function fixture(t){const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'tugou-parity-')));t.after(async()=>{assert.ok(path.basename(root).startsWith('tugou-parity-'));await fs.rm(root,{recursive:true,force:true});});return root;}
 
+test('fresh installs use Tangram Studio and existing profiles stay in place',async t=>{
+  const root=await fixture(t),current=path.join(root,'Tangram Studio'),legacy=path.join(root,'TugouIndependent');
+  assert.equal(userDataDirectory(root),current);
+  await fs.mkdir(legacy);assert.equal(userDataDirectory(root),legacy);
+  await fs.mkdir(current);assert.equal(userDataDirectory(root),current);
+});
 test('Mac reserves native traffic lights while Windows retains custom controls',()=>{
   assert.deepEqual(windowChrome('win32'),{frame:false});assert.equal(windowChrome('darwin').frame,undefined);assert.equal(windowChrome('darwin').titleBarStyle,'hidden');assert.deepEqual(windowChrome('darwin').trafficLightPosition,{x:16,y:20});
 });
 test('installed updater accepts system and user Applications; refuses preview and mounted DMG',()=>{
   const base={packaged:true,platform:'darwin',home:'/Users/字体 用户',exists:()=>false};
-  for(const root of ['/Applications','/Users/字体 用户/Applications'])assert.ok(installedForUpdates({...base,executable:root+'/土狗.app/Contents/MacOS/Tugou'}));
-  for(const executable of ['/Volumes/土狗/土狗.app/Contents/MacOS/Tugou','/Applications-fake/土狗.app/Contents/MacOS/Tugou','/Applications/Tugou'])assert.equal(installedForUpdates({...base,executable}),false);
-  assert.equal(installedForUpdates({...base,packaged:false,executable:'/Applications/土狗.app/Contents/MacOS/Tugou'}),false);
-  assert.ok(installedForUpdates({packaged:true,platform:'win32',executable:'C:\\Apps\\土狗\\Tugou.exe',exists:p=>p==='C:\\Apps\\土狗\\Uninstall Tugou.exe'}));
+  for(const root of ['/Applications','/Users/字体 用户/Applications'])assert.ok(installedForUpdates({...base,executable:root+'/Tangram Studio.app/Contents/MacOS/Tangram Studio'}));
+  for(const executable of ['/Volumes/七巧/Tangram Studio.app/Contents/MacOS/Tangram Studio','/Applications-fake/Tangram Studio.app/Contents/MacOS/Tangram Studio','/Applications/Tangram Studio'])assert.equal(installedForUpdates({...base,executable}),false);
+  assert.equal(installedForUpdates({...base,packaged:false,executable:'/Applications/Tangram Studio.app/Contents/MacOS/Tangram Studio'}),false);
+  assert.ok(installedForUpdates({packaged:true,platform:'win32',executable:'C:\\Apps\\七巧\\Tangram Studio.exe',exists:p=>p==='C:\\Apps\\七巧\\Uninstall Tangram Studio.exe'}));
 });
 test('Mac font adapter enumerates normal faces, aliases and CSS weights',()=>{
   const fonts={Regular:0,Bold:.4,Light:-.4,Italic:0},members=Object.keys(fonts).map(n=>[n,n,5,n==='Italic'?1:0]);

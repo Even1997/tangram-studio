@@ -53,7 +53,7 @@ files.extractArchive = originals.extract;
 processes.runProcess = originals.run;
 async function setup(t, inspect) {
   const parent = await fs.mkdtemp(
-      path.join(os.tmpdir(), "tugou-installer-unit-"),
+      path.join(await fs.realpath(os.tmpdir()), "tangram-installer-unit-"),
     ),
     root = path.join(parent, "workspace");
   await fs.mkdir(root);
@@ -220,9 +220,18 @@ test("installer refuses foreign directories, live locks and unsupported retries"
   );
   const stale = await lockRoot(f.owned);
   await stale();
+  assert.equal(path.basename(f.owned), "tangram-components");
   await fs.writeFile(path.join(f.owned, ".tugou-components"), "foreign");
   await assert.rejects(installRoot(f.parent), /不属于组件安装器/);
   await assert.rejects(f.installer.retry("missing"), /不可重试/);
+});
+test("existing component directories keep their path and ownership checks", async t => {
+  const f = await setup(t);
+  const legacy = path.join(f.parent, "tugou-components");
+  await fs.mkdir(legacy);
+  await assert.rejects(installRoot(f.parent), /不属于组件安装器/);
+  await fs.writeFile(path.join(legacy, ".tugou-components"), "1");
+  assert.equal(await installRoot(f.parent), legacy);
 });
 test("installer strips external Python and package-index environment", () => {
   process.env.UV_INDEX_URL = "https://invalid.example";

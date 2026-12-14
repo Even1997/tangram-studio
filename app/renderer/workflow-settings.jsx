@@ -27,7 +27,7 @@ export function WorkflowSettings({node,document,compiled,patch,run,openScene,dis
   </div>;
   return <div className="generation-inspector">
     {field('节点名称','name')}
-    {node.type==='director'?<><Button onClick={openScene}>打开 3D 导演台</Button><p className="muted">连接图片或全景作为场景背景。场景、角色与机位保存在工程中。</p></>:<>
+    {node.type==='model3d'?<Button onClick={openScene} disabled={disabled}>打开 3D 建模</Button>:node.type==='director'?<><Button onClick={openScene}>打开 3D 导演台</Button><p className="muted">连接图片或全景作为场景背景。场景、角色与机位保存在工程中。</p></>:<>
       {(!compact||node.type==='panorama')&&<label>提示词<TextArea className="canvas-prompt-editor" aria-label="节点提示词" rows={4} value={d.prompt||''} disabled={busy} onChange={e=>patch({prompt:e.target.value})}/></label>}
       {compact?<details key={node.id} open className="inspector-generation-params"><summary><span><Icon name="settings"/>生成参数</span><Icon name="collapse"/></summary>{basics}</details>:basics}
       <Collapse className="inspector-disclosure" ghost size="small" items={[{key:'advanced',label:'更多参数',children:<div className="inspector-advanced">

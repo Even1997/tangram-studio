@@ -160,7 +160,8 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     if(command.effect==='session')return compact(await ui(name,input,state.revision));
     if(name.startsWith('font.'))return fonts.execute(name,input,{filePath,writeNew,journal});
     if(command.effect==='pixels'){
-      const doc=project(state);commands.editable(doc,input.ids||[input.id||input.artboardId]);
+      const doc=project(state);
+      commands.editable(doc,input.ids||[input.id||input.artboardId]);
       const result=await ui(name,input,state.revision);return {...compact(result),...(result.id?{id:result.id}:{})};
     }
     if(name==='project.list')return projects.list();
@@ -196,6 +197,7 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
       return {task,timedOut:['queued','running'].includes(task.status)};
     }
     const doc=project(state);
+    if(name.startsWith('modeling.'))return require('./automation-modeling.cjs').execute(name,input,{state,doc,root,commit,filePath,writeNew,ui});
     if(name==='project.brandKit.get'){
       const kit=doc.brandKit||{};
       return {revision:state.revision,brandKit:{colors:Array.isArray(kit.colors)?kit.colors:[],headingFont:kit.headingFont||'',bodyFont:kit.bodyFont||''}};

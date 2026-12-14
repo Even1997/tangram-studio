@@ -22,7 +22,7 @@ test('Word preserves mixed runs, paragraph alignment, nested lists and table tex
   w.body.content.push(structuredClone(w.body.content.at(-1)));
   const zip=await require('jszip').loadAsync(await exportOffice('word',w));
   const xml=await zip.file('word/document.xml').async('string');
-  assert.match(xml,/<\/w:tbl><w:p><w:pPr><w:pStyle w:val="TugouTableSeparator"\/><\/w:pPr><\/w:p><w:tbl>/);
+  assert.match(xml,/<\/w:tbl><w:p><w:pPr><w:pStyle w:val="TangramTableSeparator"\/><\/w:pPr><\/w:p><w:tbl>/);
   const copy=await roundtrip(t,'word',w,'docx');
   assert.deepEqual(copy.body,w.body);assert.match(paragraphText(copy.body),/甲\t乙/);
 });

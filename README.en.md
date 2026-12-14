@@ -58,19 +58,19 @@ Choose the installer for your system from the [latest stable release](https://gi
 
 | Platform | Installer |
 | --- | --- |
-| Windows x64 | `tugou-VERSION-win-x64.exe` |
-| macOS 13+ · Apple Silicon (M series) | `tugou-VERSION-mac-arm64.dmg` |
-| macOS 13+ · Intel | `tugou-VERSION-mac-x64.dmg` |
+| Windows x64 | `tangram-studio-VERSION-win-x64.exe` |
+| macOS 13+ · Apple Silicon (M series) | `tangram-studio-VERSION-mac-arm64.dmg` |
+| macOS 13+ · Intel | `tangram-studio-VERSION-mac-x64.dmg` |
 
-Release assets include SHA256 checksums and matching video editor source code (`tangram-cut-VERSION-source.zip`). See [all releases](https://github.com/Even1997/tangram-studio/releases) for macOS ZIP packages. There is currently no official Linux installer.
+Versions through v0.9.3 keep their original filenames. Match the platform and architecture in the filename. Release assets include SHA256 checksums and matching video editor source code (`tangram-cut-VERSION-source.zip`). See [all releases](https://github.com/Even1997/tangram-studio/releases) for macOS ZIP packages. There is currently no official Linux installer.
 
 All three platform packages use the same version of the source. The macOS packages are ad-hoc signed and have not been notarized by Apple.
 
 - **Windows:** Run the EXE and follow the installer. The package has no commercial code signature, so Windows may show an unknown-publisher warning. Verify the download source and checksum.
-- **Mac:** Open the DMG for your processor and drag `Tugou.app` into Applications. The app currently uses ad-hoc signing and is not notarized by Apple. If macOS blocks the first launch, verify the source and follow the system's Privacy & Security instructions.
-- **Updates:** Save your project first. With automatic checks enabled, Tangram Studio checks at startup and every 30 minutes while running. You can also check manually in Settings → Updates (设置 → 更新). A new version triggers a dialog and keeps an update entry available. “Skip this version” silences only that version; newer versions can still notify you. Installation requires confirmation. On Mac, save and quit before replacing the app manually. Reconnect your MCP client after upgrading.
+- **Mac:** Open the DMG for your processor and drag `Tangram Studio.app` into Applications. The app currently uses ad-hoc signing and is not notarized by Apple. If macOS blocks the first launch, verify the source and follow the system's Privacy & Security instructions.
+- **Updates:** Save your project first. With automatic checks enabled, Tangram Studio checks at startup and every 30 minutes while running. You can also check manually in Settings → Updates (设置 → 更新). A new version triggers a dialog and keeps an update entry available. “Skip this version” silences only that version; newer versions can still notify you. Installation requires confirmation. On Mac, save and quit before replacing the app manually. After the first upgrade to the new app name, replace the old MCP client entry with the configuration from Settings.
 
-Older Tugou builds on macOS may fail to check for updates after the repository rename. Save your work, quit, and replace the app with the DMG for your Mac from the [releases page](https://github.com/Even1997/tangram-studio/releases).
+On macOS, versions through v0.9.3 look for the old DMG filename. For the first upgrade, save and quit, then download the matching DMG from [Releases](https://github.com/Even1997/tangram-studio/releases). The new app has a different name, so it can sit alongside the old copy. Launch only `Tangram Studio.app`. Existing installations keep their data directory.
 
 ## First steps
 
@@ -113,11 +113,11 @@ MCP supplies tools and rules; the AI client handles planning, questions, and exe
 
 ## Data, connectivity, and limitations
 
-**Local data.** Projects, assets, font projects, and tasks are stored locally. Installed builds use the following default workspace locations; Settings → Files & storage (设置 → 文件与存储) shows the actual directory. Development previews use a separate data directory.
+**Local data.** Projects, assets, font projects, and tasks are stored locally. Fresh installs use the following default workspace locations; upgrades keep the existing directory. Settings → Files & storage (设置 → 文件与存储) shows the actual directory. Development previews use a separate data directory.
 
 ```text
-Windows  %APPDATA%\TugouIndependent\workspace
-macOS    ~/Library/Application Support/TugouIndependent/workspace
+Windows  %APPDATA%\Tangram Studio\workspace
+macOS    ~/Library/Application Support/Tangram Studio/workspace
 ```
 
 Before backing up, save and quit Tangram Studio, then copy the entire user data directory, not just the project JSON. The desktop main process stores API keys through the operating system's encryption interface. When calling cloud models, prompts and reference images are sent to the configured provider.

@@ -217,7 +217,7 @@ class LocalAIService {
     this.statusRequest ??= this.runtime().then(runtime=>this.publicRuntime(runtime)).catch(e=>({
         configured: false,
         message: e.safeMessage || "本地组件不可用，请重新选择目录",
-      })).then(async status=>({...status,cleanup:await this.cleanup.status(),downloadFolder:path.join(path.dirname(this.root),'components','tugou-components')})).finally(()=>{this.statusRequest=null;});
+      })).then(async status=>({...status,cleanup:await this.cleanup.status(),downloadFolder:await require('./runtime-install.cjs').componentFolder(path.join(path.dirname(this.root),'components'))})).finally(()=>{this.statusRequest=null;});
     return this.statusRequest;
   }
   async resolveRuntime(settings, snapshot, size) {

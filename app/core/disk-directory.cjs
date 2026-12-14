@@ -5,14 +5,14 @@ const {safePath, atomicWrite} = require('./storage.cjs');
 
 const privateName = '.tugou-project';
 const tempPrefix = '.tugou-write-';
-const workExtensions = {canvas:'.tugou-canvas', layers:'.tugou-layers', ppt:'.tugou-ppt', word:'.docx', excel:'.xlsx'};
+const workExtensions = {canvas:'.tangram-canvas', layers:'.tangram-layers', ppt:'.tangram-ppt', word:'.docx', excel:'.xlsx'};
 const extensions = {
   image: ['png','jpg','jpeg','webp','gif','bmp','avif'],
   video: ['mp4','webm','mov','m4v','mkv','avi'], audio: ['mp3','wav','ogg','m4a','flac','weba','aac'],
   text: ['txt','md','csv','json','srt','vtt','log','yaml','yml'], model: ['obj','fbx'],
 };
 function typeOf(name) {
-  const ext = path.extname(name).toLowerCase();
+  const ext = path.extname(name).toLowerCase().replace(/^\.tugou-/,'.tangram-');
   return Object.keys(workExtensions).find(k=>workExtensions[k]===ext) ||
     Object.keys(extensions).find(k=>extensions[k].includes(ext.slice(1))) || 'file';
 }
@@ -229,7 +229,7 @@ async function operate(root,action,payload) {
   const targetDir=action==='rename'?parentOf(rel):parent;
   if(targetDir&&within(targetDir,rel))throw Error('不能将文件夹放到自身或其子目录');
   let name=action==='rename'?validName(payload.name):leaf(rel);
-  const workExt=workExtensions[typeOf(rel)];
+  const workExt=workExtensions[typeOf(rel)] && path.extname(rel).toLowerCase();
   if(action==='rename'&&workExt&&!(await fs.stat(file)).isDirectory()){
     if(!path.extname(name))name+=workExt;
     if(!name.toLowerCase().endsWith(workExt))throw Error('此作品的文件扩展名应为 '+workExt);

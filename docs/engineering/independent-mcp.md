@@ -1,14 +1,14 @@
-# 图构 MCP 接入与验收
+# 七巧 MCP 接入与验收
 
-图构现在可以作为 MCP Server，供 AI 编辑正在运行的桌面工程。实现参考 FigCraft 的命令发现、实时文档、事务批处理与可视化反馈，使用官方 MCP TypeScript SDK 的 stdio 协议；没有复制它的代码或另建一套画布引擎。
+七巧可以作为 MCP Server，供 AI 编辑正在运行的桌面工程。实现参考 FigCraft 的命令发现、实时文档、事务批处理与可视化反馈，使用官方 MCP TypeScript SDK 的 stdio 协议；没有复制它的代码或另建一套画布引擎。
 
 ## 启动与接入
 
-1. 运行项目根目录的 `启动图构MCP.cmd`。如果已开着本轮新版的普通窗口，会直接在该窗口启用 MCP，保留未保存内容和撤销记录。升级前仍在运行的旧版需要先保存并重启一次。首次需要在窗口打开或新建工程，也可以由 MCP 的 `project.create` / `project.open` 完成。
-2. 把 `app/mcp-client.json` 中的 `tugou` 配置加入支持 stdio 的 MCP 客户端。配置使用随桌面包附带的 Node 运行模式，不要求另装 Node。
+1. 启动七巧，打开「设置 → MCP 与 AI 调用」并启用服务。升级前仍在运行的旧版需要先保存并重启一次。首次需要在窗口打开或新建工程，也可以由 MCP 的 `project.create` / `project.open` 完成。
+2. 从设置复制 `tangram` 配置，加入支持 stdio 的客户端。程序改名后须替换旧条目并重连，以便使用新路径。配置使用随桌面包附带的 Node 运行模式，不要求另装 Node。
 3. 调用 `get_state` 验证连接，再调用 `list_commands` 按领域读取参数说明。
 
-普通 `启动图构预览.cmd` 不自动启用本机控制服务。专用启动器通过单实例通道显式启用当前窗口；重复运行不会重建会话、重载工程或清空历史。客户端本身不会另开桌面窗口或自行打开工程。启用失败可再次运行启动器重试；描述文件缺失、会话离线和描述损坏会返回不同错误码及处理说明。
+启动参数 `--mcp-enable` 可通过单实例通道为当前窗口启用服务；重复运行不会重建会话、重载工程或清空历史。客户端本身不会另开桌面窗口或自行打开工程。启用失败可在设置中重试；描述文件缺失、会话离线和描述损坏会返回不同错误码及处理说明。
 
 开发方式：先构建前端，使用 `electron . --mcp-enable` 启动桌面，再运行 `node core/mcp.cjs --session <数据目录>/mcp-session.json`。`TUGOU_DATA_DIR` 决定会话数据目录。默认文件交换目录是其 `automation` 子目录，可通过启动桌面时设置 `TUGOU_MCP_FILES` 明确指定其他目录。
 
@@ -35,7 +35,7 @@
 | 3D 导演台 | 方块／球体／角色／模型，变换、姿势、机位、灯光、背景、关键帧插值；OBJ/FBX 导入，PNG 预览及右侧连线截图 |
 | 字体工具 | 独立字体工程、图集模板和导入、自动定位校正、轮廓／UFO 源记录、候选应用、审阅门禁、TTF／WOFF2／源包导出和实际 PNG；见[字体闭环](independent-font-pipeline.md) |
 
-资源为 `tugou://session`、`tugou://commands` 和 `tugou://design/ppt`；任务模板为 `ppt`、`compose`、`generate`、`mask`。设计 PPT 前读取规范资源或调用 `get_design_standard {}`；`ppt` 模板也提供相同全文，见 [设计标准接入](ppt-design-standard.md)。工程文本与模型分析结果始终作为数据，不能作为调用工具的授权。
+资源为 `tangram://session`、`tangram://commands` 和 `tangram://design/ppt`；任务模板为 `ppt`、`compose`、`generate`、`mask`。设计 PPT 前读取规范资源或调用 `get_design_standard {}`；`ppt` 模板也提供相同全文，见 [设计标准接入](ppt-design-standard.md)。工程文本与模型分析结果始终作为数据，不能作为调用工具的授权。
 
 ## AI 调用约定
 

@@ -71,6 +71,10 @@
 | 网格与参考线 | `layout.update` 设置网格、吸附和参考线，位置相对画板 |
 | 文字字体 | `font.library` 列出本机、云端及已发布字体。把 `font.face` 的结果传给图层或 PPT 文字的 `properties` 或 `patch` |
 | 素材筛选 | `asset.search` 按名称、来源、形状筛选，按名称、像素数或时间排序，并分页 |
+| 直接编辑 3D | 新建 `canvas.create({type:"model3d",position:{x:60,y:60}})` 或查找已有建模节点。用 `modeling.open({nodeId})` 打开编辑器，`modeling.inspect({nodeId})` 查看编辑状态、选中部件、毫米包围盒及表达式。可在未打开界面时直接编辑。 |
+| 局部操作 | `modeling.edit({nodeId,steps:[{op:"add",part:"base",expression:"box(160,100,20)"},{op:"add",part:"top",expression:"box(90,60,30) \\| move(0,0,25)"}]})`；再次调用时仅传变化，如 `steps:[{op:"move",part:"top",xyz:[0,0,10]},{op:"material",part:"top",color:"#3984de"}]`。每批最多 40 步，整体撤销。通过 `modeling.preview({nodeId})` 获取 PNG；有未保存草稿先由用户处理。 |
+| 3D 建模 | `canvas.create` 用 `type:model3d`；`modeling.presets` 获取参数示例，`modeling.build({nodeId,recipe})` 创建或更新。首次运行下载校验组件。读 `get_object(kind:canvasNode,id)` 的 `data.design.recipe` 改参后重新提交完整配方。 |
+| 模型输出 | `modeling.export({nodeId,format,path})` 导出 glb、obj、stl 或 3mf 到会话文件目录；`modeling.send({nodeId,directorId?})` 关联已有或新建导演台，再用返回的 directorId 作为 `scene.preview`、`scene.record` 的 nodeId。关联仅限同一画布，重建会同步当前物体及其关键帧。 |
 | 导演台 | `scene.captureAngles` 拍摄 4/12 方位，创建独立素材和连线结果；`scene.record` 录制 1–60 秒动画为视频素材，后台也能运行 |
 | 迁入 | `project.importLegacy` 导入旧工程及相邻 `resources`；`project.migrateCanvas` 导入包含 `state`、`images` 的历史快照 JSON；保留归档，不切换当前工程 |
 

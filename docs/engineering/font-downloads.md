@@ -7,8 +7,8 @@
 - 字体或粗细列表中，云朵表示该字重尚未下载。点击云朵或选择该项，即下载并应用；下载中显示圆形真实进度，校验完成后图标消失。
 - 每个字重独立缓存。切换字重不会下载整个系列；失败可重试，中断保留部分文件用于续传。下载失败不替换当前文字的字体，也不伪造成功。
 - “离线可用”指联网下载成功后可离线排版、重开工程和导出。没有缓存的字体不能在断网时首次下载。
-- Windows 默认位置：`%APPDATA%\TugouIndependent\workspace\font-cache`。
-- Mac 默认位置：`~/Library/Application Support/TugouIndependent/workspace/font-cache`。
+- Windows 全新安装默认位置：`%APPDATA%\Tangram Studio\workspace\font-cache`。
+- Mac 全新安装默认位置：`~/Library/Application Support/Tangram Studio/workspace/font-cache`。
 - 自定义 `TUGOU_DATA_DIR` 时使用其下的 `workspace/font-cache`。在「设置 → 文件与存储」可打开实际数据目录。字体缓存不安装到系统，普通浏览器缓存清理不会删除它，软件升级沿用该目录。
 - 打开已有工程或预览/导出时，按需获取其中引用的字体。离线缺失会报告错误，不用替代字体悄悄导出。跨机器使用需在目标机器下载相同字体。
 

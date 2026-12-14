@@ -57,6 +57,8 @@ import {CanvasContext,ContentNode,GroupNode} from './canvas-nodes.jsx';
 import {connectionVideoProtocol} from '../core/video-settings.cjs';
 import {WorkflowSettings} from './workflow-settings.jsx';
 import {MediaPreview} from './media-preview.jsx';
+import {ModelStudio} from './model-studio.jsx';
+import {updateModel,toDirector} from '../core/modeling.cjs';
 import {SceneView} from './scene-view.jsx';
 import {groupNodes,ungroupNodes,fitGroups} from '../core/canvas-groups.cjs';
 import {layoutSelection,arrangeNodes} from '../core/canvas-layout.cjs';
@@ -137,7 +139,7 @@ function CanvasSnapGuides({ guides }) {
   );
 }
 
-function CanvasWorkspace({
+function CanvasWorkspace({modelRequest,onModelOpened,
   projectId,
   document,
   change,
@@ -219,6 +221,7 @@ function CanvasWorkspace({
   const [paintSession,setPaintSession]=useState(null);
   const [angleSource,setAngleSource]=useState(null);
   const [sceneNode,setSceneNode]=useState(null);
+  useEffect(()=>{if(modelRequest){setSceneNode(modelRequest.id);onModelOpened();}},[modelRequest]);
   const [mediaTool,setMediaTool]=useState(null);
   const [zoom, setZoom] = useState(graph.viewport.zoom);
   const [submittingIds,setSubmittingIds]=useState(new Set()),pendingSubmissions=useRef(new Set());
@@ -661,7 +664,7 @@ function CanvasWorkspace({
   };
   const compiled = useMemo(() => {
     if (!['recipe','imageTool'].includes(node?.type)&&!workflowTypes.includes(node?.type)) return null;
-    if(node.type==='director')return null;
+    if(['director','model3d'].includes(node.type))return null;
     try {
       return {
         result: (node.type==='imageTool'?compileTool:node.type==='recipe'?compileNode:compileWorkflow)(
@@ -833,7 +836,7 @@ function CanvasWorkspace({
             <>
               {(selected.length>0||edges.some(edge=>edge.selected))&&<div className="canvas-selection-bar" role="toolbar" aria-label="选中节点操作">
                 {selected.length>1&&<span className="canvas-selection-count">已选 {selected.length} 项</span>}
-                {(node&&(['recipe','imageTool'].includes(node.type)||(workflowTypes.includes(node.type)&&node.type!=='director')))&&<Button
+                {(node&&(['recipe','imageTool'].includes(node.type)||(workflowTypes.includes(node.type)&&!['director','model3d'].includes(node.type))))&&<Button
                   primary
                   icon="generate"
                   disabled={disabled||submittingIds.has(node.id)||Boolean(activeTask)||Boolean(compiled?.error)}
@@ -843,6 +846,7 @@ function CanvasWorkspace({
                 </Button>}
                 {activeTask&&<Button iconOnly icon="stop" onClick={()=>run(async()=>{await window.tugou.cancelTask(activeTask.id);await refreshTasks();})}>{node?.type==='imageTool'?'取消处理':'取消生成'}</Button>}
                 {node&&['image','config'].includes(node.type)&&<Button iconOnly icon="matrix" disabled={disabled||Boolean(activeTask)} onClick={()=>setMatrixNodeId(node.id)}>矩阵跑图</Button>}
+                {node?.type==='model3d'&&<Button iconOnly icon="layers" onClick={()=>setSceneNode(node.id)}>打开 3D 建模</Button>}
                 {node?.type==='director'&&<Button iconOnly icon="camera" onClick={()=>setSceneNode(node.id)}>打开导演台</Button>}
                 {selectedMedia&&<><Button iconOnly icon="tools" onClick={()=>setMediaTool({asset:selectedMedia,nodeId:node.id})}>媒体工具</Button><Button iconOnly icon="export" onClick={()=>run(()=>window.tugou.exportAsset(projectId,current.current.document,selectedMedia.id))}>导出媒体</Button></>}
                 {node?.type==='panorama'&&node.data.outputAssetId&&<Button iconOnly icon="camera" onClick={()=>setSceneNode(node.id)}>环视全景</Button>}
@@ -1064,7 +1068,7 @@ function CanvasWorkspace({
               onNodeDoubleClick={(event,n)=>{
                 const el=event.target instanceof Element?event.target:event.target?.parentElement;
                 if(!el||el.closest('.node-media-preview,.node-result-preview,.node-text,.node-text-editor,.group-caption,.react-flow__handle,.react-flow__resize-control,input,textarea,select,button,a,img,video,audio,[contenteditable="true"],.ant-select,.ant-input,.ant-input-affix-wrapper'))return;
-                if((n.type==='director'||(n.type==='panorama'&&n.data.outputAssetId))&&!el.closest('.node-caption,.desk-heading')){setSceneNode(n.id);return;}
+                if((['model3d','director'].includes(n.type)||(n.type==='panorama'&&n.data.outputAssetId))&&!el.closest('.node-caption,.desk-heading')){setSceneNode(n.id);return;}
                 flyToNode(n.id);
               }}
               onConnectEnd={(event,state)=>{
@@ -1294,7 +1298,7 @@ function CanvasWorkspace({
                 {node.type==='group'&&<label>分组名称<Input aria-label="分组名称" disabled={disabled} value={node.data.name} onChange={e=>patchNode({name:e.target.value})}/></label>}
                 {node.type==='imageTool'&&<CanvasToolSettings projectId={projectId} change={next=>change({...next,tugouCanvas:{...next.tugouCanvas,viewport:flow.getViewport()}})} key={`tool-${node.id}`} node={node} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)}/>}
                 {workflowTypes.includes(node.type)&&<WorkflowSettings node={node} compiled={compiled?.result} videoProtocol={connectionVideoProtocol(connection,compiled?.result?.model||node.data.model||connection?.videoModel)} sharedModel={node.type==='video'||node.type==='config'&&node.data.mode==='video'?connection?.videoModel:connection?.model} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)} run={run} openScene={()=>setSceneNode(node.id)} openPanorama={()=>setSceneNode(node.id)}/>}
-                {workflowTypes.includes(node.type)&&node.type!=='director'&&(compiled.error?<p role="alert">{compiled.error}</p>:<details><summary>合成提示词</summary><PromptPreview document={document} result={compiled.result}/></details>)}
+                {workflowTypes.includes(node.type)&&!['director','model3d'].includes(node.type)&&(compiled.error?<p role="alert">{compiled.error}</p>:<details><summary>合成提示词</summary><PromptPreview document={document} result={compiled.result}/></details>)}
                 {node.type === "asset" && (
                   <label>
                     参考图职责
@@ -1425,6 +1429,15 @@ function CanvasWorkspace({
       }}/>}
       {sceneNode&&(()=>{
         const n=nodes.find(n=>n.id===sceneNode);if(!n)return null;
+        if(n.type==='model3d')return <ModelStudio key={n.id+':'+(n.data.design?.resource||'')} node={n} directors={nodes.filter(o=>o.type==='director')} close={()=>setSceneNode(null)}
+          apply={(design,send,directorId)=>{
+            const latest=current.current;
+            if(latest.nodes.find(o=>o.id===n.id)?.data.design?.resource!==n.data.design?.resource)throw Error('模型已在其他位置更新，请重新打开');
+            const next=updateModel(latest.nodes,n.id,design);
+            const result=send?toDirector(next,n.id,directorId):null;
+            commit(result?.nodes||next,latest.edges);
+            setSceneNode(result?.directorId||null);
+          }}/>;
         const panorama=n.type!=='director',scene=n.data.scene||workflowNode('director',{x:0,y:0}).data.scene;
         const ids=panorama?[n.data.outputAssetId||n.data.assetId]:edges.filter(e=>e.target===n.id).map(e=>{const src=nodes.find(x=>x.id===e.source);return src?.data.outputAssetId||src?.data.assetId;});
         const backgrounds=ids.map(id=>document.assets.find(a=>a.id===id)).filter(a=>a&&(!a.kind||a.kind==='image'));

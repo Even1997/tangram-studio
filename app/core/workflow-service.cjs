@@ -40,6 +40,14 @@ async function call(settings,route,signal,body,version){
   return response;
 }
 async function json(response){try{return JSON.parse((await boundedBytes(response,32*1024*1024)).toString());}catch{throw fail('模型响应不是有效 JSON');}}
+async function textCompletion(settings,content,signal){
+  const {model}=settings,responses=settings.textApiMode==='responses';
+  const body=responses?{model,input:[{role:'user',content:content.map(c=>c.type==='text'?{type:'input_text',text:c.text}:{type:'input_image',image_url:c.image_url.url})}],stream:false}:{model,messages:[{role:'user',content}],stream:false};
+  const payload=await json(await call(settings,responses?'/responses':'/chat/completions',signal,body));
+  const text=responses?(payload.output_text||payload.output?.flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('\n')):payload.choices?.[0]?.message?.content;
+  if(typeof text!=='string'||!text.trim())throw fail('文本模型未返回文本');
+  return text;
+}
 class WorkflowService{
   constructor(projects,connections,tasks,inspectImage){Object.assign(this,{projects,connections,tasks,inspectImage});this.root=projects.root;}
   async start(projectId,document,nodeId){
@@ -100,9 +108,7 @@ class WorkflowService{
       const uri=r=>`data:${r.mimeType};base64,${r.bytes.toString('base64')}`;
       if(c.mode==='text'){
         const content=[{type:'text',text:c.prompt},...refs.map(r=>({type:'image_url',image_url:{url:uri(r)}}))];
-        const responses=settings.textApiMode==='responses';
-        const payload=await json(await call(settings,responses?'/responses':'/chat/completions',signal,responses?{model,input:[{role:'user',content:content.map(c=>c.type==='text'?{type:'input_text',text:c.text}:{type:'input_image',image_url:c.image_url.url})}],stream:false}:{model,messages:[{role:'user',content}],stream:false}));
-        const text=responses?(payload.output_text||payload.output?.flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('\n')):payload.choices?.[0]?.message?.content;if(typeof text!=='string'||!text.trim())throw fail('文本模型未返回文本');
+        const text=await textCompletion(settings,content,signal);
         assets.push({kind:'text',text,name:(label||'文本')+' · 结果'});
       }else if(c.mode==='video'){
         assets.push(await generateVideo({root:this.root,settings,body:videoRequest,call,json,signal,stage,journal,persist:()=>this.tasks.persist(),
@@ -138,5 +144,5 @@ class WorkflowService{
     return {id:task.id};
   }
 }
-module.exports={WorkflowService};
+module.exports={WorkflowService,textCompletion};
 

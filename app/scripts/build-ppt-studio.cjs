@@ -54,7 +54,7 @@ async function buildPptStudio({output, privateKey, version = descriptor.version,
   const zip=new JSZip();
   for(const [name,bytes] of files) zip.file(name,bytes,{date:new Date('2000-01-01T00:00:00Z')});
   const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',compressionOptions:{level:8}});
-  const name='tugou-ppt-api2-'+version+'.zip';
+  const name='tangram-studio-ppt-api2-'+version+'.zip';
   await fs.mkdir(output,{recursive:true});
   await fs.writeFile(path.join(output,name),bytes);
   const offer = {name,version,sha256:sha256(bytes),bytes:bytes.length,mcp};

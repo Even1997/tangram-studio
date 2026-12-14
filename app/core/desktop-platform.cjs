@@ -1,4 +1,9 @@
 const path=require('node:path');
+function userDataDirectory(appData){
+  const current=path.join(appData,'Tangram Studio'),legacy=path.join(appData,'TugouIndependent');
+  const {existsSync}=require('node:fs');
+  return !existsSync(current)&&existsSync(legacy)?legacy:current;
+}
 function windowChrome(platform){
   return platform==='darwin'?{titleBarStyle:'hidden',trafficLightPosition:{x:16,y:20}}:{frame:false};
 }
@@ -19,4 +24,4 @@ function defaultProjectParents({packaged,platform,executable,source,documents}){
   if(packaged&&platform==='darwin'&&(paths.basename(parent)==='Applications'||executable.includes('/AppTranslocation/')))return [documents];
   return [...new Set([parent,documents])];
 }
-module.exports={windowChrome,initialWindowBounds,installedForUpdates,defaultProjectParents};
+module.exports={userDataDirectory,windowChrome,initialWindowBounds,installedForUpdates,defaultProjectParents};

@@ -7,7 +7,7 @@ const { decryptLegacyConnection } = require('../core/legacy-connection.cjs');
 const { readLegacyCanvas } = require('../core/legacy-canvas-source.cjs');
 const { migrateCanvases } = require('../core/legacy-canvas.cjs');
 app.setName('七巧·Tangram Studio');
-app.setPath('userData', path.join(app.getPath('appData'),'TugouIndependent'));
+app.setPath('userData', require('../core/desktop-platform.cjs').userDataDirectory(app.getPath('appData')));
 if (!app.requestSingleInstanceLock()) app.exit(1);
 else app.whenReady().then(async () => {
   const source = path.join(app.getPath('appData'),'CanvasStudio');

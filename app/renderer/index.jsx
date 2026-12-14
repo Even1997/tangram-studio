@@ -486,6 +486,12 @@ function App() {
     const result=action==='create'?pages.create(loaded,kind,name):action==='duplicate'?pages.duplicate(loaded,kind,id):{document:action==='rename'?pages.rename(loaded,kind,id,name):pages.remove(loaded,kind,id)};
     if(change(suspendPages(result.document))===false)throw Error('请等待当前操作完成');setLayerSelection([]);return result.id;
   };
+  const [modelRequest,setModelRequest]=useState(null);
+  const openModel=id=>{
+    const model=id||present.current.document.tugouCanvas?.nodes.findLast(n=>n.type==='model3d')?.id;
+    if(!model){addToCanvas('model3d');return;}
+    setModelRequest({id:model});setWorkspace('canvas');
+  };
   const addToCanvas = (type, id) => {
     const doc = present.current.document, graph = doc.tugouCanvas || emptyCanvas();
     const anchors = toolSession?.projectId === present.current.id
@@ -496,6 +502,7 @@ function App() {
       y: anchors.length ? Math.min(...anchors.map(n=>n.position.y)) + index * 400 : 60 + (graph.nodes.length + index) * 35,
     }));
     if(change({...doc,tugouCanvas:{...graph,nodes:[...graph.nodes,...nodes]}}) === false)return;
+    if(type==='model3d')setModelRequest({id:nodes[0].id});
     setToolSession(null);
     setWorkspace("canvas");
   };
@@ -851,7 +858,7 @@ function App() {
       await refresh();setNotice('项目已删除');
     }finally{busyRef.current=false;setBusy(false);}
   };
-  useAutomation({present,history,seenResults,busyRef,dirtyRef,workspace,layerSelection,change,travel,markDirty,refresh,folder,openOffice,
+  useAutomation({openModel,present,history,seenResults,busyRef,dirtyRef,workspace,layerSelection,change,travel,markDirty,refresh,folder,openOffice,
     flushSave:()=>autosave.queue.flush(),
     setRecord,setBusy,setWorkspace,setLayerSelection,moduleId,recipeId,setModuleId,setRecipeId,activatePage,pageDocument,prepareRecord,
     resetPanels:()=>{setModuleId(null);setRecipeId(null);setToolSession(null);setDetailsSession(null);setAnalysisOpen(false);setAnalysisSource(null);}});
@@ -1046,7 +1053,7 @@ function App() {
   return (
     <BrandKitProvider value={brandKitValue}>
     <div className={"app-shell workspace-" + workspace}>
-      <StudioHeader
+      <StudioHeader onOpenModel={()=>openModel()}
         onOpenCut={openCut} cutPending={cutPendingText}
         help={()=>setHelpOpen(true)}
         openGithub={() => run(() => api.settings('sourcePage'))}
@@ -1202,7 +1209,7 @@ function App() {
                   addToCanvas={addToCanvas}
                 />
               ) : workspace === "canvas" ? (
-                <InfiniteCanvas
+                <InfiniteCanvas modelRequest={modelRequest} onModelOpened={()=>setModelRequest(null)}
                   key={record.id+':'+pages.group(record.document,'canvas').activeId}
                   projectId={record.id}
                   openConnection={()=>setConnectionOpen(true)}

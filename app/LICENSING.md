@@ -10,6 +10,10 @@
 
 分发时应依 Apache-2.0 第 4 节保留适用的版权、署名和 NOTICE，附带许可证，标明修改。来源署名为“图构（Tugou）／Even”，不额外要求在产品首页展示标志。
 
+## 可选 3D 建模组件
+
+建模时从 jsDelivr 下载 npm 发布的 [Sculta 0.4.6](https://www.npmjs.com/package/sculta-3d/v/0.4.6) 的 WebAssembly 文件，按 SHA-256 校验后由独立进程加载。作者 wrong-nebula，采用 [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html)，见 [npm 标注的源码提交](https://github.com/wrong-nebula/sculta/tree/c2d1aa94b5be42c4445678d0114efd30eaaed51a)。该引擎不包含在安装包中，也不属于七巧自有代码的授权范围。若另行打包、镜像或修改分发该组件，须核对组合发行边界、许可声明和对应源码提供要求。
+
 ## 第三方与历史内容
 
 本授权仅适用于 Even 有权授权的项目自有部分，不覆盖依赖库、模型、运行时、第三方代码和素材的原有许可。依赖声明由构建生成于 dist/THIRD_PARTY_NOTICES.txt；可选组件许可位于 runtime/component-notices；随附 Electron 等组件的许可也须保留。

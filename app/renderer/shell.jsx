@@ -24,7 +24,7 @@ export function StudioHeader({
   onCreateTab,
   drawerOpen = false,
   canToggleDrawer = false,
-  onToggleDrawer, onOpenCut, cutPending,
+  onToggleDrawer, onOpenCut, onOpenModel, cutPending,
   busy,
   dirty,
   saveState,
@@ -219,6 +219,7 @@ export function StudioHeader({
             </ToolPopover>
           )}
 
+          {record&&onOpenModel&&<Button icon="layers" disabled={busy} onClick={onOpenModel} title="打开 3D 编辑器">3D 编辑</Button>}
           {record&&onOpenCut&&<Button icon="cut" disabled={busy||cutPending} onClick={onOpenCut} title="查看当前项目的剪辑目录">剪辑</Button>}
           {tabs.length > 0 && <span className="studio-tab-sep" aria-hidden="true" />}
 

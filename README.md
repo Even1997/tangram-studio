@@ -61,19 +61,19 @@
 
 | 平台 | 安装包 |
 | --- | --- |
-| Windows x64 | `tugou-版本号-win-x64.exe` |
-| macOS 13+ · Apple Silicon（M 系列） | `tugou-版本号-mac-arm64.dmg` |
-| macOS 13+ · Intel | `tugou-版本号-mac-x64.dmg` |
+| Windows x64 | `tangram-studio-版本号-win-x64.exe` |
+| macOS 13+ · Apple Silicon（M 系列） | `tangram-studio-版本号-mac-arm64.dmg` |
+| macOS 13+ · Intel | `tangram-studio-版本号-mac-x64.dmg` |
 
-发布页还提供 SHA256 校验文件和对应的剪辑源码 `tangram-cut-版本号-source.zip`。如需 Mac ZIP，可在[历史版本](https://github.com/Even1997/tangram-studio/releases)查看各版附件。当前没有正式 Linux 安装包。
+v0.9.3 及更早版本的附件保留原文件名，请按平台和芯片选择。发布页还提供 SHA256 校验文件和对应的剪辑源码 `tangram-cut-版本号-source.zip`。如需 Mac ZIP，可在[历史版本](https://github.com/Even1997/tangram-studio/releases)查看各版附件。当前没有正式 Linux 安装包。
 
 三个平台的安装包使用同一版本源码。Mac 包使用临时签名，尚未经过 Apple 公证。
 
 - **Windows：**运行 EXE，按安装向导操作。当前安装包没有商业代码签名，系统可能提示未知发布者，请核对下载来源和校验值。
-- **Mac：**打开对应芯片的 DMG，将 `Tugou.app` 拖入 Applications 后运行。当前为 ad-hoc 签名，尚未完成 Apple 公证；首次打开若被拦截，请在确认来源后按系统「隐私与安全性」提示处理。
-- **升级：**先保存工程。开启自动检查后，每次启动和运行中每 30 分钟检查新版，也可在「设置 → 更新」手动检查。发现新版会弹窗并保留更新入口；选择「跳过此版本」只屏蔽该版本，更高版本仍会提醒；安装由用户确认，Mac 需保存退出后手动替换应用。升级后请重连 MCP 客户端。
+- **Mac：**打开对应芯片的 DMG，将 `Tangram Studio.app` 拖入 Applications 后运行。当前为 ad-hoc 签名，尚未完成 Apple 公证；首次打开若被拦截，请在确认来源后按系统「隐私与安全性」提示处理。
+- **升级：**先保存工程。开启自动检查后，每次启动和运行中每 30 分钟检查新版，也可在「设置 → 更新」手动检查。发现新版会弹窗并保留更新入口；选择「跳过此版本」只屏蔽该版本，更高版本仍会提醒；安装由用户确认，Mac 需保存退出后手动替换应用。首次升级到新程序名后，请从设置重新复制 MCP 配置，替换客户端里的旧命令路径。
 
-使用旧版土狗的 Mac 用户如遇检查更新失败，可从[正式发布页](https://github.com/Even1997/tangram-studio/releases)下载对应芯片的 DMG，保存工程、退出应用后替换。
+Mac v0.9.3 及更早版本只识别旧文件名。首次升级到新命名版本时，请保存工程并退出，从[正式发布页](https://github.com/Even1997/tangram-studio/releases)手动下载对应芯片的 DMG。新旧应用可能同时留在「应用程序」文件夹里，之后请只启动 `Tangram Studio.app`。
 
 ## 第一次使用
 
@@ -116,11 +116,11 @@ MCP 提供工具和规则，实际规划、询问与执行由 AI 客户端负责
 
 ## 数据、联网与功能边界
 
-**本机数据。**工程、资源、字体项目和任务保存在本机。安装版默认工作区如下，也可在「设置 → 文件与存储」查看实际目录；开发预览使用独立数据目录。
+**本机数据。**工程、资源、字体项目和任务保存在本机。旧版升级沿用原数据目录。全新安装的默认工作区如下，也可在「设置 → 文件与存储」查看实际目录；开发预览使用独立数据目录。
 
 ```text
-Windows  %APPDATA%\TugouIndependent\workspace
-macOS    ~/Library/Application Support/TugouIndependent/workspace
+Windows  %APPDATA%\Tangram Studio\workspace
+macOS    ~/Library/Application Support/Tangram Studio/workspace
 ```
 
 备份前保存并退出七巧，复制整个用户数据目录，不要只复制工程 JSON。API Key 由桌面主进程通过系统加密接口保存；调用云端模型时，提示词与参考图会发送给配置的供应商。

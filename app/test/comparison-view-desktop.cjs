@@ -7,7 +7,7 @@ fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...requir
 let starts=0,dialogCalls=0,transport,finished=false;
 let pickerFiles=[],pickerOptions;dialog.showOpenDialog=async(_window,options)=>{dialogCalls++;pickerOptions=options;return {canceled:pickerFiles.length===0,filePaths:pickerFiles};};
 const {LocalAIService}=require(path.join(source,'core/local-ai.cjs')),{RuntimeInstaller}=require(path.join(source,'core/runtime-install.cjs'));
-LocalAIService.prototype.status=async function(){return {configured:false,models:[],cutout:false,cutoutModels:[],downloadFolder:path.join(profile,'components','tugou-components')};};
+LocalAIService.prototype.status=async function(){return {configured:false,models:[],cutout:false,cutoutModels:[],downloadFolder:path.join(profile,'components','tangram-components')};};
 RuntimeInstaller.prototype.execute=async function(){starts++;throw Error('UI browsing must not install components');};
 const report={checks:[],errors:[]};const check=(s,v)=>{assert.ok(v,s);report.checks.push(s);console.log('PASS '+s);};
 const finish=code=>{if(finished)return;finished=true;report.installerStarts=starts;fs.writeFileSync(path.join(out,'desktop-report.json'),JSON.stringify(report,null,2));transport?.close();app.exit(code);};

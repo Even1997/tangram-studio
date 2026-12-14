@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -19,7 +21,31 @@ export function actor(object){
   }else mesh=new THREE.Mesh(object.kind==='sphere'?new THREE.SphereGeometry(.5,24,16):new THREE.BoxGeometry(1,1,1),material);
   mesh.position.set(...object.position);mesh.rotation.set(...object.rotation);mesh.scale.multiply(new THREE.Vector3(...object.scale));mesh.userData.id=object.id;return mesh;
 }
+// Metal needs reflections in both the editor and headless scene renders.
+export function studioLighting(world,renderer){
+  const room=new RoomEnvironment(),pmrem=new THREE.PMREMGenerator(renderer);
+  const environment=pmrem.fromScene(room);
+  world.environment=environment.texture;
+  room.dispose();pmrem.dispose();
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  return environment;
+}
+export async function parseModel(bytes){
+  const manager=new THREE.LoadingManager();
+  manager.setURLModifier(()=>{throw Error('建模文件不能引用外部资源');});
+  const {scene}=await new GLTFLoader(manager).parseAsync(bytes,'');
+  const bounds=new THREE.Box3().setFromObject(scene),size=bounds.getSize(new THREE.Vector3());
+  if(!Number.isFinite(size.length())||!size.length())throw Error('模型没有可渲染几何体');
+  // Keep glTF metres and Y-up. Anchor to the floor rather than normalizing every model to two units.
+  const center=bounds.getCenter(new THREE.Vector3());center.y=bounds.min.y;
+  scene.position.sub(center);
+  return scene;
+}
 export async function loadModel(resource,manager){
+  if(resource.endsWith('.glb')){
+    const loader=new THREE.FileLoader(manager).setResponseType('arraybuffer');
+    return parseModel(await loader.loadAsync('tugou-media://original/'+resource));
+  }
   const loader=resource.endsWith('.fbx')?new FBXLoader(manager):new OBJLoader(manager);
   const original=await loader.loadAsync('tugou-media://original/'+resource);
   const box=new THREE.Box3().setFromObject(original),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());

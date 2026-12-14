@@ -2,7 +2,7 @@
 const {spawn} = require('node:child_process');
 const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
 const assert = require('node:assert/strict');
-const binary = path.resolve(process.argv[2] || 'release/win-unpacked/Tugou.exe');
+const binary = path.resolve(process.argv[2] || 'release/win-unpacked/Tangram Studio.exe');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const profile=await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'tugou-package-qa-'));

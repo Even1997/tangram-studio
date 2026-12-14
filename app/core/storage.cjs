@@ -3,7 +3,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const resourcePattern = /^[a-f0-9]{64}\.(png|jpe?g|webp|gif|mp4|webm|weba|mp3|wav|ogg|m4a|flac|obj|fbx|ttf)$/;
+const resourcePattern = /^[a-f0-9]{64}\.(png|jpe?g|webp|gif|mp4|webm|weba|mp3|wav|ogg|m4a|flac|obj|fbx|glb|ttf)$/;
 const projectPattern = /^[a-f0-9-]{36}$/;
 
 // Reject junctions/symlinks as well as lexical traversal at the filesystem boundary.
@@ -116,10 +116,15 @@ function validateCanvas(graph) {
     }
     if(require('./workflow-nodes.cjs').types.includes(node.type)){
       if(typeof node.data.name!=='string'||typeof node.data.prompt!=='string'||(node.data.inputOrder!==undefined&&(!Array.isArray(node.data.inputOrder)||node.data.inputOrder.some(id=>typeof id!=='string'))))throw Error('生成节点参数格式无效');
+      if(node.type==='model3d'&&node.data.design!==undefined){
+        const design=node.data.design;
+        if(!design||!Array.isArray(design.size)||design.size.length!==3||!design.size.every(n=>Number.isFinite(n)&&n>0&&n<=1e8)||!/^([a-f0-9]{64})\.glb$/.test(design.resource)||typeof design.engine!=='string'||design.preview!==undefined&&!/^[a-f0-9]{64}\.png$/.test(design.preview))throw Error('3D 模型资源无效');
+        require('./modeling.cjs').program(design.recipe);
+      }
       const scene=node.data.scene;
       if(scene){
         const vector=v=>Array.isArray(v)&&v.length===3&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<=1e6);
-        const validObject=o=>o&&['box','sphere','character','model'].includes(o.kind)&&typeof o.id==='string'&&vector(o.position)&&vector(o.rotation)&&vector(o.scale)&&(!o.pose||Object.values(o.pose).every(Number.isFinite))&&(o.kind!=='model'||/^[a-f0-9]{64}\.(obj|fbx)$/.test(o.resource));
+        const validObject=o=>o&&['box','sphere','character','model'].includes(o.kind)&&typeof o.id==='string'&&vector(o.position)&&vector(o.rotation)&&vector(o.scale)&&(!o.pose||Object.values(o.pose).every(Number.isFinite))&&(o.kind!=='model'||/^[a-f0-9]{64}\.(obj|fbx|glb)$/.test(o.resource));
         const validCamera=c=>c&&typeof c.id==='string'&&vector(c.position)&&vector(c.target)&&Number.isFinite(c.fov)&&c.fov>=10&&c.fov<=120;
         if(!Array.isArray(scene.objects)||scene.objects.length>1000||!Array.isArray(scene.cameras)||!scene.cameras.length||scene.cameras.length>100||!scene.objects.every(validObject)||!scene.cameras.every(validCamera)||!scene.cameras.some(c=>c.id===scene.activeCamera))throw Error('3D 场景数据无效');
         if((scene.position&&!vector(scene.position))||(scene.rotation&&!vector(scene.rotation))||(scene.size&&!['1280x720','1920x1080','3840x2160','1080x1920','2048x2048'].includes(scene.size)))throw Error('3D 场景输出设置无效');

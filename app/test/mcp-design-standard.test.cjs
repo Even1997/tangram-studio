@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),net=require('node:net');
 const {Client}=require('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js');
-const appRoot=path.resolve(__dirname,'..'),uri='tugou://design/ppt';
+const appRoot=path.resolve(__dirname,'..'),uri='tangram://design/ppt';
 async function fixture(t){
   const parent=await fs.realpath(os.tmpdir()),root=await fs.mkdtemp(path.join(parent,'tugou-design-mcp-'));
   t.after(async()=>{assert.equal(path.dirname(root),parent);assert.ok(path.basename(root).startsWith('tugou-design-mcp-'));await fs.rm(root,{recursive:true,force:true});});
@@ -14,7 +14,9 @@ async function connect(t,session,script=path.join(appRoot,'core/mcp.cjs')){
 test('stdio clients discover and read one design standard through resource, tool and PPT prompt without a desktop session',async t=>{
   const root=await fixture(t),client=await connect(t,path.join(root,'missing-session.json'));
   const expected=await fs.readFile(path.join(appRoot,'core/ppt-design-standard.md'),'utf8');
-  assert.match(client.getInstructions(),/tugou:\/\/design\/ppt/);assert.match(client.getInstructions(),/get_design_standard/);
+  assert.equal(client.getServerVersion().name,'tangram');
+  assert.equal((await client.readResource({uri:'tugou://design/ppt'})).contents[0].text,expected);
+  assert.match(client.getInstructions(),/tangram:\/\/design\/ppt/);assert.match(client.getInstructions(),/get_design_standard/);
   assert.match(client.getInstructions(),/询问用户要生成哪些视觉效果图/);assert.match(client.getInstructions(),/等待用户回答/);assert.match(client.getInstructions(),/等待用户确认视觉方向/);
   assert.match(client.getInstructions(),/不是跳过流程的授权/);assert.match(client.getInstructions(),/局部编辑不重新启动选型/);
   assert.match(client.getInstructions(),/整理整体大纲与逐页内容/);assert.match(client.getInstructions(),/ppt\.content\.update/);assert.match(client.getInstructions(),/请用户确认内容/);assert.match(client.getInstructions(),/CONTENT_CONFLICT/);
@@ -46,10 +48,10 @@ test('design reads bypass the bridge while existing resources, command discovery
   }));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
   await fs.writeFile(session,JSON.stringify({version:1,port:server.address().port,token}));const client=await connect(t,session);
   await client.readResource({uri});await client.callTool({name:'get_design_standard',arguments:{}});await client.getPrompt({name:'ppt'});assert.equal(requests.length,0);
-  const stateResource=JSON.parse((await client.readResource({uri:'tugou://session'})).contents[0].text);assert.equal(stateResource.revision,'fixture-r1');
+  const stateResource=JSON.parse((await client.readResource({uri:'tangram://session'})).contents[0].text);assert.equal(stateResource.revision,'fixture-r1');
   const workflow=stateResource.pptDesignWorkflow;assert.equal(workflow.standardUri,uri);assert.match(workflow.instructions,/等待用户回答/);assert.match(workflow.instructions,/未确认前不制作正式 PPT/);
   assert.ok(client.getInstructions().startsWith(workflow.instructions));assert.match(workflow.instructions,/大纲确认后询问用户/);assert.match(workflow.instructions,/选择讲稿/);assert.match(workflow.instructions,/选择设计/);assert.match(workflow.instructions,/逐页调用 ppt\.preview 获取并查看真实 PNG 截图/);
-  const commandResource=JSON.parse((await client.readResource({uri:'tugou://commands'})).contents[0].text);assert.equal(commandResource.commands.length,require('./ppt-command-fixture.cjs').listCommands().length);assert.deepEqual(commandResource.pptDesignWorkflow,workflow);
+  const commandResource=JSON.parse((await client.readResource({uri:'tangram://commands'})).contents[0].text);assert.equal(commandResource.commands.length,require('./ppt-command-fixture.cjs').listCommands().length);assert.deepEqual(commandResource.pptDesignWorkflow,workflow);
   const catalog=await client.callTool({name:'list_commands',arguments:{domain:'ppt'}});assert.equal(catalog.structuredContent.commands.length,24);
   assert.deepEqual(catalog.structuredContent.pptDesignWorkflow,workflow);assert.deepEqual(JSON.parse(catalog.content[0].text),catalog.structuredContent);
   const state=await client.callTool({name:'get_state',arguments:{}});assert.equal(state.structuredContent.projectId,'fixture-project');assert.deepEqual(state.structuredContent.pptDesignWorkflow,workflow);assert.deepEqual(JSON.parse(state.content[0].text),state.structuredContent);

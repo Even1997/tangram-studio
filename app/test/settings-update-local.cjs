@@ -15,7 +15,7 @@ async function run(command,args,options={}){return new Promise((resolve,reject)=
    await fs.writeFile(config,`const base=require(${JSON.stringify(path.join(appRoot,'electron-builder.cjs'))});module.exports={...base,appId:'app.tugou.settings.qa.shutdown',productName:'Tugou Settings QA',executableName:'TugouSettingsQA',directories:{output:${JSON.stringify(path.join(out,folder))}},files:[...base.files,'test/settings-installed-main.cjs'],extraMetadata:{version:${JSON.stringify(version)},main:'test/settings-installed-main.cjs'},publish:[{provider:'generic',url:${JSON.stringify(feed)}}],nsis:{...base.nsis,createDesktopShortcut:false,createStartMenuShortcut:false,runAfterFinish:false}};`);
    await run(process.execPath,['node_modules/electron-builder/out/cli/cli.js','--config',config,'--win','--x64','--publish','never']);
   }
-  const old=path.join(out,'old','tugou-0.8.1-win-x64.exe');
+  const old=path.join(out,'old','tangram-studio-0.8.1-win-x64.exe');
   const args=['/S','/currentuser',`/D=${installed}`],binary=path.join(installed,'TugouSettingsQA.exe');
   await run(old,args);
   const holdEnv={...process.env};delete holdEnv.ELECTRON_RUN_AS_NODE;

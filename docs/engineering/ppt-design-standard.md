@@ -7,8 +7,8 @@
 - 设计验收要求逐页调用 `ppt.preview` 获取并查看真实 PNG，修正后重新截图；同一响应提供页 ID、尺寸和 revision，每页 `ppt.present action:stop` 退出。只有元素数据或成功导出不足以证明视觉验收；仅写大纲 / 讲稿不要求截图。
 - MCP 初始化 instructions 提醒 Agent 在 PPT 设计前读取完整标准，并提供主要约束摘要。
 - 内置默认顺序为：写整体大纲与逐页要点 → 用户确认大纲 → 用户选择先做视觉设计或先写讲稿。讲稿分支保存 notes，不改画面、不清除内容草稿、不触发生图；设计分支确认视觉范围 → 展示方案板 → 用户选型 → 制作可编辑整稿与验收，并保留已有讲稿。完成所选步骤后询问是否继续另一项，不自动执行；已有确认与选择直接复用。普通制作请求不等于跳过确认；明确跳过视觉方案或沿用已确认设计时才省略相应步骤，局部修改不重新选型。
-- `get_state` 及包含 PPT 命令的 `list_commands` 响应附带 `pptDesignWorkflow`（规范 URI 与流程提醒）；`tugou://session`、`tugou://commands` 资源返回相同提醒。这样未展示初始化指令的客户端，也能在常规发现路径中收到流程。不改变工程、revision 或已有命令参数；不含 PPT 的命令查询不附加提醒。
-- `resources/list` 可发现 `tugou://design/ppt`；`resources/read` 返回规范全文，类型为 `text/markdown`。
+- `get_state` 及包含 PPT 命令的 `list_commands` 响应附带 `pptDesignWorkflow`（规范 URI 与流程提醒）；`tangram://session`、`tangram://commands` 资源返回相同提醒。这样未展示初始化指令的客户端，也能在常规发现路径中收到流程。不改变工程、revision 或已有命令参数；不含 PPT 的命令查询不附加提醒。
+- `resources/list` 可发现 `tangram://design/ppt`；`resources/read` 返回规范全文，类型为 `text/markdown`。
 - 仅支持工具的客户端调用 `get_design_standard {}`，同样返回完整标准。该工具只读，不接收路径或工程内容，不连接供应商。
 - `prompts/get {name:"ppt"}` 返回完整标准及现有 PPT 命令使用流程。`prompts/list` 保持简短说明，避免发现时重复发送全文。
 

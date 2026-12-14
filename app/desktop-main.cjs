@@ -24,7 +24,7 @@ const {pngName,exportDefaultPath,rememberExportDirectory}=require('./core/image-
 
 app.setName('七巧·Tangram Studio');
 if(process.platform==='win32')app.setAppUserModelId('app.tugou.studio');
-app.setPath('userData', path.resolve(process.env.TUGOU_DATA_DIR || path.join(app.getPath('appData'), 'TugouIndependent')));
+app.setPath('userData', path.resolve(process.env.TUGOU_DATA_DIR || require('./core/desktop-platform.cjs').userDataDirectory(app.getPath('appData'))));
 protocol.registerSchemesAsPrivileged([{ scheme: 'tugou-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 let window, dirty = false, closing = false, confirmingClose = false, tasks, quitting = false;
 let mcpRequested=process.argv.includes('--mcp-enable'),enableAutomation;
@@ -318,6 +318,19 @@ async function boot() {
   handle('importMedia',async(kind)=>{const video=kind==='video';const choice=await dialog.showOpenDialog(window,{title:video?'导入视频':'导入视频或音频',properties:['openFile','multiSelections'],filters:[{name:video?'视频':'视频和音频',extensions:video?['mp4','webm']:['mp4','webm','weba','mp3','wav','ogg','m4a','flac']}]});return choice.canceled?[]:importMedia(root,choice.filePaths);});
   handle('importMediaPaths',async files=>{if(!Array.isArray(files)||files.length>32)throw Error('一次最多导入 32 个文件');const assets=[];for(const file of [...new Set(files)])assets.push(...await (/\.(png|jpe?g|webp|gif)$/i.test(file)?importImages(root,[file],inspectImage):importMedia(root,[file])));return assets;});
   handle('storeMedia',async(bytes,name)=>saveMedia(root,Buffer.from(bytes),name));
+  const modeling=require('./core/modeling-service.cjs');
+  handle('previewModel',async recipe=>new Uint8Array(await modeling.build(root,recipe)));
+  handle('saveModel',recipe=>modeling.save(root,recipe));
+  handle('designModel',(prompt,recipe,selected)=>modeling.design(connections,prompt,recipe,selected));
+  handle('exportModel',async(recipe,format)=>{
+    if(!require('./core/modeling.cjs').formats.includes(format))throw Error('模型导出格式无效');
+    const name=require('./core/modeling.cjs').recipeOf(recipe).name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
+    const pick=await dialog.showSaveDialog(window,{title:'导出 3D 模型',defaultPath:name+'.'+format,filters:[{name:format.toUpperCase(),extensions:[format]}]});
+    if(pick.canceled)return false;
+    if(path.extname(pick.filePath).toLowerCase()!=='.'+format)throw Error('文件扩展名与模型格式不一致');
+    await atomicWrite(pick.filePath,await modeling.build(root,recipe,format));
+    return true;
+  });
   handle('importModel',async()=>{
     const choice=await dialog.showOpenDialog(window,{title:'导入本地模型',properties:['openFile'],filters:[{name:'3D 模型',extensions:['obj','fbx']}]});if(choice.canceled)return null;
     return require('./core/import-model.cjs').importModel(root,choice.filePaths[0]);

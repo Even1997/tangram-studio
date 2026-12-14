@@ -27,7 +27,7 @@
 | --- | --- |
 | [PPTist](https://github.com/pipipi-pikachu/PPTist) | 功能和三栏编辑体验可参考；当前仓库 LICENSE 为 AGPL-3.0，本轮未复制代码或作为依赖集成。 |
 | [SlideWise](https://github.com/textcortex/SlideWise) | MIT、可嵌入 React 的编辑器；评估后未引入完整编辑器依赖。 |
-| [PptxGenJS](https://github.com/gitbrent/PptxGenJS) | MIT，选用 4.0.1 处理 OOXML 导出；编辑和工程管理沿用土狗自身 React / Electron 结构。 |
+| [PptxGenJS](https://github.com/gitbrent/PptxGenJS) | MIT，选用 4.0.1 处理 OOXML 导出；编辑和工程管理沿用七巧自身 React / Electron 结构。 |
 
 依赖许可证进入构建生成的第三方声明。PptxGenJS 的 `https@1.0.0` 包仅有元数据，按其声明的 ISC 许可证和作者记录；`isarray` 许可证来自其 README。对间接依赖 image-size 使用 2.0.3 override，消除本轮发现的高危告警。审计剩余 6 项 moderate，均属于现有 electron-builder / minimatch 构建工具链，未在本轮扩大升级。
 
@@ -67,7 +67,7 @@ MCP 本轮：`app/test-results/presentation-mcp/report.json` 29 项真实 stdio 
 
 ## MCP 调用
 
-PPT 设计先通过 `get_design_standard {}` 或 `tugou://design/ppt` 读取 [土狗设计标准](ppt-design-standard.md)；`ppt` 提示模板包含相同规范全文和操作流程。只读标准不会触发生成或修改文稿。规则随新版 MCP 服务进程提供，旧连接需重连，旧安装包需更新；不表示 Agent 被强制执行或视觉效果已获验收。
+PPT 设计先通过 `get_design_standard {}` 或 `tangram://design/ppt` 读取 [七巧设计标准](ppt-design-standard.md)；`ppt` 提示模板包含相同规范全文和操作流程。只读标准不会触发生成或修改文稿。规则随新版 MCP 服务进程提供，旧连接需重连，旧安装包需更新；不表示 Agent 被强制执行或视觉效果已获验收。
 
 先 `get_state`，再 `list_commands({domain:"ppt"})` 获取完整参数。写入使用实时 `expectedRevision`；批次只接受文档编辑，任一步失败不提交，成功后一次撤销。
 
@@ -111,6 +111,6 @@ PPT 设计先通过 `get_design_standard {}` 或 `tugou://design/ppt` 读取 [�
 
 先 `ppt.get` 查页 ID，再用 `run_command {command:"ppt.preview",args:{presentationId,slideId,maxSize:1440},expectedRevision}` 获取目标页。每页之后 `ppt.present {action:"stop"}` 退出，再截下一页；修正排版后重新截图。`ui.capture` 用于编辑界面，预览期间可传 region:pptSlide。窗口必须可见；maxSize 是上限，不会放大窗口像素。MCP 客户端需要支持图片内容，PNG 不是磁盘文件路径。
 
-设计流程要求 AI 实际查看逐页截图、核对页 ID / revision、检查截断重叠与排版，记录覆盖范围；元素数据和导出成功不能代替视觉验收。仅写大纲 / 讲稿不提前制作画面。土狗截图不等于 PowerPoint / WPS 对导出文件的显示验证。
+设计流程要求 AI 实际查看逐页截图、核对页 ID / revision、检查截断重叠与排版，记录覆盖范围；元素数据和导出成功不能代替视觉验收。仅写大纲 / 讲稿不提前制作画面。七巧截图不等于 PowerPoint / WPS 对导出文件的显示验证。
 
 预览播放器已移入应用弹层容器，避免截图计算被编辑区父级边界误裁。修复前 16:9 页面 1216×684 被误裁为 1176×684，修复后保留完整比例；实际多页 PNG 和尺寸限制见 app/test-results/presentation-mcp/report.json。

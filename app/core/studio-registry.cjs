@@ -7,7 +7,7 @@ const {verifiedDownload, extractArchive, hashFile} = require('./runtime-files.cj
 const channel = require('./ppt-channel.json');
 
 const releases = 'https://api.github.com/repos/Even1997/tangram-studio/releases';
-const zipName = version => 'tugou-ppt-api2-'+version+'.zip';
+const zipName = version => 'tangram-studio-ppt-api2-'+version+'.zip';
 const zipUrl = version => 'https://github.com/Even1997/tangram-studio/releases/download/studio-ppt-v'+version+'/'+zipName(version);
 const legacyFiles = ['editor.js','editor.css','exporter.cjs','NOTICE.txt'];
 const validVersion = value => typeof value==='string' && /^\d+\.\d+\.\d+$/.test(value) && semver.valid(value)===value;

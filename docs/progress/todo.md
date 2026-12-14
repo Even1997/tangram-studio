@@ -568,4 +568,4 @@ MCP 界面截图、检查和可恢复导航已移入 pending-test。待 macOS �
 
 - 抠图边缘收缩、向内羽化已进入 pending-test；默认关闭并保留模型原结果。更多背景/细发丝/薄纱和 Mac 待验；不能将几何边缘收缩称为前景颜色去污染或精细 alpha matting。见 [边缘优化验收](../engineering/cutout-edges.md)。
 
-- 品牌迁移到七巧·Tangram Studio；下次发行使用新仓库，并保留旧版更新器依赖的附件命名。
+- v0.9.4 的 Mac 手动升级、MCP 重连及历史附件核对已移至 pending-test。

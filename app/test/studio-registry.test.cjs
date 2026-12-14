@@ -19,7 +19,7 @@ test('download, verify, export, update, recover and uninstall a separately versi
     res.writeHead(200);res.end(damage?Buffer.alloc(bytes.length):bytes);
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
-  const options={initial:first,publicKey:keys.publicKey,discover:async()=>offer,downloadUrl:v=>'http://127.0.0.1:'+server.address().port+'/tugou-ppt-api2-'+v+'.zip'};
+  const options={initial:first,publicKey:keys.publicKey,discover:async()=>offer,downloadUrl:v=>'http://127.0.0.1:'+server.address().port+'/tangram-studio-ppt-api2-'+v+'.zip'};
   const registry=new StudioRegistry(root,options);
   // A legacy registration flag is not an installation.
   await fs.writeFile(path.join(root,'studios.json'),'{"ppt":true}');

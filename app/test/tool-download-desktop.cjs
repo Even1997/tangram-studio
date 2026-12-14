@@ -7,7 +7,7 @@ fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...requir
 let behavior='wait',starts=0,dialogCalls=0,transport,finished=false;const installed=new Set(),jobs=[];
 dialog.showOpenDialog=async()=>{dialogCalls++;return {canceled:true,filePaths:[]};};
 const {LocalAIService}=require('../core/local-ai.cjs'),{RuntimeInstaller}=require('../core/runtime-install.cjs');
-LocalAIService.prototype.status=async function(){return {configured:installed.size>0,models:installed.has('upscale')?['general','anime','illustration']:[],cutout:installed.has('cutout'),cutoutModels:installed.has('cutout')?['u2netp','birefnet']:[],provider:'CPUExecutionProvider',folder:path.join(profile,'components'),downloadFolder:path.join(profile,'components','tugou-components')};};
+LocalAIService.prototype.status=async function(){return {configured:installed.size>0,models:installed.has('upscale')?['general','anime','illustration']:[],cutout:installed.has('cutout'),cutoutModels:installed.has('cutout')?['u2netp','birefnet']:[],provider:'CPUExecutionProvider',folder:path.join(profile,'components'),downloadFolder:path.join(profile,'components','tangram-components')};};
 RuntimeInstaller.prototype.execute=async function(job,signal,id){
  starts++;jobs.push(job);const t=this.tasks.tasks.find(t=>t.id===id);t.progress=42;t.message='下载组件 · 42%';await this.tasks.persist();
  if(behavior==='wait')await new Promise(r=>signal.addEventListener('abort',r,{once:true}));
@@ -39,7 +39,7 @@ app.on('browser-window-created',(_,w)=>{
   await click('主体抠图');await click('AI 超分辨率');await click('刷新状态');await delay(1000);
   check('selection and refresh never download',starts===0);
   await click('下载工具');await wait(`!!document.querySelector('[aria-label="工具下载进度"]')`);
-  check('explicit download selects only upscale in default private folder',starts===1&&jobs[0].upscale&&!jobs[0].cutout&&jobs[0].root===path.join(profile,'components','tugou-components')&&dialogCalls===0);
+  check('explicit download selects only upscale in default private folder',starts===1&&jobs[0].upscale&&!jobs[0].cutout&&jobs[0].root===path.join(profile,'components','tangram-components')&&dialogCalls===0);
   await wait(`document.querySelector('[aria-label="工具下载进度"]')?.getAttribute('aria-valuenow')==='42'`);
   check('circular progress reports phase percentage',await js(`document.querySelector('[aria-label="工具下载进度"]').getAttribute('aria-valuenow')==='42'`));await capture('progress');
   await click('主体抠图');check('other running component blocks parallel download',await js(`[...document.querySelectorAll('button')].find(b=>b.textContent==='下载工具').disabled`));

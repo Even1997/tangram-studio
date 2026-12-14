@@ -19,7 +19,7 @@ class MacDmgUpdater extends EventEmitter {
     if(release.draft||release.prerelease||!version||semver.prerelease(version)||!semver.valid(this.version))throw Error('RELEASE_UNAVAILABLE');
     if(!semver.gt(version,this.version)){this.emit('update-not-available');return;}
     if(!['arm64','x64'].includes(this.arch))throw Error('RELEASE_ARCH_UNAVAILABLE');
-    const name=`tugou-${version}-mac-${this.arch}.dmg`,asset=release.assets?.find(item=>item.name===name);
+    const name=`tangram-studio-${version}-mac-${this.arch}.dmg`,asset=release.assets?.find(item=>item.name===name);
     const url=`${RELEASES}/download/${encodeURIComponent(release.tag_name)}/${name}`;
     if(!asset||asset.browser_download_url!==url||!/^sha256:[a-f0-9]{64}$/.test(asset.digest)||!Number.isSafeInteger(asset.size)||asset.size<=0||asset.size>MAX_DMG_BYTES)throw Error('RELEASE_ASSET_UNAVAILABLE');
     this.asset={name,url,sha256:asset.digest.slice(7),bytes:asset.size,version};

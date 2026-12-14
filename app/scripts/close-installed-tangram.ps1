@@ -5,16 +5,24 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $executableName = [IO.Path]::GetFileName($Executable)
-$targetPaths = @([IO.Path]::GetFullPath($Executable))
-foreach ($directory in @($env:TUGOU_SETUP_PREVIOUS_DIR, $env:TUGOU_SETUP_USER_DIR)) {
+$names = @($executableName)
+# Only the production installer upgrades the old executable in the same install directories.
+if ($executableName -eq 'Tangram Studio.exe') { $names += 'Tugou.exe' }
+$targetPaths = @()
+foreach ($name in $names) {
+    $targetPaths += [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($Executable), $name))
+}
+foreach ($directory in @($env:TANGRAM_SETUP_PREVIOUS_DIR, $env:TANGRAM_SETUP_USER_DIR)) {
     if ($directory) {
-        $targetPaths += [IO.Path]::GetFullPath([IO.Path]::Combine($directory, $executableName))
+        foreach ($name in $names) {
+            $targetPaths += [IO.Path]::GetFullPath([IO.Path]::Combine($directory, $name))
+        }
     }
 }
 
 function Get-InstalledProcesses {
-    $escapedName = $executableName.Replace("'", "''")
-    Get-CimInstance -ClassName Win32_Process -Filter "Name='$escapedName'" | Where-Object {
+    $filter = ($names | ForEach-Object { "Name='" + $_.Replace("'", "''") + "'" }) -join ' OR '
+    Get-CimInstance -ClassName Win32_Process -Filter $filter | Where-Object {
         $_.ExecutablePath -in $targetPaths -or -not $_.ExecutablePath
     }
 }

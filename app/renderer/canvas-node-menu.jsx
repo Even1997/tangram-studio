@@ -7,6 +7,7 @@ const entries = [
   ['emptyImage', '图片节点', 'assets', '图像 image picture'],
   ['text', '文字提示词', 'text', '文本 prompt text'],
   ['config','图片生成台','generate','生成 生图 image generator'],
+  ['model3d','3D 建模','layers','三维 模型 立体 参数 建模 3D model sculta'],
   ['emptyVideo','视频节点','video','视频 video clip'],
   ['video','视频生成台','video','视频生成 video generator'],
   ...groups.flatMap(([group,tools])=>Object.entries(tools).map(([id,name])=>[id,name,toolIcons[id]||'tools',id,group])),

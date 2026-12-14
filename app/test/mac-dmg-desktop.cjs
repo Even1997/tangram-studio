@@ -6,7 +6,7 @@ process.env.TUGOU_DATA_DIR=profile;process.env.TUGOU_BUILD_DIR=path.join(out,'di
 fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...require('../core/preference-values.cjs').defaults,autoCheck:false,notifyTasks:false}));
 const report={platform:process.platform,mode:'Mac DMG UI and controller; native mount not exercised',checks:[],errors:[]},opened=[];
 const bytes=Buffer.alloc(384*1024,42),digest=createHash('sha256').update(bytes).digest('hex');
-const release={tag_name:'v0.8.3',draft:false,prerelease:false,body:'Fixture release notes',assets:[{name:'tugou-0.8.3-mac-arm64.dmg',browser_download_url:'https://github.com/Even1997/tangram-studio/releases/download/v0.8.3/tugou-0.8.3-mac-arm64.dmg',digest:'sha256:'+digest,size:bytes.length}]};
+const release={tag_name:'v0.8.3',draft:false,prerelease:false,body:'Fixture release notes',assets:[{name:'tangram-studio-0.8.3-mac-arm64.dmg',browser_download_url:'https://github.com/Even1997/tangram-studio/releases/download/v0.8.3/tangram-studio-0.8.3-mac-arm64.dmg',digest:'sha256:'+digest,size:bytes.length}]};
 let done=false,server;
 function finish(code){if(done)return;done=true;fs.writeFileSync(path.join(out,'desktop.json'),JSON.stringify(report,null,2));server?.close();app.exit(code);}
 function check(name,value){assert.ok(value,name);report.checks.push(name);console.log('PASS '+name);}
@@ -23,7 +23,7 @@ app.on('browser-window-created',(_,w)=>{
     const click=s=>js(`document.querySelector(${JSON.stringify(s)}).click()`);
     const button=text=>js(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(text)}).click()`);
     const capture=async name=>{w.showInactive();await delay(150);fs.writeFileSync(path.join(out,name+'.png'),(await w.webContents.capturePage()).toPNG());w.hide();};
-    await wait(`!!document.querySelector('.rail-bottom [aria-label="设置"]')`);await click('.rail-bottom [aria-label="设置"]');await wait(`!!document.querySelector('[data-settings-tab="updates"]')`);await click('[data-settings-tab="updates"]');
+    await wait(`!!document.querySelector('[aria-label="系统菜单"]')`);await click('[aria-label="系统菜单"]');await wait(`!!document.querySelector('.studio-system-menu button')`);await click('.studio-system-menu button');await wait(`!!document.querySelector('[data-settings-tab="updates"]')`);await click('[data-settings-tab="updates"]');
     await wait(`!document.querySelector('.settings-version button').disabled`);await button('检查更新');await wait(`document.body.textContent.includes('下载 DMG')`);
     check('real settings IPC selects the DMG update mode',(await js(`window.tugou.update('status')`)).installMode==='dmg');
     check('available state exposes DMG download and manual replacement instructions',await js(`document.body.textContent.includes('安装由你手动完成')&&!document.body.textContent.includes('重启并安装')`));
@@ -38,7 +38,7 @@ app.on('browser-window-created',(_,w)=>{
     await capture('ready-dark');
     for(const language of ['en','zh-TW','ja','ko','zh-CN']){
       await click('[data-settings-tab="general"]');await js(`document.querySelector('.settings-row-control .ant-select').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);await wait(`!!document.querySelector('[data-option-value="${language}"]')`);await click(`[data-option-value="${language}"]`);await wait(`document.documentElement.lang==='${language}'`);await click('[data-settings-tab="updates"]');
-      w.setSize(940,640);await delay(100);check(language+' narrow UI has translated open action and no overflow',await js(`document.documentElement.scrollWidth<=innerWidth&&!document.querySelector('.settings-update-status').textContent.includes('dmgInstallHint')&&document.querySelector('.settings-update-status button').getBoundingClientRect().right<=innerWidth`));
+      w.setSize(940,640);await delay(100);check(language+' narrow UI has translated open action and no overflow',await js(`document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.settings-update-status').textContent.includes('Tangram Studio.app')&&document.querySelector('.settings-update-status button').getBoundingClientRect().right<=innerWidth`));
       await capture('ready-'+language);
     }
     await click('[data-settings-tab="appearance"]');await button('浅色');await wait(`document.documentElement.dataset.theme==='light'`);await click('[data-settings-tab="updates"]');await capture('ready-light');

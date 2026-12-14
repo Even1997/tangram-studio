@@ -1856,7 +1856,7 @@ export function DirectoryWorkspace({
                         ) : null}
                         {isLast ? (
                           <span className="directory-crumb-current" aria-current="page" title={crumb.label}>
-                            {previewPpt ? crumb.label.replace(/\.tugou-ppt$/i, "") : crumb.label}
+                            {previewPpt ? crumb.label.replace(/\.(?:tangram|tugou)-ppt$/i, "") : crumb.label}
                           </span>
                         ) : (
                           <button

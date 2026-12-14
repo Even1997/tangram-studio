@@ -185,8 +185,8 @@ function start(){
       await click(menuItem('新建画布'));
       await js("(()=>{const input=document.querySelector('[aria-label=文件名称]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'右键验收');input.dispatchEvent(new Event('input',{bubbles:true}));})()");
       await click(button('创建'));
-      await wait(()=>js('Boolean('+row('画布/右键验收.tugou-canvas')+')'),'创建画布后未显示所属目录');
-      assert.ok(fs.existsSync(path.join(root,'画布','右键验收.tugou-canvas')));
+      await wait(()=>js('Boolean('+row('画布/右键验收.tangram-canvas')+')'),'创建画布后未显示所属目录');
+      assert.ok(fs.existsSync(path.join(root,'画布','右键验收.tangram-canvas')));
       await context("document.querySelector('.directory-tree-row.is-selected')",'新建画布');
       await click(button('取消'));
       await click(rootRow);
@@ -210,7 +210,7 @@ function start(){
       await click(button('打开编辑器'));
       await wait(()=>js("Array.from(document.querySelectorAll('.studio-tab-trigger'),b=>b.title).includes('报价工作表')"),'Excel 快照无法进入对应工作簿');
       await click("document.querySelector('.studio-project-pill [role=tab]')");await click(rootRow);
-      await click(row('PPT'));await click(row('PPT/预览验收.tugou-ppt'));await wait(()=>js("!!document.querySelector('.directory-office-paper .ppt-stage .ppt-element')"),'PPT 快照未渲染');
+      await click(row('PPT'));await click(row('PPT/预览验收.tangram-ppt'));await wait(()=>js("!!document.querySelector('.directory-office-paper .ppt-stage .ppt-element')"),'PPT 快照未渲染');
       await wait(()=>js("document.querySelector('.directory-office-paper img')?.naturalWidth>0"),'快照封面素材未解码');
       const tabs=()=>js("Array.from(document.querySelectorAll('.studio-tab-trigger'),b=>b.title)");
       assert.ok(!(await tabs()).includes('预览验收'));
@@ -218,7 +218,7 @@ function start(){
       await wait(async()=>(await tabs()).includes('预览验收'),'双击快照未进入 PPT');
       assert.equal((await tabs()).filter(name=>name==='预览验收'||name==='PPT').length,1);
       await click("document.querySelector('.studio-project-pill [role=tab]')");await click(rootRow);
-      await click(row('PPT'));await click(row('PPT/预览验收.tugou-ppt'));await click(button('打开编辑器'));
+      await click(row('PPT'));await click(row('PPT/预览验收.tangram-ppt'));await click(button('打开编辑器'));
       await wait(()=>js("!!document.querySelector('.studio-tab.is-active .studio-tab-trigger[title=预览验收]')"),'再次打开没有选中原 PPT 标签');
       assert.equal((await tabs()).filter(name=>name==='预览验收'||name==='PPT').length,1);
       await click("document.querySelector('.studio-project-pill [role=tab]')");await click(rootRow);

@@ -1,5 +1,5 @@
 const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const tableSeparator='TugouTableSeparator';
+const tableSeparator='TangramTableSeparator';
 const kids=(el,tag)=>Array.from(el?.childNodes||[]).filter(c=>c.nodeType===1&&c.namespaceURI===ns&&(!tag||c.localName===tag));
 const child=(el,tag)=>kids(el,tag)[0];
 const attr=(el,key='val')=>el?.getAttributeNS(ns,key)||undefined;
@@ -74,7 +74,7 @@ function readWord(parts,name){
     const elements=kids(container);
     for(const [i,el] of elements.entries()){
       if(el.localName==='p' && elements[i-1]?.localName==='tbl' && elements[i+1]?.localName==='tbl'
-        && attr(child(child(el,'pPr'),'pStyle'))===tableSeparator && !el.getElementsByTagNameNS(ns,'r').length)continue;
+        && [tableSeparator,'TugouTableSeparator'].includes(attr(child(child(el,'pPr'),'pStyle'))) && !el.getElementsByTagNameNS(ns,'r').length)continue;
       if(['sectPr','tcPr','bookmarkStart','bookmarkEnd','proofErr','permStart','permEnd'].includes(el.localName))continue;
       if(el.localName==='tbl'){
         if(inTable)throw Error('暂不支持嵌套表格');

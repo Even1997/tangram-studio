@@ -14,10 +14,20 @@ const readOptional = (file) =>
     throw e;
   });
 
+async function componentFolder(parent) {
+  const previous = path.join(parent, "tugou-components");
+  try {
+    await fs.lstat(previous);
+    return safePath(parent, "tugou-components");
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+    return safePath(parent, "tangram-components");
+  }
+}
 async function installRoot(parent) {
   if (typeof parent !== "string" || !path.isAbsolute(parent))
     throw fail("请选择组件安装位置");
-  const root = await safePath(parent, "tugou-components");
+  const root = await componentFolder(parent);
   try {
     await fs.mkdir(root);
     await atomicWrite(path.join(root, ".tugou-components"), "1");
@@ -356,6 +366,7 @@ class RuntimeInstaller {
 }
 module.exports = {
   RuntimeInstaller,
+  componentFolder,
   installRoot,
   lockRoot,
   runtimeEnvironment,

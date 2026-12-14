@@ -1,13 +1,13 @@
 // Native CI acceptance against the actual release DMG and packaged download controller.
 const {app}=require('electron'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict'),{execFileSync}=require('node:child_process');
-const out=path.resolve('test-results/mac-release'),profile=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'tugou-dmg-native-')));
+const out=path.resolve('test-results/mac-release'),profile=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'tangram-dmg-native-')));
 app.setPath('userData',profile);
 const report={platform:process.platform,arch:process.arch,checks:[]};let server,mount;
 const check=(name,value)=>{assert.ok(value,name);report.checks.push(name);console.log('PASS '+name);};
 app.whenReady().then(async()=>{
   assert.equal(process.platform,'darwin');
   const source=path.join(path.resolve(process.env.TUGOU_MAC_QA_BUNDLE),'Contents/Resources/app.asar');
-  const version=require(path.join(source,'package.json')).version,name=`tugou-${version}-mac-${process.arch}.dmg`,original=path.resolve('release',name);
+  const version=require(path.join(source,'package.json')).version,name=`tangram-studio-${version}-mac-${process.arch}.dmg`,original=path.resolve('release',name);
   const {MacDmgUpdater}=require(path.join(source,'core/mac-dmg-updater.cjs')),{hashFile}=require(path.join(source,'core/runtime-files.cjs'));
   const size=fs.statSync(original).size,digest=await hashFile(original),opened=[];
   server=http.createServer((req,res)=>{res.writeHead(200,{'Content-Length':size});fs.createReadStream(original).pipe(res);});await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -21,7 +21,7 @@ app.whenReady().then(async()=>{
   const xml=execFileSync('hdiutil',['attach','-readonly','-nobrowse','-plist',updater.file],{timeout:900000});
   const mounted=JSON.parse(execFileSync('plutil',['-convert','json','-o','-','-'],{input:xml,encoding:'utf8'}));
   mount=mounted['system-entities'].find(entry=>entry['mount-point'])?.['mount-point'];check('downloaded DMG mounts natively',!!mount);
-  const plist=path.join(mount,'Tugou.app/Contents/Info.plist');
+  const plist=path.join(mount,'Tangram Studio.app/Contents/Info.plist');
   check('mounted application version matches release',execFileSync('/usr/libexec/PlistBuddy',['-c','Print CFBundleShortVersionString',plist],{encoding:'utf8'}).trim()===version);
   report.bytes=size;report.sha256=digest;report.version=version;report.passed=true;
 }).catch(e=>{report.error=e.stack;console.error(e);}).finally(async()=>{
