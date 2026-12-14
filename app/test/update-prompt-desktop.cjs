@@ -14,7 +14,9 @@ const attack='<script>window.updateNotesExecuted=true</script><img src="https://
 const htmlNotes='<h1>土狗更新</h1><p>新增多画布与合成，改善 MCP 和字体下载。</p><h2>下载与更新</h2><table><thead><tr><th>平台</th><th>安装包</th></tr></thead><tbody><tr><td>Windows</td><td>EXE</td></tr></tbody></table><ul><li>保留未保存内容</li></ul><a href="https://github.com/Even1997/tangram-studio/releases">发布详情</a>'+attack+'<p>更新详情：编辑与保存保护。</p>'.repeat(32);
 const markdownNotes='# 土狗更新\n\n## 下载与更新\n\n| 平台 | 安装包 |\n| --- | --- |\n| Mac | DMG |\n\n- 保留未保存内容\n- **同步对比**\n\n[发布详情](https://github.com/Even1997/tangram-studio/releases)\n\n'+attack;
 let notes=htmlNotes;const externalLinks=[];shell.openExternal=async url=>{externalLinks.push(url);};
-updater.checkForUpdates=async()=>{checks++;updater.emit('checking-for-update');updater.emit('update-available',{version,releaseNotes:notes});};
+// Model an update response arriving while the rename dialog already has a draft.
+let releaseUpdate;const dialogReady=new Promise(resolve=>{releaseUpdate=resolve;});
+updater.checkForUpdates=async()=>{checks++;updater.emit('checking-for-update');await dialogReady;updater.emit('update-available',{version,releaseNotes:notes});};
 updater.downloadUpdate=async()=>{if(downloadError)throw Error('fixture network failure');await new Promise(resolve=>{finishDownload=()=>{updater.emit('update-downloaded',{version});resolve();};updater.emit('download-progress',{percent:42,total:100,transferred:42});});};
 updater.quitAndInstall=()=>{installs++;};updater.openInstaller=async()=>{opened++;};
 require(path.join(source,'core/desktop-platform.cjs')).installedForUpdates=()=>true;
@@ -60,6 +62,7 @@ app.on('browser-window-created',(_,w)=>{
    const before=await state();check('fixture contains unsaved edits and history',before.dirty&&before.history.undo>0);
    await click('[aria-label="切换项目"]');await click('.project-actions-menu button','重命名工程');await wait(`!!document.querySelector('[aria-label="新工程名称"]')`);
    await js(`(()=>{const e=document.querySelector('[aria-label="新工程名称"]');e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'尚未确认的名称');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+   releaseUpdate();
    await wait(`window.tugou.update('status').then(s=>s.status==='available')`);await delay(1800);
    check('startup automatic check runs without opening Settings',checks===1);
    check('update waits for existing modal and preserves draft',await js(`!document.querySelector('.update-prompt')&&document.querySelector('[aria-label="新工程名称"]').value==='尚未确认的名称'`));

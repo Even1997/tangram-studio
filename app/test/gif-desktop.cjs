@@ -3,7 +3,7 @@ const {app,dialog}=require('electron'),fs=require('node:fs'),path=require('node:
 app.setAppPath(path.resolve('.'));
 const out=path.resolve('test-results/gif');fs.mkdirSync(out,{recursive:true});const profile=fs.realpathSync(fs.mkdtempSync(path.join(out,'profile-')));process.env.TUGOU_DATA_DIR=profile;process.env.TUGOU_BUILD_DIR=path.join(out,'ui');if(process.env.TUGOU_TEST_APP)delete process.env.TUGOU_BUILD_DIR;delete process.env.TUGOU_DEV_PREVIEW;
 fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...require('../core/preference-values.cjs').defaults,theme:'light',autoCheck:false,notifyTasks:false}));
-const report={checks:[],errors:[]};let ended=false,output=path.join(out,'result.gif'),inputs=[];
+const report={checks:[],errors:[]};let ended=false,output=path.join(profile,'result.gif'),inputs=[];
 const finish=code=>{if(ended)return;ended=true;fs.writeFileSync(path.join(out,'desktop.json'),JSON.stringify(report,null,2));app.exit(code);};
 setTimeout(()=>{report.failure='timeout';finish(1)},180000);
 dialog.showSaveDialog=async()=>({canceled:false,filePath:output});dialog.showOpenDialog=async()=>({canceled:false,filePaths:inputs});dialog.showErrorBox=(title,message)=>{report.failure=title+message;finish(1)};
@@ -69,7 +69,9 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
   const doc=await saved(),gif=doc.assets.find(a=>a.gif);check('maker saves GIF asset with actual delays',gif.gif.frames===2&&gif.gif.delays[0]===100&&gif.gif.delays[1]===250);
   check('generated animation remains contained',await previewFits());
   check('resource endpoint serves animated GIF',await js(`(async()=>{const r=await fetch('tugou-media://resource/${gif.resource}');return r.headers.get('Content-Type')==='image/gif'&&(await r.arrayBuffer()).byteLength===${gif.bytes}})()`));
-  await screenshot('maker-light');await click('保存 GIF');check('tool exports original animation',fs.existsSync(output)&&(await sharp(output,{animated:true}).metadata()).pages===2);
+  await screenshot('maker-light');await click('保存 GIF');
+  for(let i=0;i<200&&!fs.existsSync(output);i++)await sleep(50);
+  check('tool exports original animation',fs.existsSync(output)&&(await sharp(output,{animated:true}).metadata()).pages===2);
   // Drag a real filesystem File into the empty composition using Chromium's native file input data.
   inputs=[output];await load('layers');await wait(`!!document.querySelector('.composite-empty')`);
   w.webContents.debugger.attach('1.3');await js(`{const e=document.createElement('input');e.type='file';e.id='qa-file';e.hidden=true;document.body.append(e)}`);
