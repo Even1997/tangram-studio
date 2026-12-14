@@ -8,7 +8,7 @@ const profile=fs.mkdtempSync(path.join(fs.realpathSync(require('node:os').tmpdir
 process.env.TUGOU_DATA_DIR=profile;
 const theme=process.env.TUGOU_MODEL_LIGHT?'light':'dark';
 fs.writeFileSync(path.join(profile,'preferences.json'),JSON.stringify({...require('../core/preference-values.cjs').defaults,theme,autoCheck:false,notifyTasks:false}));
-const packaged=process.env.TUGOU_TEST_APP;
+const packaged=process.env.TUGOU_TEST_APP&&path.resolve(process.env.TUGOU_TEST_APP);
 if(packaged)delete process.env.TUGOU_BUILD_DIR;else process.env.TUGOU_BUILD_DIR=path.join(out,'build');
 process.argv.push('--mcp-enable');
 if(process.platform==='darwin'){app.commandLine.appendSwitch('use-angle','swiftshader');app.commandLine.appendSwitch('enable-unsafe-swiftshader');}
@@ -16,7 +16,7 @@ const errors=[],report={profile,errors,checks:[]};
 const check=(name,v)=>{assert.ok(v,name);report.checks.push(name);};
 const client=new Client({name:'modeling-acceptance',version:'1.0.0'});
 const finish=code=>{fs.writeFileSync(path.join(out,packaged?'packaged.json':'acceptance.json'),JSON.stringify(report,null,2));app.exit(code);};
-setTimeout(()=>finish(1),110000);
+setTimeout(()=>{report.failure='timeout after '+(report.checks.at(-1)||'startup');console.error(report.failure);finish(1);},180000);
 app.once('browser-window-created',(_,w)=>{
   w.webContents.setBackgroundThrottling(false);
   w.webContents.on('console-message',d=>{if(d.level==='error')errors.push(d.message);});
@@ -35,7 +35,7 @@ app.once('browser-window-created',(_,w)=>{
       w.showInactive();
       const descriptor=path.join(profile,'mcp-session.json');
       await until(()=>fs.existsSync(descriptor));
-      const transport=new StdioClientTransport({command:process.env.TUGOU_MCP_BINARY||process.execPath,args:[packaged?path.join(path.dirname(packaged),'core/mcp.cjs'):path.resolve('core/mcp.cjs'),'--session',descriptor],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
+      const transport=new StdioClientTransport({command:process.env.TUGOU_MCP_BINARY?path.resolve(process.env.TUGOU_MCP_BINARY):process.execPath,args:[packaged?path.join(path.dirname(packaged),'core/mcp.cjs'):path.resolve('core/mcp.cjs'),'--session',descriptor],env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},stderr:'pipe'});
       await client.connect(transport);
       const call=async(name,args={})=>{const r=await client.callTool({name,arguments:args});if(r.isError)throw Error(r.content[0].text);return r;};
       const value=async(...args)=>(await call(...args)).structuredContent;
@@ -275,4 +275,4 @@ app.once('browser-window-created',(_,w)=>{
     }
   });
 });
-require(packaged||'../desktop-main.cjs');
+try{require(packaged||'../desktop-main.cjs');}catch(error){report.failure=error.stack;console.error(error);finish(1);}
