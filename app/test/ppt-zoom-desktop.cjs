@@ -25,7 +25,7 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     const wheel=async(deltaY,ctrl=true,p,blocked=false)=>{
       const initial=await scale(),atLimit=deltaY>0?initial>=4:initial<=0.1;
       w.webContents.sendInputEvent({type:'mouseWheel',...p||await point(),deltaX:0,deltaY,modifiers:ctrl?['control']:[]});
-      if(!ctrl){await delay(100);return;}
+      if(!ctrl)return;
       let prior=initial,stable=0;
       for(let i=0;i<90;i++){
         await delay(55);const current=await scale();
@@ -60,7 +60,11 @@ app.on('browser-window-created',(_,w)=>{w.show=()=>{};w.focus=()=>{};w.webConten
     for(let i=0;i<18;i++)await wheel(120);
     check('zoom capped at 400 percent',await scale()===4);const p=await point(),before=await bounds('.ppt-edit-page');await wheel(-120,true,p);const after=await bounds('.ppt-edit-page');
     check('mouse anchor stays fixed while scrolling is available',Math.abs(after.x+(p.x-before.x)/before.width*after.width-p.x)<2&&Math.abs(after.y+(p.y-before.y)/before.height*after.height-p.y)<2);
-    const top=await js(`document.querySelector('.ppt-edit-surface').scrollTop`),s=await scale();await wheel(-180,false);check('ordinary wheel scrolls without scaling',await scale()===s&&await js(`document.querySelector('.ppt-edit-surface').scrollTop`)>top);
+    const scrollTop=`document.querySelector('.ppt-edit-surface').scrollTop`,top=await js(scrollTop),s=await scale();
+    await wheel(-180,false);
+    await wait(`${scrollTop}>${top}`);
+    await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+    check('ordinary wheel scrolls without scaling',await scale()===s&&await js(scrollTop)>top);
     check('application zoom is unchanged',w.webContents.getZoomFactor()===1);check('thumbnails retain their size',Math.abs((await bounds('.ppt-slide-list .ppt-stage')).width-thumb.width)<1);
     check('zoom does not change project revision',(await call('get_state')).revision===state.revision);
     check('zoom does not create undo entries',JSON.stringify((await call('get_state')).history)===JSON.stringify(state.history));
