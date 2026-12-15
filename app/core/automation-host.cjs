@@ -118,7 +118,7 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
       if (method === 'get_state') {
         const catalog = registry.listCommands(undefined, false);
         const state = await snapshot();
-        return {...compact(state),appVersion:require('../package.json').version,filesRoot,limits:{batchSteps:100,queryPage:100,previewEdge:2048,rasterPixels:16000000,sceneRenderObjects:200,sceneModelVertices:1000000,modelFileBytes:67108864},
+        return {...compact(state),appVersion:require('../package.json').version,filesRoot,limits:{batchSteps:100,queryPage:100,previewEdge:2048,rasterPixels:16000000,sceneRenderObjects:200,sceneModelVertices:1000000,modelFileBytes:67108864,modeling:require('./modeling.cjs').modelLimits},
           capabilities:{commands:catalog.length,domains:[...new Set(catalog.map(c => c.name.split('.')[0]))],studios:components}};
       }
       const schemas=args.schemas??!!args.domain,terms=(args.search||'').toLowerCase().split(/\s+/).filter(Boolean);

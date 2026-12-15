@@ -16,6 +16,10 @@ module.exports = async function writeNotices(output = 'dist', bundledInputs = []
     for (const file of files) if ((await fs.stat(path.join(folder,file))).isFile()) texts.push(await fs.readFile(path.join(folder,file),'utf8'));
     if (!texts.length && folder === 'node_modules/@ant-design/icons-svg') texts.push(await fs.readFile('node_modules/@ant-design/icons/LICENSE','utf8'));
     if (!texts.length && folder === 'node_modules/lazy-val') texts.push(await fs.readFile('scripts/licenses/lazy-val.txt','utf8'));
+    if (!texts.length && folder === 'node_modules/clipper-lib') {
+      const header=(await fs.readFile('node_modules/clipper-lib/clipper.js','utf8')).split('(function ()')[0];
+      texts.push(header,await fs.readFile('scripts/licenses/clipper-lib.txt','utf8'));
+    }
     // libvips binary packages publish their component licensing in README.md.
     if (folder.startsWith('node_modules/@img/sharp-libvips-')) {
       const readme = await fs.readFile(path.join(folder,'README.md'),'utf8');

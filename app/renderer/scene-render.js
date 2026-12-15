@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {actor,dispose,loadModel,modelInstance,studioLighting} from './scene-models.js';
 import {recordScene} from './record-scene.js';
+import {frameModel,modelLighting} from './model-lighting.js';
 import {sceneFrame} from '../core/scene-animation.cjs';
 
 // One bounded snapshot, using the same actors, model loaders and animation as SceneView.
@@ -12,12 +13,13 @@ export async function renderScene(scene,assets,args){
   const [w,h]=(scene.size||'1280x720').split('x').map(Number),scale=Math.min(1,(args.maxSize||1024)/Math.max(w,h));
   const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
   const world=new THREE.Scene(),content=new THREE.Group(),models=new Map(),textures=new Set();
-  let renderer,environment,aborted=false,vertices=0;const deadline=AbortSignal.any([AbortSignal.timeout(20000),...(args.signal?[args.signal]:[])]);
+  let renderer,environment,studio,aborted=false,vertices=0;const deadline=AbortSignal.any([AbortSignal.timeout(20000),...(args.signal?[args.signal]:[])]);
   const rememberTextures=root=>root.traverse(o=>{for(const material of [o.material].flat().filter(Boolean))for(const value of Object.values(material))if(value?.isTexture)textures.add(value);});
   try{
     renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(width,height);
     if(frame.objects.some(o=>o.resource?.endsWith('.glb')))environment=studioLighting(world,renderer);
-    world.background=new THREE.Color('#22252e');world.add(content,new THREE.HemisphereLight(0xffffff,0x56566a,2));
+    world.background=new THREE.Color('#22252e');world.add(content);
+    if(!args.modelLight)world.add(new THREE.HemisphereLight(0xffffff,0x56566a,2));
     const light=new THREE.DirectionalLight(0xffffff,scene.light??3);light.position.set(4,8,5);world.add(light);
     const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x8a8a8a,transparent:true,opacity:scene.floorOpacity??.25}));
     floor.rotation.x=-Math.PI/2;floor.position.y=scene.floorHeight||0;world.add(floor);
@@ -55,6 +57,14 @@ export async function renderScene(scene,assets,args){
       try{if(bitmap.width*bitmap.height>16000000)throw Error('场景背景限 1600 万像素，请缩小图片');const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.mapping=THREE.EquirectangularReflectionMapping;textures.add(texture);world.background=texture;}finally{bitmap.close();}
     }
     const view=new THREE.PerspectiveCamera(camera.fov,width/height,.01,1000);view.position.set(...camera.position);view.lookAt(new THREE.Vector3(...camera.target));
+    if(args.modelLight){
+      light.visible=floor.visible=false;
+      studio=modelLighting(world,renderer);
+      studio.set(args.modelLight);studio.update(content);
+      const span=new THREE.Box3().setFromObject(content).getSize(new THREE.Vector3()).length();
+      view.near=span/1000;view.far=span*200;view.fov=35;view.updateProjectionMatrix();
+      frameModel(view,content);
+    }
     deadline.throwIfAborted();renderer.render(world,view);
     if(renderer.getContext().isContextLost())throw Error('3D 渲染上下文丢失');
     if(args.record){
@@ -63,7 +73,7 @@ export async function renderScene(scene,assets,args){
     }
     const data=renderer.domElement.toDataURL('image/png').split(',')[1];return {mimeType:'image/png',data,width,height};
   }finally{
-    aborted=true;environment?.dispose();dispose(world);for(const model of models.values())dispose(model);for(const texture of textures)texture.dispose();
+    aborted=true;studio?.dispose();environment?.dispose();dispose(world);for(const model of models.values())dispose(model);for(const texture of textures)texture.dispose();
     if(renderer){renderer.dispose();renderer.forceContextLoss();renderer.domElement.width=renderer.domElement.height=1;}
   }
 }

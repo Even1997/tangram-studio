@@ -69,7 +69,7 @@ function imageDimensions(img) {
   };
 }
 
-async function analyzeImage(img, key, wantFace, wantPose) {
+export async function analyzeImage(img, key, wantFace, wantPose) {
   const existing = analysisCache.get(key);
   if (existing && (!wantFace || existing.faceDone) && (!wantPose || existing.poseDone)) {
     return existing;

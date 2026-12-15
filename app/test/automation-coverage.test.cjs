@@ -77,7 +77,10 @@ test('MCP unused asset deletion is undoable document data; referenced assets rej
   const result=batch(d,[{name:'remove',command:'asset.delete',args:{ids:['b']}}]);assert.deepEqual(result.document.assets,[{id:'a'}]);assert.equal(d.assets.length,2);
 });
 test('new commands have strict schemas and shared workflow fields are writable',()=>{
-  assert.equal(listCommands().length,270);
+  assert.equal(listCommands().length,272);
+  assert.throws(()=>validate('modeling.retopology',{nodeId:'model',part:'body',quadFaces:30001}));
+  assert.throws(()=>validate('modeling.character',{nodeId:'model',values:{source:123}}));
+  assert.throws(()=>validate('modeling.preview',{nodeId:'model',size:2049}));
   assert.throws(()=>validate('modeling.render',{nodeId:'model',size:10000}));
   assert.throws(()=>validate('modeling.spec',{topic:'invalid'}));
   assert.throws(()=>validate('modeling.export',{nodeId:'model',format:'exe',path:'demo.exe'}));

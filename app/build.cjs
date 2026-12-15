@@ -8,7 +8,7 @@ const output = process.env.TUGOU_BUILD_DIR || 'dist';
     const result = await esbuild.build({...options,metafile:true});
     for(const input of Object.keys(result.metafile.inputs))bundledInputs.add(input.replaceAll('\\','/'));
   };
-  await bundle({ entryPoints: ['renderer/index.jsx'], bundle: true, outfile: path.join(output,'ui.js'), platform: 'browser', format: 'iife', minify: true, define: { 'process.env.NODE_ENV': '"production"' } });
+  await bundle({ entryPoints: ['renderer/index.jsx'], bundle: true, outfile: path.join(output,'ui.js'), loader: {'.webp':'file'}, platform: 'browser', format: 'iife', minify: true, define: { 'process.env.NODE_ENV': '"production"' } });
   await fs.mkdir(path.join(output,'brand'),{recursive:true});
   await fs.copyFile('assets/brand/logo.png',path.join(output,'brand/logo.png'));
   await fs.copyFile('assets/brand/wordmark.png',path.join(output,'brand/wordmark.png'));

@@ -80,7 +80,8 @@ export function useAutomation(context) {
         guard();
         const doc=current().present.current.document;
         const scene=modelScene((doc.models3d?.find(m=>m.id===args.nodeId)||doc.tugouCanvas.nodes.find(n=>n.id===args.nodeId)).data.design);
-        value={...await renderScene(scene,[],{maxSize:768}),revision:revision()};
+        if(args.size||args.reference!==undefined)scene.size=(args.size||768)+'x'+(args.size||768);
+        value={...await renderScene(scene,[],{maxSize:args.size||768,modelLight:args.light||'soft'}),revision:revision()};
         guard();
       }
       else if(action==='office.open'){
