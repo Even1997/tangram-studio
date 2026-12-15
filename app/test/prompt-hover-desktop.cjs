@@ -63,8 +63,9 @@ app.on('browser-window-created',(_,w)=>{
       check('click still selects module and dismisses preview',await js("document.querySelector('[aria-label=模块名称]').value")==='空模块'&&!await js(`!!document.querySelector('${popup}')`));
       await close();await hover('.recipe-preview-trigger');
       check('recipe preview shows combined prompt and output',await js(`document.querySelector('${popup} .prompt-hover-text').textContent.includes('保留人物身份')&&document.querySelector('${popup} .prompt-hover-text').textContent.includes('半身构图')`));
-      await close();await js("document.querySelector('[aria-label=当前配方]').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))");
-      await wait(`document.querySelector('[data-option-value="${second}"]')`);await hover(`[data-option-value="${second}"]`);
+      await close();await waitClosed();await js("document.querySelector('[aria-label=当前配方]').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))");
+      await wait(`document.querySelector('[data-option-value="${second}"]')`);await move(`[data-option-value="${second}"]`);
+      await wait(`document.querySelector('${popup} .prompt-hover-text')?.textContent.includes('全身构图')`);
       check('recipe dropdown previews the hovered choice',await js(`document.querySelector('${popup} .prompt-hover-text').textContent.includes('全身构图')`));
       check('recipe dropdown shows only one preview',await js(`document.querySelectorAll('${popup}').length`)===1);
       await js(`document.querySelector('[data-option-value="${second}"]').click()`);await delay(300);await close();

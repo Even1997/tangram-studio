@@ -30,10 +30,11 @@ globalThis.fetch=async (resource,...args)=>{
   }
   return localFetch(resource,...args);
 };
-const check=(name,v)=>{assert.ok(v,name);report.checks.push(name);};
+const check=(name,v)=>{assert.ok(v,name);report.checks.push(name);watchdog.refresh();};
 const client=new Client({name:'modeling-acceptance',version:'1.0.0'});
 const finish=code=>{fs.writeFileSync(path.join(out,packaged?'packaged.json':'acceptance.json'),JSON.stringify(report,null,2));app.exit(code);};
-setTimeout(()=>{report.failure='timeout after '+(report.checks.at(-1)||'startup');console.error(report.failure);finish(1);},180000);
+// Software rendering can take more than three minutes for the full suite. Bound time without progress.
+const watchdog=setTimeout(()=>{report.failure='timeout after '+(report.checks.at(-1)||'startup');console.error(report.failure);finish(1);},180000);
 app.once('browser-window-created',(_,w)=>{
   w.webContents.on('render-process-gone',(_,details)=>{report.failure='renderer: '+JSON.stringify(details);finish(1);});
   w.webContents.on('did-fail-load',(_,code,message,url,main)=>{if(main){report.failure=[code,message,url].join(' ');finish(1);}});
