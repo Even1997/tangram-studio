@@ -100,7 +100,10 @@ function compileRecipe(document, recipe) {
 
 const emptyCanvas = () => ({ version: 1, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } });
 function createNode(document, type, sourceId, position) {
-  if(type==='emptyVideo')return {id:uid(),type:'asset',position,data:{assetId:'',mediaKind:'video',name:'视频节点',role:'视频素材'}};
+  if(type==='emptyVideo'||type==='emptyAudio'){
+    const audio=type==='emptyAudio',label=audio?'音频':'视频';
+    return {id:uid(),type:'asset',position,data:{assetId:'',mediaKind:audio?'audio':'video',name:label+'节点',role:label+'素材'}};
+  }
   if(type==='imageTool')return require('./canvas-tools.cjs').createTool(sourceId,position);
   if(require('./workflow-nodes.cjs').types.includes(type))return require('./workflow-nodes.cjs').workflowNode(type,position);
   let data;
@@ -113,8 +116,9 @@ function createNode(document, type, sourceId, position) {
     if (!recipe) throw new Error('配方不存在');
     data = { recipeId: recipe.id, snapshot: pinRecipe(document, recipe) };
   } else if (type === 'asset') {
-    if (sourceId!==undefined&&!document.assets.some((asset) => asset.id === sourceId)) throw new Error('素材不存在');
-    data = { assetId: sourceId||'', role: '主体身份' };
+    const asset=sourceId===undefined?null:document.assets.find(a=>a.id===sourceId);
+    if (sourceId!==undefined&&!asset) throw new Error('素材不存在');
+    data = asset?.kind==='audio' ? {assetId:sourceId,mediaKind:'audio',role:'音频素材'} : {assetId:sourceId||'',role:'主体身份'};
   } else if (type === 'text') data = { name: '自由提示词', text: '' };
   else throw new Error('不支持的节点类型');
   return { id: uid(), type, position, data };
@@ -123,7 +127,8 @@ function createNode(document, type, sourceId, position) {
 function canConnect(graph, source, target) {
   if(graph.nodes.find(n=>n.id===target)?.type==='imageTool')return require('./workflow-nodes.cjs').canLink(graph,source,target);
   if(require('./workflow-nodes.cjs').types.includes(graph.nodes.find(n=>n.id===target)?.type))return require('./workflow-nodes.cjs').canLink(graph,source,target);
-  if(['group','config','video','audio'].includes(graph.nodes.find(n=>n.id===source)?.type))return false;
+  const input=graph.nodes.find(n=>n.id===source);
+  if(input?.data?.mediaKind==='audio'||['group','config','video','audio'].includes(input?.type))return false;
   if (source === target || !graph.nodes.some((node) => node.id === source) || !graph.nodes.some((node) => node.id === target && node.type === 'recipe')) return false;
   if (graph.edges.some((edge) => edge.source === source && edge.target === target)) return false;
   const visited = new Set();

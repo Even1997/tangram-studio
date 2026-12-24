@@ -10,6 +10,7 @@ const entries = [
   ['model3d','3D 建模','layers','三维 模型 立体 参数 建模 3D model sculta'],
   ['emptyVideo','视频节点','video','视频 video clip'],
   ['video','视频生成台','video','视频生成 video generator'],
+  ['emptyAudio','音频节点','audio','导入音频 上传音频 录音 音乐 audio mp3 wav m4a flac ogg weba'],
   ...groups.flatMap(([group,tools])=>Object.entries(tools).map(([id,name])=>[id,name,toolIcons[id]||'tools',id,group])),
 ];
 const groupIcons={'智能工具':'generate','基础处理':'adjust','素材处理':'layers','动图':'assets'};

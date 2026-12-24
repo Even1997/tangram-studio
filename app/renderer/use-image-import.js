@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 export const hasImageFiles = (event) =>
   event.dataTransfer?.types.includes("Files");
-export function useImageImport(onImport, onError, disabled = false) {
+const readImages = files => files ? window.tugou.importDroppedImages(files) : window.tugou.importImage();
+export function useImageImport(onImport, onError, disabled = false, readFiles = readImages) {
   const latest = useRef({ onImport, onError, disabled }),
     mounted = useRef(true),
     active = useRef(false);
@@ -19,9 +20,7 @@ export function useImageImport(onImport, onError, disabled = false) {
     active.current = true;
     setImporting(true);
     try {
-      const assets = await (files
-        ? window.tugou.importDroppedImages(files)
-        : window.tugou.importImage());
+      const assets = await readFiles(files);
       if (mounted.current && !latest.current.disabled && assets.length)
         latest.current.onImport(assets, point);
     } catch (e) {

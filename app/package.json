@@ -1,6 +1,6 @@
 {
   "name": "tangram-studio",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "private": true,
   "description": "七巧·Tangram Studio 本地创作工作台",
   "main": "main.cjs",
@@ -31,6 +31,7 @@
     "fast-formula-parser": "1.0.19",
     "gl-matrix": "3.4.4",
     "jszip": "3.10.2",
+    "music-metadata": "13.6.5",
     "p-limit": "7.2.0",
     "papaparse": "5.5.3",
     "pptxgenjs": "4.0.1",

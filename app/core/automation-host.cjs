@@ -345,7 +345,7 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     if(name==='asset.import')return importResult(state.projectId,name,(async()=>{
       const file=await filePath(input.path);
       const inspect=bytes=>require('electron').nativeImage.createFromBuffer(bytes).getSize();
-      const assets=await (/\.(png|jpe?g|webp|gif)$/i.test(file)?require('./import-images.cjs').importImages(root,[file],inspect):require('./media.cjs').importMedia(root,[file]));
+      const assets=await require('./import-canvas-files.cjs').importCanvasFiles(root,[file],inspect);
       return {...await commit(state,{...doc,assets:[...doc.assets,...assets]}),ids:assets.map(a=>a.id)};
     })());
     if(name==='asset.export'){

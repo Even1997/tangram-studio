@@ -19,7 +19,8 @@ const { cloudRunner } = require('./core/cloud-runner.cjs');
 const { readLegacyCanvas } = require('./core/legacy-canvas-source.cjs');
 const { migrateCanvases } = require('./core/legacy-canvas.cjs');
 const {WorkflowService}=require('./core/workflow-service.cjs');
-const {saveMedia,importMedia,mediaResponse}=require('./core/media.cjs');
+const {saveMedia,mediaResponse}=require('./core/media.cjs');
+const {filtersFor,importCanvasFiles}=require('./core/import-canvas-files.cjs');
 const {pngName,exportDefaultPath,rememberExportDirectory}=require('./core/image-export.cjs');
 
 app.setName('七巧·Tangram Studio');
@@ -315,8 +316,12 @@ async function boot() {
     } finally {directoryImports.delete(id);}
 
   });
-  handle('importMedia',async(kind)=>{const video=kind==='video';const choice=await dialog.showOpenDialog(window,{title:video?'导入视频':'导入视频或音频',properties:['openFile','multiSelections'],filters:[{name:video?'视频':'视频和音频',extensions:video?['mp4','webm']:['mp4','webm','weba','mp3','wav','ogg','m4a','flac']}]});return choice.canceled?[]:importMedia(root,choice.filePaths);});
-  handle('importMediaPaths',async files=>{if(!Array.isArray(files)||files.length>32)throw Error('一次最多导入 32 个文件');const assets=[];for(const file of [...new Set(files)])assets.push(...await (/\.(png|jpe?g|webp|gif)$/i.test(file)?importImages(root,[file],inspectImage):importMedia(root,[file])));return assets;});
+  handle('importMedia',async kind=>{
+    const filters=filtersFor(kind);
+    const choice=await dialog.showOpenDialog(window,{title:'导入'+filters[0].name,properties:['openFile','multiSelections'],filters});
+    return choice.canceled?[]:importCanvasFiles(root,choice.filePaths,inspectImage,kind);
+  });
+  handle('importMediaPaths',(files,kind)=>importCanvasFiles(root,files,inspectImage,kind));
   handle('storeMedia',async(bytes,name)=>saveMedia(root,Buffer.from(bytes),name));
   const modeling=require('./core/modeling-service.cjs');
   handle('matchCharacter',(recipe,reference,preview)=>require('./core/model-reference.cjs').matchCharacter(recipe,reference,preview,connections));

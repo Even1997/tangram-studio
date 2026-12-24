@@ -59,7 +59,7 @@ function connectFrame(graph,assets,source,target,slot){
 function canLink(graph,source,target){
   const a=graph.nodes.find(n=>n.id===source),b=graph.nodes.find(n=>n.id===target);
   if(!a||!b||source===target||graph.edges.some(e=>e.source===source&&e.target===target))return false;
-  if(a.data?.mediaKind==='video'||modeOf(a)==='video')return false;
+  if(['video','audio'].includes(a.data?.mediaKind)||modeOf(a)==='video')return false;
   if(retiredMode(b)||a.type==='group'||b.type==='group'||(a.type==='config'&&b.type==='config'))return false;
   if(a.type==='model3d'||b.type==='model3d')return false;
   if(b.type==='director'&&!['asset','image','panorama'].includes(a.type))return false;

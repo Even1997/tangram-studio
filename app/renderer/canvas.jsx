@@ -57,6 +57,7 @@ import {CanvasContext,ContentNode,GroupNode} from './canvas-nodes.jsx';
 import {connectionVideoProtocol} from '../core/video-settings.cjs';
 import {WorkflowSettings} from './workflow-settings.jsx';
 import {MediaPreview} from './media-preview.jsx';
+import {formatBytes,formatClock} from './directory-reader.jsx';
 import {ModelStudio} from './model-studio.jsx';
 import {updateModel} from '../core/modeling.cjs';
 import {SceneView} from './scene-view.jsx';
@@ -396,8 +397,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
     } catch(e) {setMessage(e.message);}
   },[]);
   const previewResize = useCallback((id,rect) => setNodes(previous=>previous.map(n=>n.id===id?resizeAssetNode(n,rect):n)),[]);
-  const add = (type, id, point, source = current.current.document) => {
-    if(disabled)return;
+  const insertionPosition = (type, point) => {
     const bounds = holder.current.getBoundingClientRect();
     const position =
       point || insertPoint ||
@@ -412,7 +412,11 @@ function CanvasWorkspace({modelRequest,onModelOpened,
       const screen=flow.flowToScreenPosition(position);
       if(screen.x+width*zoom>bounds.right||screen.y+height*zoom>bounds.bottom)requestAnimationFrame(()=>flow.setCenter(position.x+width/2,position.y+height/2,{zoom:Math.min(zoom,1),duration:200}));
     }
-    const node = createNode(source, type, id, position);
+    return position;
+  };
+  const add = (type, id, point, source = current.current.document) => {
+    if(disabled)return;
+    const node = createNode(source, type, id, insertionPosition(type,point));
     if(pendingLink.current?.slot){
       const {id:target,slot}=pendingLink.current;
       const next=connectFrame({nodes:[...current.current.nodes,node],edges:current.current.edges},source.assets,node.id,target,slot);
@@ -435,7 +439,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
     if(workflowTypes.includes(type))return add(type,undefined,point);
     if(Object.hasOwn(toolNames,type))return add('imageTool',type,point);
     if(type==='text')return add('text',undefined,point);
-    if(type==='emptyVideo')return add(type,undefined,point);
+    if(type==='emptyVideo'||type==='emptyAudio')return add(type,undefined,point);
     if(type==='emptyImage')return add('asset',undefined,point);
     const bounds=holder.current.getBoundingClientRect();
     setInsertPoint(point||flow.screenToFlowPosition({x:bounds.x+bounds.width/2-100,y:bounds.y+110}));
@@ -464,6 +468,20 @@ function CanvasWorkspace({modelRequest,onModelOpened,
   const canGroup=selected.length>=2&&selected.every(n=>n.type!=='group'&&!n.parentId);
   const node = selected.length === 1 ? selected[0] : null;
   const selectedMedia=document.assets.find(a=>a.id===(node?.data.assetId||node?.data.outputAssetId)&&['video','audio'].includes(a.kind));
+  const audioNodeId=node?.type==='asset'&&(node.data.mediaKind==='audio'||selectedMedia?.kind==='audio')?node.id:null;
+  useLayoutEffect(()=>{
+    if(!audioNodeId||inspectorHidden)return;
+    // Opening the inspector can cover the player's right-hand controls.
+    const frame=requestAnimationFrame(()=>{
+      const input=flow.getInternalNode(audioNodeId);
+      if(!input||!holder.current)return;
+      const viewport=flow.getViewport(),width=(input.measured.width||nodeWidth('asset'))*viewport.zoom;
+      const right=viewport.x+input.internals.positionAbsolute.x*viewport.zoom+width;
+      const overflow=right+16-holder.current.clientWidth;
+      if(overflow>0&&width+32<=holder.current.clientWidth)flow.setViewport({...viewport,x:viewport.x-overflow});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[audioNodeId,inspectorHidden,flow]);
   const selectedImages=selected.filter(n=>document.assets.some(a=>a.id===(n.data.assetId||n.data.outputAssetId)&&(!a.kind||a.kind==='image')));
   const selectedImage=node&&selectedImages.length===1?document.assets.find(a=>a.id===(node.data.assetId||node.data.outputAssetId)):null;
   const editSelectedImages=operation=>editImages(selectedImages.map(n=>n.data.assetId||n.data.outputAssetId),operation,selectedImages.map(n=>n.id));
@@ -537,7 +555,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
                     ? n.data.snapshot.name
                     : n.type === "asset"
                       ? document.assets.find((a) => a.id === n.data.assetId)
-                          ?.name || (n.data.assetId?"缺失素材":"图片")
+                          ?.name || (n.data.assetId?"缺失素材":n.data.name||"图片")
                       : nodeName(n)),
             }))
   ).filter((item) => item.name?.includes(query));
@@ -586,32 +604,22 @@ function CanvasWorkspace({modelRequest,onModelOpened,
   const batchAssetGrid=(assets,baseX,baseY,maxCols=4)=>{
     const cols=Math.min(maxCols,Math.max(1,assets.length)),rowHeights=[];
     assets.forEach((a,i)=>{
-      const h=a?.width&&a?.height?Math.max(140,Math.min(480,Math.round(276*a.height/a.width)))+110:420;
+      const h=a.kind==='audio'?170:a.width&&a.height?Math.max(140,Math.min(480,Math.round(276*a.height/a.width)))+110:420;
       const row=Math.floor(i/cols);rowHeights[row]=Math.max(rowHeights[row]||0,h);
     });
     const rowY=[baseY];
     for(let r=1;r<rowHeights.length;r++)rowY[r]=rowY[r-1]+rowHeights[r-1]+36;
     return assets.map((_,i)=>({x:Math.round(baseX+(i%cols)*336),y:Math.round(rowY[Math.floor(i/cols)])}));
   };
-  const imageImport = useImageImport((assets,point) => {
-      const doc = current.current.document,
-        next = { ...doc, assets: [...doc.assets, ...assets] },
-        graph = doc.tugouCanvas || emptyCanvas();
-      const slots=batchAssetGrid(assets,point?.x??80,point?.y??80,4);
-      change({
-        ...next,
-        tugouCanvas: {
-          ...graph,
-          nodes: [
-            ...graph.nodes,
-            ...assets.map((a, i) =>
-              createNode(next, "asset", a.id, slots[i]),
-            ),
-          ],
-        },
-      });
-      setMessage(`已导入 ${assets.length} 张图片`);
-  },setMessage,disabled);
+  const assetImport = useImageImport((assets,point) => {
+    const {document:doc,nodes,edges}=current.current;
+    const source={...doc,assets:[...doc.assets,...assets]};
+    const {x,y}=insertionPosition('asset',point);
+    const slots=batchAssetGrid(assets,x,y);
+    const added=assets.map((a,i)=>createNode(source,'asset',a.id,slots[i]));
+    commit([...nodes,...added],edges,{source});
+    setMessage(`已导入 ${assets.length} 个素材`);
+  },setMessage,disabled,files=>files?window.tugou.importDroppedMedia(files):window.tugou.importMedia());
   const run=async (fn,onError)=>{try{await fn();setMessage('');}catch(e){setMessage(e.message);onError?.(e);}};
   const createGroup=()=>{
     if(disabled||!canGroup)return;
@@ -645,16 +653,19 @@ function CanvasWorkspace({modelRequest,onModelOpened,
   };
   const cancelNode=id=>run(async()=>{const task=tasks.find(t=>t.context?.nodeId===id&&['queued','running'].includes(t.status));if(task){await window.tugou.cancelTask(task.id);await refreshTasks();}});
   const importingNodes=useRef(new Set());
-  const importNodeImage=async(id,files)=>{
+  const importNodeAsset=async(id,files)=>{
     if(disabled||importingNodes.current.has(id))return;
     importingNodes.current.add(id);
     try{await run(async()=>{
-      const video=current.current.nodes.find(node=>node.id===id)?.data.mediaKind==='video';
-      if(video&&files?.some(file=>!/[.](mp4|webm)$/i.test(file.name)))throw Error('请选择 MP4 或 WebM 视频');
-      const assets=video?await (files?window.tugou.importDroppedMedia(files):window.tugou.importMedia('video')):await (files?window.tugou.importDroppedImages(files):window.tugou.importImage());
-      if(video&&assets.some(asset=>asset.kind!=='video'))throw Error('文件内容不是支持的视频');
+      const {nodes,document:doc}=current.current;
+      const input=nodes.find(node=>node.id===id);
+      if(!input)return;
+      const kind=input.data.mediaKind||doc.assets.find(a=>a.id===input.data.assetId)?.kind;
+      const assets=kind?await (files?window.tugou.importDroppedMedia(files,kind):window.tugou.importMedia(kind))
+        :await (files?window.tugou.importDroppedImages(files):window.tugou.importImage());
       if(!mounted.current||!assets.length)return;
-      const source=current.current.document,target=current.current.nodes.find(n=>n.id===id);if(!target)return;
+      const source=current.current.document,target=current.current.nodes.find(n=>n.id===id);
+      if(!target||input.data.assetId!==target.data.assetId)return;
       const next={...source,assets:[...source.assets,...assets]};
       const parent=current.current.nodes.find(n=>n.id===target.parentId);
       const extra=assets.slice(1),slots=batchAssetGrid(extra,target.position.x+(parent?.position.x||0)+336,target.position.y+(parent?.position.y||0),3);
@@ -704,7 +715,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
     commitRef.current(g.nodes,g.edges.filter(e=>e.id!==edgeId));
   },[disabled,tasks]);
   const canDisconnectEdge=useCallback(targetId=>!disabled&&!pendingSubmissions.current.has(targetId)&&!tasks.some(t=>t.context?.nodeId===targetId&&['queued','running'].includes(t.status)),[disabled,tasks]);
-  const nodeContext=useMemo(()=>({document:document.tugouCanvas?document:{...document,tugouCanvas:graph},saveImage,paintImage:(nodeId,assetId)=>{if(disabled)return;const source=document.assets.find(a=>a.id===assetId),node=graph.nodes.find(n=>n.id===nodeId);if(source&&node)setPaintSession({nodeId,source,document,mask:node.data.localEdit?.assetId===assetId?document.assets.find(a=>a.id===node.data.localEdit.maskId):null});},resize,previewResize,disabled,tasks,patch:patchById,runNode,cancelNode,submittingIds,connection,refreshConnection,run,importNodeImage,selectVideoFrame,openNodeScene:setSceneNode,showDetails,openConnection,openRecipe,nodeErrors,locateNode,moveInput,removeInput,disconnectEdge,canDisconnectEdge,setHoveredEdge,replaceImage:(nodeId,assetId)=>setReplacement({nodeId,assetId}),updateReference:id=>commit(current.current.nodes.map(n=>n.id===id?refreshNode(current.current.document,n):n),current.current.edges),sizedIds:new Set(sizedKey?sizedKey.split('|'):[])}),[document,disabled,tasks,submittingIds,connection,nodeErrors,sizedKey,resize,previewResize,showDetails,openConnection,openRecipe,projectId,locateNode,saveImage,disconnectEdge,canDisconnectEdge]);
+  const nodeContext=useMemo(()=>({document:document.tugouCanvas?document:{...document,tugouCanvas:graph},saveImage,paintImage:(nodeId,assetId)=>{if(disabled)return;const source=document.assets.find(a=>a.id===assetId),node=graph.nodes.find(n=>n.id===nodeId);if(source&&node)setPaintSession({nodeId,source,document,mask:node.data.localEdit?.assetId===assetId?document.assets.find(a=>a.id===node.data.localEdit.maskId):null});},resize,previewResize,disabled,tasks,patch:patchById,runNode,cancelNode,submittingIds,connection,refreshConnection,run,importNodeAsset,selectVideoFrame,openNodeScene:setSceneNode,showDetails,openConnection,openRecipe,nodeErrors,locateNode,moveInput,removeInput,disconnectEdge,canDisconnectEdge,setHoveredEdge,replaceImage:(nodeId,assetId)=>setReplacement({nodeId,assetId}),updateReference:id=>commit(current.current.nodes.map(n=>n.id===id?refreshNode(current.current.document,n):n),current.current.edges),sizedIds:new Set(sizedKey?sizedKey.split('|'):[])}),[document,disabled,tasks,submittingIds,connection,nodeErrors,sizedKey,resize,previewResize,showDetails,openConnection,openRecipe,projectId,locateNode,saveImage,disconnectEdge,canDisconnectEdge]);
   useEffect(() => {
     const onPaste = (event) => {
       if (disabled || event.target?.closest?.('input,textarea,select,[contenteditable]') || window.document.querySelector('[role="dialog"]')) return;
@@ -796,7 +807,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
       <div
         className={`canvas-workspace${panHeld?' space-pan':''}`}
         tabIndex={-1}
-        onPointerDownCapture={event=>{if(event.target.closest('.react-flow')&&!event.target.closest('input,textarea,select,button,a,[contenteditable]'))event.currentTarget.focus({preventScroll:true});}}
+        onPointerDownCapture={event=>{if(event.target.closest('.react-flow')&&!event.target.closest('input,textarea,select,button,a,audio,[contenteditable]'))event.currentTarget.focus({preventScroll:true});}}
         onKeyDown={(event) => {
           if(shortcutBlocked(event)||disabled)return;
           const shortcut=commandFor(event,window.tugou.platform,preferences.value.shortcuts);
@@ -899,8 +910,8 @@ function CanvasWorkspace({modelRequest,onModelOpened,
                   文字
                 </Button>
                 <CanvasNodeMenu close={()=>{setCreateMenu(null);pendingLink.current=null;}} choose={chooseNode} disabled={disabled}/>
-                <Button iconOnly icon="import" loading={imageImport.importing} aria-label={imageImport.importing?"导入中":"导入图片"} disabled={imageImport.importing||disabled} onClick={imageImport.open}>
-                  {imageImport.importing?'导入中':'图片'}
+                <Button iconOnly icon="import" loading={assetImport.importing} disabled={assetImport.importing||disabled} onClick={assetImport.open}>
+                  {assetImport.importing?'导入中':'导入图片、视频或音频'}
                 </Button>
                 {clipboard&&<Button iconOnly icon="paste" onClick={paste}>粘贴</Button>}
                 <span className="toolbar-divider" />
@@ -970,7 +981,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
                 ? `画布元素 ${nodes.length}`
                 : "拖入画布，或点击添加"}
             </p>
-            {!items.length&&<EmptyState compact icon={query?'search':{node:'canvas',asset:'assets',module:'prompts',recipe:'prompts'}[palette]} title={query?'没有匹配内容':`暂无${{node:'画布元素',asset:'素材',module:'模块',recipe:'配方'}[palette]}`} description={query?'试试其他关键词。':{node:'使用上方工具添加图片或文本。',asset:'导入图片后，在这里添加到画布。',module:'在提示词工作台创建模块后即可使用。',recipe:'在提示词工作台创建配方后即可使用。'}[palette]}/>}
+            {!items.length&&<EmptyState compact icon={query?'search':{node:'canvas',asset:'assets',module:'prompts',recipe:'prompts'}[palette]} title={query?'没有匹配内容':`暂无${{node:'画布元素',asset:'素材',module:'模块',recipe:'配方'}[palette]}`} description={query?'试试其他关键词。':{node:'添加节点，或直接拖入图片、视频或音频。',asset:'导入素材后，可以在这里添加到画布。',module:'在提示词工作台创建模块后即可使用。',recipe:'在提示词工作台创建配方后即可使用。'}[palette]}/>}
             {items.map((item) => (
               <PromptHoverPreview key={item.id} document={document} item={item} type={palette}>
               <Button
@@ -1022,13 +1033,12 @@ function CanvasWorkspace({modelRequest,onModelOpened,
               setCreateMenu({x:event.clientX,y:event.clientY,point:flow.screenToFlowPosition({x:event.clientX,y:event.clientY})});
             }}
             onDragOver={(event) => {
-              if(hasImageFiles(event)){imageImport.over(event);return;}
+              if(hasImageFiles(event)){assetImport.over(event);return;}
               event.preventDefault();
               event.dataTransfer.dropEffect = "copy";
             }}
             onDrop={(event) => {
-              if(hasImageFiles(event)&&[...event.dataTransfer.files].some(f=>/\.(mp4|webm|weba|mp3|wav|ogg|m4a|flac)$/i.test(f.name))){event.preventDefault();event.stopPropagation();const point=flow.screenToFlowPosition({x:event.clientX,y:event.clientY}),files=[...event.dataTransfer.files];run(async()=>{const assets=await window.tugou.importDroppedMedia(files);if(mounted.current)addMediaAssets(assets,point);});return;}
-              if(hasImageFiles(event)){imageImport.drop(event,flow.screenToFlowPosition({x:event.clientX,y:event.clientY}));return;}
+              if(hasImageFiles(event)){assetImport.drop(event,flow.screenToFlowPosition({x:event.clientX,y:event.clientY}));return;}
               event.preventDefault();
               try {
                 const data = JSON.parse(
@@ -1220,7 +1230,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
               <strong>无限画布</strong>
               <div className="canvas-empty-hints">
                 <span><kbd>双击空白处</kbd> 添加节点</span>
-                <span><kbd>拖入图片</kbd> 创建参考图</span>
+                <span><kbd>拖入文件</kbd> 添加图片、视频或音频</span>
                 <span><kbd>Tab</kbd> 快速搜索节点</span>
               </div>
             </div>}
@@ -1299,7 +1309,11 @@ function CanvasWorkspace({modelRequest,onModelOpened,
                 {node.type==='imageTool'&&<CanvasToolSettings projectId={projectId} change={next=>change({...next,tugouCanvas:{...next.tugouCanvas,viewport:flow.getViewport()}})} key={`tool-${node.id}`} node={node} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)}/>}
                 {workflowTypes.includes(node.type)&&<WorkflowSettings node={node} compiled={compiled?.result} videoProtocol={connectionVideoProtocol(connection,compiled?.result?.model||node.data.model||connection?.videoModel)} sharedModel={node.type==='video'||node.type==='config'&&node.data.mode==='video'?connection?.videoModel:connection?.model} document={{...document,tugouCanvas:{...graph,nodes,edges}}} patch={patchNode} disabled={disabled} task={tasks.filter(t=>t.context?.nodeId===node.id).at(-1)} run={run} openScene={()=>setSceneNode(node.id)} openPanorama={()=>setSceneNode(node.id)}/>}
                 {workflowTypes.includes(node.type)&&!['director','model3d'].includes(node.type)&&(compiled.error?<p role="alert">{compiled.error}</p>:<details><summary>合成提示词</summary><PromptPreview document={document} result={compiled.result}/></details>)}
-                {node.type === "asset" && (
+                {node.type === "asset" && (audioNodeId?<>
+                  <p style={{overflowWrap:'anywhere'}}>{selectedMedia?.name||'选择本地音频，在画布中试听。'}</p>
+                  {selectedMedia&&<p className="muted">{[selectedMedia.duration&&formatClock(selectedMedia.duration),formatBytes(selectedMedia.bytes)].filter(Boolean).join(' · ')}</p>}
+                  <Button icon={selectedMedia?'replace':'import'} disabled={disabled} onClick={()=>importNodeAsset(node.id)}>{selectedMedia?'更换音频文件':'选择音频文件'}</Button>
+                </>:(
                   <label>
                     参考图职责
                     <Input
@@ -1310,7 +1324,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
                       }
                     />
                   </label>
-                )}
+                ))}
                 {node.type === "recipe" && (
                   <>
                     <label>生成提示词<TextArea className="canvas-prompt-editor" aria-label="画布生成提示词" value={node.data.snapshot.output||''} onChange={event=>{

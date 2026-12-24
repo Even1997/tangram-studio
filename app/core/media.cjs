@@ -12,7 +12,7 @@ function mediaType(bytes,name=''){
   if(bytes.toString('ascii',0,3)==='ID3'||(bytes[0]===255&&(bytes[1]&0xe0)===0xe0))return 'mp3';
   if(bytes.toString('ascii',4,8)==='ftyp')return /\.m4a$/i.test(name)?'m4a':'mp4';
   if(bytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))return /\.weba$/i.test(name)?'weba':'webm';
-  throw Error('不支持的媒体格式，请使用 MP4/WebM 或 MP3/WAV/OGG/M4A/FLAC');
+  throw Error('不支持的媒体格式，请使用 MP4/WebM 或 MP3/WAV/OGG/M4A/FLAC/WEBA');
 }
 async function saveMedia(root,bytes,name){
   // Generated media enters over IPC as bytes. Local file imports use importMedia below.

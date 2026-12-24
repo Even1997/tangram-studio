@@ -31,6 +31,7 @@
 .node-empty strong { font-size:13px; font-weight:500; color:var(--text); }
 .node-empty small { font-size:11px; }
 .node-media-preview { position:relative; min-height:0; flex:1; overflow:hidden; border-radius:11px 11px 0 0; }
+.node-media-preview:has(>audio) { display:flex; justify-content:center; align-items:center; padding:10px; }
 .canvas-media-placeholder { display:block; background:var(--surface); }
 .canvas-card .canvas-tool-input>.canvas-media-placeholder { flex:none; min-width:0; }
 .canvas-media-placeholder + .node-region-overlay { display:none; }

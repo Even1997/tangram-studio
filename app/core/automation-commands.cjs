@@ -75,7 +75,7 @@ define('prompt.sync','同步全局模块和配方引用',{},[],'document',d=>({d
 define('recipe.create','创建配方',{name:string,moduleIds:{type:'array',items:string,maxItems:500},output:text,size:string,quality:string},['name'],'document',(d,a)=>{for(const id of a.moduleIds||[])find(d.modules,id);const r=prompts.pinRecipe(d,{...prompts.newRecipe(),...a});d.recipes.push(r);return {id:r.id};});
 define('recipe.update','修改配方及模块绑定',{id:string,patch:object({name:string,moduleIds:{type:'array',items:string,maxItems:500},output:text,size:string,quality:string})},['id','patch'],'document',(d,a)=>{const r=find(d.recipes,a.id);for(const id of a.patch.moduleIds||[])find(d.modules,id);Object.assign(r,prompts.pinRecipe(d,{...r,...a.patch}));});
 define('recipe.delete','删除配方，已有节点保留快照',{id:string},['id'],'document',(d,a)=>{find(d.recipes,a.id);d.recipes=d.recipes.filter(r=>r.id!==a.id);});
-define('canvas.create','创建画布节点：3D 建模用 model3d，再调 modeling.build；视频生成台用 video，视频素材节点用 emptyVideo，图片生成台用 config。视频默认按图片数量自动选择文生视频、首帧或多图参考；指定首尾帧用 videoMode=frames。seconds 为秒；通用协议 size 为宽x高，原生协议用 videoResolution 和 videoRatio，可用值见 models.videoCapabilities。imageTool 的 sourceId 支持当前图像工具及 gif；inputOrder 指定双图角色或 GIF 帧顺序',{type:enumeration('text','asset','module','recipe','config','textgen','image','video','emptyVideo','director','model3d','imageTool'),sourceId:string,position:point,properties:object(nodeProps)},['type','position'],'document',(d,a)=>{d.tugouCanvas||=prompts.emptyCanvas();const n=prompts.createNode(d,a.type,a.sourceId,a.position);Object.assign(n.data,a.properties);d.tugouCanvas.nodes.push(n);return {id:n.id};});
+define('canvas.create','创建画布节点：3D 建模用 model3d，再调 modeling.build；视频生成台用 video，视频素材节点用 emptyVideo，图片生成台用 config。音频用 asset 和 sourceId 指定已导入的素材，或用 emptyAudio 创建空节点后调用 canvas.setAudioAsset。视频默认按图片数量自动选择文生视频、首帧或多图参考；指定首尾帧用 videoMode=frames。seconds 为秒；通用协议 size 为宽x高，原生协议用 videoResolution 和 videoRatio，可用值见 models.videoCapabilities。imageTool 的 sourceId 支持当前图像工具及 gif；inputOrder 指定双图角色或 GIF 帧顺序',{type:enumeration('text','asset','module','recipe','config','textgen','image','video','emptyVideo','emptyAudio','director','model3d','imageTool'),sourceId:string,position:point,properties:object(nodeProps)},['type','position'],'document',(d,a)=>{d.tugouCanvas||=prompts.emptyCanvas();const n=prompts.createNode(d,a.type,a.sourceId,a.position);Object.assign(n.data,a.properties);d.tugouCanvas.nodes.push(n);return {id:n.id};});
 define('canvas.update','修改画布节点位置或生成参数；视频时长 seconds、通用尺寸 size 或原生 videoResolution/videoRatio、参考顺序 inputOrder 和首尾帧开关 videoMode',{id:string,position:point,properties:object(nodeProps)},['id'],'document',(d,a)=>{const n=find(d.tugouCanvas?.nodes||[],a.id);if(a.position)n.position=a.position;Object.assign(n.data,a.properties);if(a.properties?.videoMode==='frames')d.tugouCanvas.nodes=pinnedFrameNodes(d.tugouCanvas,d.assets);});
 define('canvas.connect','连接两个节点。视频生成台首尾帧模式可用 frame 指定或替换首帧 first、尾帧 last',{source:string,target:string,frame:enumeration('first','last')},['source','target'],'document',(d,{source,target,frame})=>{
   const graph=d.tugouCanvas;
@@ -261,11 +261,13 @@ define('history.undo','撤销一次编辑或整个批次',{},[],'session');
 define('history.redo','重做一次编辑或整个批次',{},[],'session');
 define('workspace.show','切换工作区',{workspace:enumeration('home','directory','canvas','layers','prompts','assets','tools','fonts','ppt','word','excel'),layerIds:ids},['workspace'],'session');
 define('models.status','读取供应商及模型可用状态；不返回 Key',{},[],'read');
-define('canvas.setVideoAsset','将已导入的视频素材绑定到空白视频节点，或替换该节点的视频',{id:string,assetId:string},['id','assetId'],'document',(doc,{id,assetId})=>{
-  const node=find(doc.tugouCanvas.nodes,id),asset=find(doc.assets,assetId);
-  if(node.type!=='asset'||node.data.mediaKind!=='video'||asset.kind!=='video')fail('INVALID_TARGET','请选择视频节点和视频素材');
-  node.data.assetId=assetId;return {id,assetId};
-});
+for(const [command,kind,label] of [['canvas.setVideoAsset','video','视频'],['canvas.setAudioAsset','audio','音频']]){
+  define(command,`将已导入的${label}素材绑定到空白${label}节点，或替换该节点的${label}`,{id:string,assetId:string},['id','assetId'],'document',(doc,{id,assetId})=>{
+    const node=find(doc.tugouCanvas?.nodes||[],id),asset=find(doc.assets,assetId);
+    if(node.type!=='asset'||node.data.mediaKind!==kind||asset.kind!==kind)fail('INVALID_TARGET',`请选择${label}节点和${label}素材`);
+    node.data.assetId=assetId;return {id,assetId};
+  });
+}
 define('asset.favorite','设置或取消素材收藏，可用 asset.search 的 favoritesOnly 筛选',{id:string,favorite:{type:'boolean'}},['id','favorite'],'document',(doc,{id,favorite})=>{
   find(doc.assets,id).favorite=favorite;return {id,favorite};
 });
@@ -285,7 +287,7 @@ define('task.list','列出任务及执行阶段',{},[],'read');
 define('task.get','读取单个任务',{id:string},['id'],'read');
 define('task.cancel','取消任务；已提交供应商的请求可能仍计费',{id:string},['id'],'task');
 define('task.wait','有界等待任务结束，最多 30 秒',{id:string,timeoutMs:{type:'integer',minimum:0,maximum:30000}},['id'],'read');
-define('asset.import','从会话文件根目录导入图片、音视频。若返回 taskId，用 task.wait 等待后从 task.result 读取 result.ids，勿重复导入',{path:string},['path'],'file');
+define('asset.import','从会话文件根目录导入图片、视频或音频。音频支持 MP3、WAV、M4A、FLAC、OGG 和 WEBA。若返回 taskId，用 task.wait 等待后从 task.result 读取 result.ids，勿重复导入',{path:string},['path'],'file');
 define('asset.export','导出原始素材到会话文件根目录；不覆盖文件',{id:string,path:string},['id','path'],'file');
 define('artboard.export','导出指定画板 PNG 到会话文件根目录；不覆盖文件',{artboardId:string,path:string},['artboardId','path'],'file');
 define('artboard.exportSheet','将多张画板排版输出为带编号与尺寸标注的审稿拼图 PNG（Contact Sheet）；不覆盖文件',{artboardIds:{...ids,maxItems:24},path:string,title:{type:'string',maxLength:120},columns:{type:'integer',minimum:1,maximum:4},theme:enumeration('light','dark')},['artboardIds','path'],'file');

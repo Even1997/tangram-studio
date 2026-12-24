@@ -114,7 +114,7 @@ export function formatDate(value) {
   return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function formatClock(seconds) {
+export function formatClock(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
   const total = Math.floor(seconds);
   const hrs = Math.floor(total / 3600);

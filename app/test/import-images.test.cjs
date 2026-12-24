@@ -14,13 +14,36 @@ const inspect = (bytes) => ({
   height: bytes.readUInt32BE(20),
 });
 async function fixture(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "tugou-import-"));
+  const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "tugou-import-"));
   await new ProjectStore(root).init();
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const file = path.join(root, "照片.png");
   await fs.writeFile(file, png);
   return { root, file };
 }
+test("canvas import checks tracks before publishing a mixed batch and keeps the selected order", async (t) => {
+  const { importCanvasFiles } = require("../core/import-canvas-files.cjs");
+  const { audio, video } = require("./workflow-fixtures.cjs");
+  const { root, file } = await fixture(t);
+  const wav = path.join(root, "录音.WAV"), broken = path.join(root, "损坏.wav"), fake = path.join(root, "视频.m4a");
+  await fs.writeFile(wav, audio);
+  await fs.writeFile(fake, video);
+  for (const length of [12, 44, 45]) {
+    await fs.writeFile(broken, audio.subarray(0, length));
+    await assert.rejects(importCanvasFiles(root, [wav, file, broken], inspect), /损坏.wav/);
+  }
+  await assert.rejects(importCanvasFiles(root, [fake], inspect, "audio"), /视频.m4a/);
+  await assert.rejects(importCanvasFiles(root, [file], inspect, "audio"), /音频/);
+  await assert.rejects(importCanvasFiles(root, [wav], inspect, "video"), /视频/);
+  await assert.rejects(importCanvasFiles(root, Array(33).fill(wav), inspect), /32/);
+  assert.deepEqual(await fs.readdir(path.join(root, "resources")), []);
+  assert.deepEqual(await fs.readdir(path.join(root, "imports")), []);
+  const assets = await importCanvasFiles(root, [wav, file, wav], inspect);
+  assert.deepEqual(assets.map(a => a.name), ["录音.WAV", "照片"]);
+  assert.equal(assets[0].duration, 1);
+  assert.deepEqual(await fs.readFile(path.join(root, "resources", assets[0].resource)), audio);
+  assert.equal((await importCanvasFiles(root, Array(64).fill(file), inspect)).length, 1);
+});
 test("file import preserves original bytes, deduplicates repeated paths and reuses content-addressed storage", async (t) => {
   const { root, file } = await fixture(t);
   await fs.utimes(file, new Date('2000-01-01'), new Date('2000-01-01'));

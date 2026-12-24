@@ -115,7 +115,19 @@ app.on('browser-window-created',(_,win)=>win.webContents.once('did-finish-load',
   const restoredSheet=(await run('excel.get',{id:importedBook})).document.sheets[0];
   assert.equal(restoredSheet.name,'费用');assert.ok(restoredSheet.cells.A2.style.bold);assert.match(restoredSheet.cells.A3.f,/A2/);done('Excel 工作表、格式、合并、行列和 XLSX 公式往返');
   const create=async(type,args={})=>(await run('canvas.create',{type,position:{x:10,y:10},...args})).id;
+  const audioCommands=(await call('list_commands',{search:'音频',schemas:true})).commands;
+  for(const name of ['asset.import','canvas.create','canvas.setAudioAsset'])assert.ok(audioCommands.some(c=>c.name===name&&c.inputSchema));
+  const wav=require('./workflow-fixtures.cjs').audio;
+  fs.writeFileSync(path.join(files,'录音.wav'),wav);
+  const sound=(await run('asset.import',{path:'录音.wav'})).ids[0];
+  const audioNode=await create('emptyAudio'),direct=await create('asset',{sourceId:sound});
+  await assert.rejects(run('canvas.setAudioAsset',{id:audioNode,assetId:pictureIds[0]}),/音频素材/);
+  await run('canvas.setAudioAsset',{id:audioNode,assetId:sound});
+  await run('asset.export',{id:sound,path:'out/录音.wav'});
+  assert.deepEqual(fs.readFileSync(path.join(files,'out/录音.wav')),wav);
+  done('中文发现音频命令、导入、按类型绑定和原文件逐字节导出');
   const desk=await create('video',{properties:{prompt:'云层缓慢移动',seconds:8,size:'1280x720'}});
+  for(const source of [audioNode,direct])await assert.rejects(run('canvas.connect',{source,target:desk}),e=>e.code==='INVALID_LINK');
   const compile=()=>run('canvas.compile',{id:desk}),nodes=[];
   assert.equal((await compile()).videoMode,'text');
   for(const [i,id] of pictureIds.entries()){
@@ -173,6 +185,12 @@ app.on('browser-window-created',(_,win)=>win.webContents.once('did-finish-load',
     done('真实目录流式往返 10 GiB + 1 字节，逐字节计算的 SHA-256 相同');
   }
   await run('project.save');await run('project.create',{name:'切换测试'});await run('project.open',{id:project});
+  for(const id of [audioNode,direct]){
+    const {object}=await call('get_object',{kind:'canvasNode',id});
+    assert.equal(object.data.mediaKind,'audio');assert.equal(object.data.assetId,sound);
+  }
+  assert.equal((await call('get_object',{kind:'asset',id:sound})).object.kind,'audio');
+  done('重开后保留直接创建和先建后绑两种音频节点');
   assert.deepEqual((await run('word.get',{id:word})).document.body,body);assert.equal((await run('excel.get',{id:book})).document.sheets[0].name,'费用');done('切换并重开工程保持 Office 编辑');
   finish();
  }catch(error){finish(error);}
