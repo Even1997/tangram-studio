@@ -1,4 +1,4 @@
-name: Publish macOS packages
+name: Verify v0.9.9 on Apple silicon
 on:
   workflow_dispatch:
     inputs:
@@ -27,11 +27,8 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-15
+            runner: macos-26
             bundle: mac-arm64
-          - arch: x64
-            runner: macos-15-intel
-            bundle: mac
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -42,6 +39,8 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 409a589a552c350aab76cb1030a28aa4b303053d
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -382,28 +381,3 @@ jobs:
             app/test-results/update-prompt/*.json
             app/test-results/update-prompt/*.png
           retention-days: 14
-  publish:
-    if: inputs.tag != '' && !inputs.resume_checks
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: ${{ inputs.tag }}
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: mac-*
-          merge-multiple: true
-          path: packages
-      - name: Add verified packages to existing stable release
-        run: |
-          RELEASE_TAG="${RELEASE_TAG%%-mac.*}"
-          gh release view "$RELEASE_TAG" --json isPrerelease --jq '.isPrerelease' | grep -x false
-          cd packages
-          shasum -a 256 -c SHA256SUMS-mac-arm64.txt
-          shasum -a 256 -c SHA256SUMS-mac-x64.txt
-          gh release upload "$RELEASE_TAG" ./*.dmg ./*.zip ./SHA256SUMS-mac-*.txt
-          # DMG updates use GitHub asset metadata; no Squirrel latest-mac.yml or automatic installation.
