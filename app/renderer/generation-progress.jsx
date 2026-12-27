@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {Button,Icon} from './components.jsx';
 const labels={queued:'等待排队',running:'等待模型返回',completed:'正在载入结果',failed:'生成失败',cancelled:'已取消',interrupted:'生成已中断'};
 const titles={queued:'等待排队中',running:'正在生成结果',completed:'正在载入结果',failed:'生成未成功',cancelled:'已取消本次生成',interrupted:'生成已中断'};
-const stages={'request-queued':'等待请求名额',generating:'等待模型返回',receiving:'接收模型响应',downloading:'下载生成结果',saving:'保存生成结果'};
+const stages={'request-queued':'等待请求名额',generating:'等待模型返回',libtvRunning:'LibTV 正在生成并写回画布',receiving:'接收模型响应',downloading:'下载生成结果',saving:'保存生成结果'};
 const formatElapsed=seconds=>seconds>=60?`${Math.floor(seconds/60)} 分 ${seconds%60} 秒`:`${seconds} 秒`;
 
 export function GenerationProgress({task,compact=false}){
@@ -34,7 +34,7 @@ export function GenerationOutput({task,disabled,sourceExists,busy,retry,cancel,l
     {!active&&task?.message&&<p className={`generation-output-note ${failed?'is-danger':'is-muted'}`} role="status">{task.message}</p>}
     <div className="generation-output-actions">
       <Button icon="fit" disabled={!sourceExists} onClick={locate}>定位生成台</Button>
-      {active?<Button icon="stop" disabled={disabled} onClick={cancel}>取消生成</Button>:status!=='completed'&&<Button primary icon="sync" disabled={disabled||!sourceExists||busy} onClick={retry}>重新生成</Button>}
+      {active?<Button icon="stop" disabled={disabled||task.stage==='libtvRunning'} onClick={cancel}>取消生成</Button>:status!=='completed'&&<Button primary icon="sync" disabled={disabled||!sourceExists||busy} onClick={retry}>{task?.cliProvider||task?.happywanRegion?'取回原任务':'重新生成'}</Button>}
     </div>
   </section>;
 }

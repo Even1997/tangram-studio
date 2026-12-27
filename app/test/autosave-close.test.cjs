@@ -10,7 +10,7 @@ function fixture(t,platform='win32'){
   const context={window,app:{releaseSingleInstanceLock(){}},dirty:true,closing:false,confirmingClose:false,quitting:false,
     process:{platform},settings:{updates:{state:{status:'idle'}}},setTimeout,clearTimeout,
     randomUUID:()=>String(Math.random()),handle:(name,fn)=>handlers.set(name,fn),
-    tasks:{shutdown:async()=>{shutdown++;}},dialog:{showErrorBox:(title,message)=>errors.push({title,message})}};
+    tasks:{list:()=>[],shutdown:async()=>{shutdown++;}},dialog:{showErrorBox:(title,message)=>errors.push({title,message})}};
   window.webContents={send:(name,...args)=>{messages.push(name);ipc.emit(name,{},...args);},reload:()=>{}};
   window.isDestroyed=()=>closed;window.hide=()=>{hidden=true;};
   window.close=()=>{const event={preventDefault(){this.prevented=true;}};window.emit('close',event);if(!event.prevented)closed=true;};
@@ -32,6 +32,20 @@ test('close waits for renderer save acknowledgement before shutting down',async 
   f.window.close();await settle();assert.equal(f.closed,false);assert.equal(f.shutdown,0);
   f.window.close();assert.equal(f.messages.filter(m=>m==='tugou:before-close').length,1);
   finish();await settle();assert.equal(f.closed,true);assert.equal(f.shutdown,1);assert.equal(f.errors.length,0);
+});
+test('closing while LibTV writes to the cloud defaults to waiting and requires a deliberate exit',async t=>{
+  const f=fixture(t);
+  f.register(async()=>{await f.bridge.dirty(false);});
+  f.context.tasks.list=()=>[{status:'running',stage:'libtvRunning'}];
+  let response=0;
+  f.context.dialog.showMessageBox=async(_window,options)=>{
+    assert.match(options.message,/LibTV/);assert.equal(options.defaultId,0);assert.equal(options.cancelId,0);
+    return {response};
+  };
+  f.window.close();await settle();
+  assert.equal(f.closed,false);assert.equal(f.shutdown,0);assert.equal(f.resumed,1);
+  response=1;f.window.close();await settle();
+  assert.equal(f.closed,true);assert.equal(f.shutdown,1);assert.equal(f.errors.length,0);
 });
 test('save failure keeps the window open and resumes editing, including when close confirmation is disabled',async t=>{
   const f=fixture(t);f.context.preferences={value:{confirmClose:false}};

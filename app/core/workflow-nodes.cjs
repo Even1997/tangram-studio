@@ -1,4 +1,4 @@
-const {MAX_VIDEO_SECONDS,validVideoSeconds}=require('./video-settings.cjs');
+const {videoDurationRange,validVideoSeconds}=require('./video-settings.cjs');
 const types=['textgen','image','video','audio','panorama','config','director','model3d'];
 const retiredMode=node=>modeOf(node)==='audio';
 const videoModes={text:'文生视频',first:'首帧生视频',references:'多图参考',frames:'首尾帧'};
@@ -160,7 +160,7 @@ function compileWorkflow(document,id){
   for(const e of inputsOf(graph,node))visit(e.source,e);
   const data={...(modeOf(node)==='video'?{}:configs.at(-1)),...Object.fromEntries(Object.entries(node.data).filter(([k,v])=>!['scene','inputOrder'].includes(k)&&v!==''&&v!==undefined))};
   // A linked configuration owns generation parameters; node prompt and requested mode stay local.
-  if(configs.length&&!assembling&&modeOf(node)!=='video')for(const key of ['model','size','quality','count','negativePrompt','camera'])if(configs.at(-1)[key]!==undefined)data[key]=configs.at(-1)[key];
+  if(configs.length&&!assembling&&modeOf(node)!=='video')for(const key of ['model','size','quality','count','negativePrompt','camera','imageRatio','imageResolution'])if(configs.at(-1)[key]!==undefined)data[key]=configs.at(-1)[key];
   const mode=modeOf(node),count=Number(data.count??1);
   if(!['text','image','video'].includes(mode)||!Number.isInteger(count)||count<1||count>15)throw Error('生成模式或数量无效（1–15）');
   if(typeof data.size!=='string'||!(/^(auto|\d{1,5}x\d{1,5})$/.test(data.size)))throw Error('尺寸请填写宽x高或 auto');
@@ -193,7 +193,8 @@ function compileWorkflow(document,id){
       refs.splice(0,refs.length,first,last);
     }
     data.videoMode=method;data.seconds=Number(data.seconds??4);
-    if(!validVideoSeconds(data.seconds))throw Error(`视频时长须为 1–${MAX_VIDEO_SECONDS} 秒的整数`);
+    const {min,max}=videoDurationRange(data.model);
+    if(!validVideoSeconds(data.seconds,data.model))throw Error(`视频时长须为 ${min}–${max} 秒的整数`);
   }
   if(mode==='image'&&refs.some(r=>r.kind!=='image'))throw Error('图片模型只接受图片参考，请移除视频/音频输入');
   if(mode==='text'&&refs.some(r=>r.kind!=='image'))throw Error('当前文本接口支持文字和图片输入');

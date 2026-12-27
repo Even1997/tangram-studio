@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {Button,Input,ToolPopover} from './components.jsx';
 import {supportsDuration,videoChoices} from '../core/video-settings.cjs';
+import {providerOf} from '../core/official-providers.cjs';
 
 function aspect(size){
   const [w,h]=size.split('x').map(Number);
@@ -14,6 +15,8 @@ const pixels=size=>size.replace('x',' × ');
 export function VideoOutputChoices({settings,model,protocol,videoMode,disabled,onChange}){
   const seconds=settings.seconds??4,size=settings.size||'1280x720';
   const choices=videoChoices(model,protocol,{videoMode,seconds});
+  const followsFrame=providerOf(model)&&choices.ratios[0]==='adaptive';
+  const videoRatio=followsFrame?'adaptive':settings.videoRatio||choices.ratios?.[0];
   const range=choices.customSeconds;
   const [durationDraft,setDurationDraft]=useState(null),[dimensionDraft,setDimensionDraft]=useState(null);
   const isPreset=choices.sizes.includes(size),fixed=choices.known;
@@ -45,13 +48,14 @@ export function VideoOutputChoices({settings,model,protocol,videoMode,disabled,o
         <div className="node-popup-actions"><Button primary disabled={!durationValid} onClick={()=>onChange({seconds:Number(durationDraft)})}>应用时长</Button></div>
       </>}
     </ToolPopover>
-    {choices.native?<ToolPopover label="尺寸" description={[settings.videoResolution||choices.resolutions[0],choices.ratios.length?(settings.videoRatio||choices.ratios[0]):''].filter(Boolean).join(' · ').replace('adaptive','自动')} icon={null} showLabel disabled={disabled} triggerClassName="video-spec-trigger" className="desk-popover generation-choice">
+    {choices.native?<ToolPopover label="尺寸" description={[settings.videoResolution||choices.resolutions[0],choices.ratios.length?videoRatio:''].filter(Boolean).join(' · ').replace('adaptive','自动')} icon={null} showLabel disabled={disabled} triggerClassName="video-spec-trigger" className="desk-popover generation-choice">
       <h3>分辨率</h3><div className="resolution-choices" role="group" aria-label="视频分辨率" data-keep-open>
         {choices.resolutions.map(r=><button type="button" key={r} aria-pressed={(settings.videoResolution||choices.resolutions[0])===r} onClick={()=>onChange({videoResolution:r})}>{r}</button>)}
       </div>
       {!!choices.ratios.length&&<><h3>画面比例</h3><div className="ratio-choices" role="group" aria-label="视频画面比例">
-        {choices.ratios.map(r=><button type="button" key={r} aria-pressed={(settings.videoRatio||choices.ratios[0])===r} onClick={()=>onChange({videoRatio:r})}>{r==='adaptive'?'自动':r}</button>)}
+        {choices.ratios.map(r=><button type="button" key={r} aria-pressed={videoRatio===r} disabled={followsFrame} onClick={()=>onChange({videoRatio:r})}>{r==='adaptive'?'自动':r}</button>)}
       </div></>}
+      {followsFrame&&<small className="muted">画面比例跟随首帧。</small>}
     </ToolPopover>:<ToolPopover label="尺寸" description={(size==='auto'?'自动':pixels(size))+(fixed&&!isPreset?'（不可用）':'')} icon={null} showLabel disabled={disabled}
       triggerClassName="video-spec-trigger" className="desk-popover generation-choice video-size-picker"
       onOpenChange={open=>{if(open){if(!fixed&&!isPreset)editDimensions();else setDimensionDraft(null);}}}>

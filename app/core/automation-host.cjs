@@ -166,13 +166,33 @@ async function createDispatcher({ui,capture,projects,studios,connections,tasks,w
     }
     if(name==='project.list')return projects.list();
     if(name==='models.status')return connections.listSuppliers();
+    if(name==='models.happywanStatus')return workflow.official.status('happywan-cli');
+    if(name==='models.officialAccounts'){
+      const {providers}=require('./official-providers.cjs');
+      const selected=providers.filter(p=>!input.provider||input.provider===p.id);
+      const accounts=await Promise.all(selected.map(async({id,label,image,video})=>{
+        const state=await workflow.official.status(id).catch(()=>({installed:true,loggedIn:false,error:'无法读取登录状态'}));
+        return {id,label,image:image||null,video,...state};
+      }));
+      return {accounts,login:'请用户在七巧「模型连接 → 官方 CLI」授权，上传和计费须用户确认'};
+    }
     if(name==='models.videoCapabilities'){
-      const {resolveVideoProtocol,matchVideoModel,videoChoices}=require('./video-settings.cjs');
+      const {resolveVideoProtocol,matchVideoModel,videoChoices,validVideoSeconds}=require('./video-settings.cjs');
+      const {providerOf}=require('./official-providers.cjs');
+      const cli=providerOf(input.model)||providerOf(input.protocol);
+      if(cli&&((input.model&&input.model!==cli.id)||(input.protocol&&!['auto',cli.id].includes(input.protocol))))fail('INVALID_ARGUMENT','官方 CLI 和模型不匹配');
+      if(input.seconds!=null&&!validVideoSeconds(input.seconds,cli?.id))fail('INVALID_ARGUMENT',cli?cli.label+' 视频时长为 '+cli.video.min+'–'+cli.video.max+' 秒':'通用视频时长为 1–30 秒');
+      if(cli)return {model:cli.id,protocol:cli.id,profileModel:cli.video.model,...videoChoices(cli.id,cli.id,input)};
       const settings=await connections.publicSettings(),model=input.model||settings.videoModel||'';
       const protocol=input.protocol==='gateway-json'?'json':input.protocol&&input.protocol!=='auto'?input.protocol:resolveVideoProtocol(settings.videoBaseUrl,input.protocol||settings.videoProtocolSetting,model);
       return {model,protocol,profileModel:matchVideoModel(model)?.model||model,...videoChoices(model,protocol,input)};
     }
-    if(name==='models.imageCapabilities')return require('./image-settings.cjs').imageCapabilities(input.model||(await connections.publicSettings()).model||'');
+    if(name==='models.imageCapabilities'){
+      const cli=require('./official-providers.cjs').providerOf(input.model);
+      if(cli&&!cli.image)fail('INVALID_ARGUMENT',cli.label+' 仅支持视频生成');
+      if(cli)return {...cli.image,model:cli.id,protocol:cli.id,profileModel:cli.image.model,known:true,qualityValues:['auto']};
+      return require('./image-settings.cjs').imageCapabilities(input.model||(await connections.publicSettings()).model||'');
+    }
     if(name.startsWith('models.')){
       const result=await require('./automation-models.cjs').execute(connections,name,input,commands);
       if(command.effect==='configuration'){

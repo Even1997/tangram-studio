@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {FormDialog,Button,Input} from './components.jsx';
 import {KeyRow,KeyModels} from './connection-key.jsx';
+import {OfficialConnection} from './official-connection.jsx';
 import {purposes,reconcile,affected} from '../core/connection-state.cjs';
 import './connection.css';
 const api=window.tugou;
@@ -29,7 +30,9 @@ export function ConnectionDialog({close}) {
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false),[statuses,setStatuses]=useState({});
   const [modelId,setModelId]=useState(''),[confirmation,setConfirmation]=useState(null);
   const alive=useRef(true),versions=useRef({}),pending=useRef(new Set()),savingRef=useRef(false);
-  const provider=manager?.providers.find(p=>p.id===selected)||manager?.providers[0];
+  const [cliId,setCliId]=useState('');
+  const official=selected===null;
+  const provider=official?null:manager?.providers.find(p=>p.id===selected)||manager?.providers[0];
   const endpoint=provider?.endpoints[0];
   const modelEntry=manager?.connections.find(c=>c.id===modelId);
   const visible=useRef(null);visible.current={providerId:provider?.id,endpointId:endpoint?.id,modelId};
@@ -102,11 +105,12 @@ export function ConnectionDialog({close}) {
                 </Button>;
               })}
             </div>
+            <Button icon="command" aria-label="官方 CLI" aria-pressed={official} className={official?'selected':''} onClick={()=>chooseProvider(null)}>官方 CLI</Button>
             <Button type="default" disabled={saving||manager.providers.length>=100||manager.connections.length>=100} onClick={addProvider}>＋ 添加供应商</Button>
           </nav>
 
           <main className="supplier-content">
-            <div className="supplier-routes-bar" role="region" aria-label="当前默认用途模型">
+            {!official&&<div className="supplier-routes-bar" role="region" aria-label="当前默认用途模型">
               {purposes.map(([purpose, label, field]) => {
                 const conn = manager.connections.find((c) => c.id === manager.routes?.[purpose]);
                 const model = conn?.[field] || '';
@@ -129,9 +133,12 @@ export function ConnectionDialog({close}) {
                   </button>
                 );
               })}
-            </div>
+            </div>}
             {error&&<p className="error" role="alert">{error}</p>}
-            {provider?<>
+            {official?<><div className="supplier-heading"><h3>官方 CLI</h3></div>
+              <OfficialConnection id={cliId} onSelect={setCliId}/>
+              <p className="supplier-help muted">在画布生成台的「模型来源」中选择「官方 CLI」，选好平台后点击「应用模型」。共享模型保持不变。</p>
+            </>:provider?<>
               <div className="supplier-heading">
                 <h3>供应商配置</h3>
                 <Button className="supplier-danger-btn" disabled={saving} aria-label="删除供应商" onClick={removeProvider}>删除供应商</Button>
@@ -170,7 +177,7 @@ export function ConnectionDialog({close}) {
             </div>}
           </main>
         </div>
-        <footer><small className="muted">所有更改在保存配置后生效</small><Button disabled={saving} onClick={close}>取消</Button><Button primary loading={saving} onClick={save}>保存配置</Button></footer>
+        <footer><small className="muted">{official?'CLI 登录立即生效，供应商改动需保存':'供应商改动在保存配置后生效'}</small><Button disabled={saving} onClick={close}>取消</Button><Button primary loading={saving} onClick={save}>保存配置</Button></footer>
       </>}
     </FormDialog>
     {modelEntry&&<KeyModels key={modelEntry.id} entry={modelEntry} catalog={statuses[modelEntry.id]?.models||[]} close={()=>setModelId('')} apply={applyModels}/>}

@@ -58,7 +58,8 @@ function resolutionOf(value,model){
 }
 function sizeFor(ratio,resolution,model){return imageCapabilities(model).presets[ratio]?.[resolutions.indexOf(resolution)];}
 function imageResultWarning(size,width,height){
-  if(!size||size==='auto'||!width||!height||size===`${width}x${height}`)return '';
+  // CLI profiles describe a resolution tier and ratio, not exact pixel dimensions.
+  if(!/^\d+x\d+$/.test(size)||!width||!height||size===`${width}x${height}`)return '';
   return `尺寸不符：请求 ${size.replace('x',' × ')}，实际 ${width} × ${height}；已保留原图`;
 }
 module.exports={imageCapabilities,imageSettingsError,validateImageSettings,ratioOf,resolutionOf,sizeFor,imageResultWarning,qualityLabels:labels};

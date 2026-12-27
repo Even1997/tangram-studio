@@ -1,5 +1,13 @@
 const MAX_VIDEO_SECONDS=30;
-const validVideoSeconds=seconds=>Number.isInteger(seconds)&&seconds>=1&&seconds<=MAX_VIDEO_SECONDS;
+const {providerOf,HAPPY_WAN_MODEL}=require('./official-providers.cjs');
+function videoDurationRange(model){
+  const profile=providerOf(model)?.video;
+  return profile?{min:profile.min,max:profile.max}:{min:1,max:MAX_VIDEO_SECONDS};
+}
+function validVideoSeconds(seconds,model){
+  const {min,max}=videoDurationRange(model);
+  return Number.isInteger(seconds)&&seconds>=min&&seconds<=max;
+}
 const videoProtocols=['auto','json','gateway-json','multipart','sora','ark','minimax'];
 const nativeModels={
   ark:['doubao-seedance-2-5-260628','doubao-seedance-2-0-260128','doubao-seedance-2-0-fast-260128','doubao-seedance-1-5-pro-251215'],
@@ -35,6 +43,7 @@ function officialVideoProtocol(baseUrl){
   return host==='api.openai.com'?'sora':null;
 }
 function resolveVideoProtocol(baseUrl,configured,model){
+  if(providerOf(model))return model;
   if(configured==='gateway-json')return 'json';
   // Older connections stored "json" even when the user never selected a protocol.
   if(configured&&configured!=='auto'&&configured!=='json')return configured;
@@ -48,6 +57,10 @@ const allRatios=['16:9','9:16','1:1','4:3','3:4','21:9'];
 const generalSizes=['1280x720','1920x1080','720x1280','1080x1920','1024x1024','auto'];
 const soraSizes=['1280x720','720x1280'];
 function videoChoices(model,protocol,{videoMode='text',seconds}={}){
+  const profile=providerOf(model)?.video;
+  if(profile)return {native:true,known:true,models:[model],modes:allModes,maxRefs:profile.maxRefs,
+    ratios:['first','frames'].includes(videoMode)?['adaptive']:profile.ratios,resolutions:profile.resolutions,sizes:[],
+    seconds:[5,10,15,30,45].filter(n=>n<=profile.max),customSeconds:videoDurationRange(model)};
   model=matchVideoModel(model)?.model||model;
   if(nativeModels[protocol]){
     if(!nativeModels[protocol].includes(model))return {native:true,known:false,models:nativeModels[protocol],modes:[],seconds:[],customSeconds:null,ratios:[],resolutions:[],sizes:[]};
@@ -75,18 +88,20 @@ function videoChoices(model,protocol,{videoMode='text',seconds}={}){
 }
 function supportsDuration(choices,value){
   const range=choices.customSeconds;
-  return validVideoSeconds(value)&&(range?value>=range.min&&value<=range.max:choices.seconds.includes(value));
+  return Number.isInteger(value)&&(range?value>=range.min&&value<=range.max:choices.seconds.includes(value));
 }
 function videoSettingsError(model,protocol,settings){
   const choices=videoChoices(model,protocol,settings);
   if(choices.native&&!choices.known)return '请选择该原生协议已适配的模型 ID';
   if(settings.videoMode&&settings.videoMode!=='auto'&&!choices.modes.includes(settings.videoMode))return protocol==='sora'?'Sora 协议只支持文生视频或单张首帧':'该模型不支持当前输入方式，请调整连线或切换模型';
-  if(!validVideoSeconds(settings.seconds??4))return `视频时长须为 1–${MAX_VIDEO_SECONDS} 秒的整数`;
+  const {min,max}=videoDurationRange(model);
+  if(!validVideoSeconds(settings.seconds??4,model))return `视频时长须为 ${min}–${max} 秒的整数`;
   if(!supportsDuration(choices,settings.seconds??4))return '请重新选择当前模型支持的时长';
   if(choices.native){
     if(settings.videoResolution&&!choices.resolutions.includes(settings.videoResolution))return '请重新选择当前时长和模型支持的分辨率';
-    if(choices.ratios.length&&settings.videoRatio&&!choices.ratios.includes(settings.videoRatio))return '请重新选择当前输入方式支持的比例';
+    const followsFrame=providerOf(model)&&choices.ratios[0]==='adaptive';
+    if(!followsFrame&&choices.ratios.length&&settings.videoRatio&&!choices.ratios.includes(settings.videoRatio))return '请重新选择当前输入方式支持的比例';
   }else if(choices.known&&!choices.sizes.includes(settings.size||'1280x720'))return '请重新选择当前模型支持的尺寸';
   return '';
 }
-module.exports={MAX_VIDEO_SECONDS,validVideoSeconds,videoChoices,videoSettingsError,videoProtocols,nativeModels,supportsDuration,resolveVideoProtocol,connectionVideoProtocol,matchVideoModel,officialVideoProtocol};
+module.exports={HAPPY_WAN_MODEL,videoDurationRange,MAX_VIDEO_SECONDS,validVideoSeconds,videoChoices,videoSettingsError,videoProtocols,nativeModels,supportsDuration,resolveVideoProtocol,connectionVideoProtocol,matchVideoModel,officialVideoProtocol};

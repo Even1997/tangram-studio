@@ -1,4 +1,6 @@
-const {MAX_VIDEO_SECONDS,videoProtocols}=require('./video-settings.cjs');
+const {MAX_VIDEO_SECONDS,videoProtocols,HAPPY_WAN_MODEL,videoDurationRange}=require('./video-settings.cjs');
+const {providers}=require('./official-providers.cjs');
+const officialIds=providers.map(p=>p.id);
 const Ajv = require('ajv');
 const {randomUUID} = require('node:crypto');
 const layers = require('./layers.cjs');
@@ -28,10 +30,18 @@ const beautyFields=Object.fromEntries(Object.entries(beautyCore.numericFields).m
 const beautyProps={enabled:bool,preset:enumeration(...Object.keys(beautyCore.presets)),applyPreset:bool,intensity:{type:'number',minimum:0,maximum:150},protectBackground:bool,inpaintBackground:bool,lipstickColor:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},blushColor:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'},targets:{type:'array',maxItems:4,items:object({enabled:bool,intensity:{type:'number',minimum:0,maximum:150}},['enabled','intensity'])},...beautyFields};
 const beautySchema=object(beautyProps);
 const layerProps = {...transform,paths,linePoints:{type:'array',items:{type:'number',minimum:0,maximum:1},minItems:4,maxItems:4},text,color,fill:bool,stroke:color,strokeWidth:{type:'number',minimum:0,maximum:1000},fontSize:{type:'number',minimum:1,maximum:1000},fontFamily:string,fontSource:enumeration('system',null),fontWeight:{type:'integer',minimum:1,maximum:1000},fontResource:{anyOf:[{type:'null'},object({resource:{type:'string',pattern:'^[a-f0-9]{64}\\.ttf$'},projectId:string,jobId:string},['resource','projectId','jobId'])]},fontStyle:enumeration('normal','bold','italic','bold italic'),align:enumeration('left','center','right'),shape:enumeration('rect','rounded','ellipse','triangle','diamond','star','line','path'),radius:{type:'number',minimum:0,maximum:10000},blend:enumeration(...layers.nativeBlends),assetId:string,scaleX:number,scaleY:number,skewX:{type:'number',minimum:-89,maximum:89},warp:{anyOf:[{type:'null'},{type:'array',items:number,minItems:8,maxItems:8}]},clipping:bool,maskSourceId:{anyOf:[string,{type:'null'}]},beauty:{anyOf:[{type:'null'},beautySchema]}};
-const nodeProps = {name:string,text,prompt:text,model:{type:'string',maxLength:512},size:string,count:{type:'integer',minimum:1,maximum:15},mode:enumeration('image','text'),videoMode:enumeration('auto','frames','text','first','references'),seconds:{type:'integer',minimum:1,maximum:MAX_VIDEO_SECONDS},videoRatio:string,videoResolution:string,quality:string,negativePrompt:text,role:string,inputOrder:{type:'array',items:string,maxItems:500,uniqueItems:true}};
+const nodeProps = {name:string,text,prompt:text,model:{type:'string',maxLength:512},size:string,count:{type:'integer',minimum:1,maximum:15},mode:enumeration('image','text'),videoMode:enumeration('auto','frames','text','first','references'),seconds:{type:'integer',minimum:1,maximum:videoDurationRange(HAPPY_WAN_MODEL).max},imageRatio:string,imageResolution:string,videoRatio:string,videoResolution:string,quality:string,negativePrompt:text,role:string,inputOrder:{type:'array',items:string,maxItems:500,uniqueItems:true}};
 Object.assign(nodeProps,{camera:text,excludeUpstreamText:bool,resultText:text,inputRoles:{type:'object',maxProperties:500,propertyNames:{maxLength:256},additionalProperties:{type:'string',maxLength:1000}}});
 nodeProps.parameters=object(Object.fromEntries(Object.entries(Object.assign({},...Object.entries(require('./canvas-tools.cjs').defaults).filter(([id])=>Object.hasOwn(require('./canvas-tools.cjs').names,id)).map(([,values])=>values))).map(([key,value])=>[key,key==='frameDelays'?{type:'object',maxProperties:240,additionalProperties:{type:'integer',minimum:20,maximum:60000,multipleOf:10}}:typeof value==='number'?number:typeof value==='boolean'?bool:{type:'string',maxLength:4000}])));
 nodeProps.localEdit={anyOf:[{type:'null'},object({assetId:string,maskId:string},['assetId','maskId'])],description:'图片节点的局部生图区域，绑定原图与同尺寸 alpha 蒙版；null 清除区域。'};
+const nodeProperties={...object(nodeProps),allOf:[
+  {if:{required:['model'],properties:{model:{enum:officialIds}}},then:{properties:{count:{const:1},quality:{const:'auto'}}},
+    else:{properties:{seconds:{type:'integer',maximum:MAX_VIDEO_SECONDS}}}},
+  ...providers.map(({id,video,image})=>({if:{required:['model'],properties:{model:{const:id}}},
+    then:{properties:{seconds:{type:'integer',minimum:video.min,maximum:video.max},
+      ...(image?{imageRatio:{enum:image.ratios},imageResolution:{enum:image.resolutions}}:{imageRatio:false,imageResolution:false}),
+      videoResolution:{enum:video.resolutions}}}}))
+]};
 const catalog = new Map(), ajv = new Ajv({allErrors:true});
 function define(name,description,properties={},required=[],effect='document',apply) {
   const inputSchema=object(properties,required);
@@ -75,8 +85,8 @@ define('prompt.sync','同步全局模块和配方引用',{},[],'document',d=>({d
 define('recipe.create','创建配方',{name:string,moduleIds:{type:'array',items:string,maxItems:500},output:text,size:string,quality:string},['name'],'document',(d,a)=>{for(const id of a.moduleIds||[])find(d.modules,id);const r=prompts.pinRecipe(d,{...prompts.newRecipe(),...a});d.recipes.push(r);return {id:r.id};});
 define('recipe.update','修改配方及模块绑定',{id:string,patch:object({name:string,moduleIds:{type:'array',items:string,maxItems:500},output:text,size:string,quality:string})},['id','patch'],'document',(d,a)=>{const r=find(d.recipes,a.id);for(const id of a.patch.moduleIds||[])find(d.modules,id);Object.assign(r,prompts.pinRecipe(d,{...r,...a.patch}));});
 define('recipe.delete','删除配方，已有节点保留快照',{id:string},['id'],'document',(d,a)=>{find(d.recipes,a.id);d.recipes=d.recipes.filter(r=>r.id!==a.id);});
-define('canvas.create','创建画布节点：3D 建模用 model3d，再调 modeling.build；视频生成台用 video，视频素材节点用 emptyVideo，图片生成台用 config。音频用 asset 和 sourceId 指定已导入的素材，或用 emptyAudio 创建空节点后调用 canvas.setAudioAsset。视频默认按图片数量自动选择文生视频、首帧或多图参考；指定首尾帧用 videoMode=frames。seconds 为秒；通用协议 size 为宽x高，原生协议用 videoResolution 和 videoRatio，可用值见 models.videoCapabilities。imageTool 的 sourceId 支持当前图像工具及 gif；inputOrder 指定双图角色或 GIF 帧顺序',{type:enumeration('text','asset','module','recipe','config','textgen','image','video','emptyVideo','emptyAudio','director','model3d','imageTool'),sourceId:string,position:point,properties:object(nodeProps)},['type','position'],'document',(d,a)=>{d.tugouCanvas||=prompts.emptyCanvas();const n=prompts.createNode(d,a.type,a.sourceId,a.position);Object.assign(n.data,a.properties);d.tugouCanvas.nodes.push(n);return {id:n.id};});
-define('canvas.update','修改画布节点位置或生成参数；视频时长 seconds、通用尺寸 size 或原生 videoResolution/videoRatio、参考顺序 inputOrder 和首尾帧开关 videoMode',{id:string,position:point,properties:object(nodeProps)},['id'],'document',(d,a)=>{const n=find(d.tugouCanvas?.nodes||[],a.id);if(a.position)n.position=a.position;Object.assign(n.data,a.properties);if(a.properties?.videoMode==='frames')d.tugouCanvas.nodes=pinnedFrameNodes(d.tugouCanvas,d.assets);});
+define('canvas.create','创建画布节点：3D 建模用 model3d，再调 modeling.build；视频生成台用 video，视频素材节点用 emptyVideo，图片生成台用 config。音频用 asset 和 sourceId 指定已导入的素材，或用 emptyAudio 创建空节点后调用 canvas.setAudioAsset。视频默认按图片数量自动选择文生视频、首帧或多图参考；指定首尾帧用 videoMode=frames。官方 CLI 可用 model=libtv-cli、dreamina-cli、kling-cli，HappyWan 仅视频用 happywan-cli，seconds 为 3–45 秒。生图用 imageRatio 与 imageResolution，单张，见 models.officialAccounts；通用协议 size 为宽x高，原生协议用 videoResolution 和 videoRatio，可用值见 models.videoCapabilities。imageTool 的 sourceId 支持当前图像工具及 gif；inputOrder 指定双图角色或 GIF 帧顺序',{type:enumeration('text','asset','module','recipe','config','textgen','image','video','emptyVideo','emptyAudio','director','model3d','imageTool'),sourceId:string,position:point,properties:nodeProperties},['type','position'],'document',(d,a)=>{d.tugouCanvas||=prompts.emptyCanvas();const n=prompts.createNode(d,a.type,a.sourceId,a.position);Object.assign(n.data,a.properties);d.tugouCanvas.nodes.push(n);return {id:n.id};});
+define('canvas.update','修改画布节点位置或生成参数；官方 CLI 生图用 imageRatio、imageResolution 和 count=1；视频时长 seconds（超过 30 秒时同时传 model=happywan-cli）、通用尺寸 size 或原生 videoResolution/videoRatio、参考顺序 inputOrder 和首尾帧开关 videoMode',{id:string,position:point,properties:nodeProperties},['id'],'document',(d,a)=>{const n=find(d.tugouCanvas?.nodes||[],a.id);if(a.position)n.position=a.position;Object.assign(n.data,a.properties);if(a.properties?.videoMode==='frames')d.tugouCanvas.nodes=pinnedFrameNodes(d.tugouCanvas,d.assets);});
 define('canvas.connect','连接两个节点。视频生成台首尾帧模式可用 frame 指定或替换首帧 first、尾帧 last',{source:string,target:string,frame:enumeration('first','last')},['source','target'],'document',(d,{source,target,frame})=>{
   const graph=d.tugouCanvas;
   if(frame){
@@ -271,11 +281,13 @@ for(const [command,kind,label] of [['canvas.setVideoAsset','video','视频'],['c
 define('asset.favorite','设置或取消素材收藏，可用 asset.search 的 favoritesOnly 筛选',{id:string,favorite:{type:'boolean'}},['id','favorite'],'document',(doc,{id,favorite})=>{
   find(doc.assets,id).favorite=favorite;return {id,favorite};
 });
-define('models.imageCapabilities','读取生图模型的合法比例、分辨率、尺寸与质量；省略 model 时使用共享生图模型。规则不代表供应商已验证',{model:string},[],'read');
-define('models.videoCapabilities','查询视频生成台的时长、尺寸和输入模式；原生模型返回可选模型、比例和分辨率，可按输入方式与时长查询',{model:string,protocol:enumeration(...videoProtocols),videoMode:enumeration('text','first','frames','references'),seconds:{type:'integer',minimum:1,maximum:MAX_VIDEO_SECONDS}},[],'read');
+define('models.imageCapabilities','读取生图模型的合法比例、分辨率、尺寸与质量；官方 CLI 生图用 libtv-cli、dreamina-cli 或 kling-cli。省略 model 时使用共享生图模型。规则不代表供应商已验证',{model:string},[],'read');
+define('models.officialAccounts','查询本机 LibTV、即梦、可灵、HappyWan 官方 CLI 的安装、登录状态和画布支持的模型与规格。按 id 作为节点 model。授权只能由用户在模型连接完成，不能读取凭据或执行任意命令',{provider:enumeration(...officialIds)},[],'read');
+define('models.happywanStatus','只读检查本机 HappyWan CLI 安装、登录状态和站点。请用户在七巧「模型连接」登录，凭据由官方 CLI 管理',{},[],'read');
+define('models.videoCapabilities','查询视频生成台的时长（官方 CLI 使用 models.officialAccounts 返回的 id，HappyWan 仅支持视频）、尺寸和输入模式；原生模型返回可选模型、比例和分辨率，可按输入方式与时长查询',{model:string,protocol:enumeration(...videoProtocols,...officialIds),videoMode:enumeration('text','first','frames','references'),seconds:{type:'integer',minimum:1,maximum:videoDurationRange(HAPPY_WAN_MODEL).max}},[],'read');
 define('tools.status','读取本地图像工具与主体识别组件状态',{},[],'read');
 define('canvas.compile','预览生成节点提示词，或工具台实际参数与有序图片输入',{id:string},['id'],'read');
-define('generation.start','提交图片或视频生成台任务；同 requestId 不会重复提交。可能产生费用',{nodeId:string,requestId:string},['nodeId','requestId'],'network');
+define('generation.start','提交图片或视频生成台任务；同 requestId 不会重复提交。可能产生费用。官方 CLI（LibTV、即梦、可灵、HappyWan）需用户在七巧确认上传和积分消耗，任务中断请优先 task.retry 取回原任务',{nodeId:string,requestId:string},['nodeId','requestId'],'network');
 define('analysis.start','对素材执行视觉分析。可能产生费用',{assetId:string,instruction:text,requestId:string},['assetId','instruction','requestId'],'network');
 define('analysis.results','读取当前工程的视觉分析草稿、模块及不确定项',{},[],'read');
 define('analysis.apply','把分析草稿加入提示词模块，可选创建配方；一次撤销。useReview 显式应用已保存的审阅内容',{id:string,useReview:bool,moduleIndices:{type:'array',minItems:1,maxItems:40,uniqueItems:true,items:{type:'integer',minimum:0,maximum:39}},createRecipe:bool,recipeName:string,reference:bool},['id'],'resourceEdit');
@@ -360,7 +372,7 @@ require('./automation-scene.cjs').register(define,{string,object,enumeration,fin
 require('./automation-models.cjs').register(define,{string,object,enumeration});
 require('./automation-font.cjs').register(define,{string,object,enumeration});
 define('asset.details','读取素材生成提示词、来源及参数记录',{id:string,nodeId:string},['id'],'read');
-define('task.retry','按原快照重试失败/取消/中断任务；云任务可能再次收费。相同 requestId 去重',{id:string,requestId:string},['id','requestId'],'network');
+define('task.retry','按原快照重试失败、取消或中断任务。官方 CLI 有任务或节点编号时只取回原结果，提交结果不确定时请先到官网核对。其他云任务可能再次收费。相同 requestId 去重',{id:string,requestId:string},['id','requestId'],'network');
 define('cloud.batch','批量提交 1–64 张图片的云处理；可能收费，返回批次及任务 ID',{ids:{...ids,maxItems:64},requestId:string,settings:catalog.get('cloud.process').inputSchema.properties.settings},['ids','settings','requestId'],'network');
 define('cloud.cancelBatch','取消当前工程云处理批次中的运行任务',{id:string},['id'],'task');
 define('semantic.analyze','识别图片中可独立提取的对象类别；可能收费',{assetId:string,requestId:string},['assetId','requestId'],'network');

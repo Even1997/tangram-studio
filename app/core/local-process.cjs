@@ -5,7 +5,7 @@ const path = require("node:path");
 function runProcess(
   file,
   args,
-  { cwd, signal, onLine, onStderrLine, timeout = 900000, env } = {},
+  { cwd, signal, onLine, onStderrLine, timeout = 900000, env, maxOutput = 32768 } = {},
 ) {
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
@@ -47,20 +47,21 @@ function runProcess(
         }, 2000);
       }
     };
-    const timer = setTimeout(() => {
+    const timer = timeout===0 ? undefined : setTimeout(() => {
       expired = true;
       stop();
     }, timeout);
     signal?.addEventListener("abort", stop, { once: true });
-    child.stdout.on("data", (bytes) => {
-      output = (output + bytes).slice(-32768);
+    child.stdout.setEncoding("utf8").on("data", (bytes) => {
+      output = (output + bytes).slice(-maxOutput);
+      if (!onLine) return;
       pending = (pending + bytes).slice(-32768);
       const lines = pending.split(/\r?\n/);
       pending = lines.pop();
       for (const line of lines) onLine?.(line);
     });
     let stderrPending = "";
-    child.stderr.on("data", bytes => {
+    child.stderr.setEncoding("utf8").on("data", bytes => {
       // Only the caller's parser receives diagnostics; never retain them in task records.
       if (!onStderrLine) return;
       const lines = (stderrPending + bytes).slice(-32768).split(/\r\n|\r|\n/);

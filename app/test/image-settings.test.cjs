@@ -1,5 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),http=require('node:http');
 const {imageCapabilities,imageSettingsError,validateImageSettings,ratioOf,resolutionOf,sizeFor,imageResultWarning}=require('../core/image-settings.cjs');
+test('official CLI resolution tiers do not imply exact pixel dimensions',()=>assert.equal(imageResultWarning('2K · 16:9',2048,1152),''));
 const model='gpt-image-2.5-sunburst';
 test('model capabilities expose exact-ratio legal tiers, snapshots and separate quality settings',()=>{
   const p=imageCapabilities(model);assert.equal(p.known,true);assert.deepEqual(p.qualityValues,['auto','low','medium','high','xhigh','max']);

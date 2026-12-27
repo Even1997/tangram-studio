@@ -110,7 +110,22 @@ async function boot() {
   await tasks.init();
   const inspectImage = (bytes) => nativeImage.createFromBuffer(bytes).getSize();
   const generation = new GenerationService(projects, connections, tasks, inspectImage);
-  const workflow=new WorkflowService(projects,connections,tasks,inspectImage);
+  const official=new (require('./core/official-cli.cjs').OfficialCli)(async({provider,mode='video',region,spec,count,prompt,notice,upload,signal})=>{
+    const label=provider?.label||'HappyWan',kind=mode==='video'?'视频':'图片';
+    const libtv=provider?.id==='libtv-cli';
+    const detail=[[region&&(region==='global'?'国际站':'国内站'),spec.model,spec.seconds&&spec.seconds+' 秒',spec.resolution,
+      spec.ratio==='adaptive'?'跟随首帧':spec.ratio,count+' 张参考图'].filter(Boolean).join(' · '),
+      typeof notice==='string'?notice:'',
+      !provider||!notice?`将向 ${label} 上传提示词和所选参考图。`:'',
+      libtv?'将在个人空间新建独立工作区和画布。生成期间需保持应用运行，写回完成前无法取消。':'',
+      upload?'将新建云画布并获取报价。取消积分确认后，云端草稿仍可能保留。':'',
+      upload?'获取报价后再确认积分上限。':'生成 1 '+(mode==='video'?'条视频':'张图片')+'，提交后取消本地等待仍可能扣除积分。',
+      prompt.slice(0,240)+(prompt.length>240?'…':'')].filter(Boolean).join('\n\n');
+    const {response}=await dialog.showMessageBox(window,{type:'question',message:upload?'将素材上传到即梦并获取报价？':`使用 ${label} 积分生成${kind}？`,detail,
+      buttons:['取消',upload?'上传并报价':'确认生成'],defaultId:0,cancelId:0,noLink:true,signal});
+    return response===1;
+  });
+  const workflow=new WorkflowService(projects,connections,tasks,inspectImage,official);
   cutAi = require('./core/cut-ai.cjs').createCutAiService({projects,connections,tasks,workflow,inspectImage});
   const localAI = new LocalAIService(projects);
   const installer = new RuntimeInstaller(localAI,tasks);
@@ -557,6 +572,11 @@ async function boot() {
       if(settings?.updates.state.status!=='installing')await saveBeforeClose();
       if(dirty)throw new Error('仍有未保存修改，请返回编辑器重试保存');
       if(process.platform==='darwin'&&!quitting){window.hide();window.webContents.send('tugou:close-cancelled');confirmingClose=false;return;}
+      if(tasks.list().some(t=>t.status==='running'&&t.stage==='libtvRunning')){
+        const {response}=await dialog.showMessageBox(window,{type:'warning',message:'LibTV 正在生成并写回云画布',
+          detail:'现在退出可能导致云端结果无法写回，已经提交的任务仍可能扣费。',buttons:['继续等待','仍然退出'],defaultId:0,cancelId:0,noLink:true});
+        if(response!==1){confirmingClose=false;quitting=false;window.webContents.send('tugou:close-cancelled');return;}
+      }
       await tasks.shutdown();
     }catch(error){
       confirmingClose=false;quitting=false;
@@ -580,7 +600,7 @@ async function boot() {
   })().catch(error=>{automation=null;throw error;});
   try{if(await require('./core/automation-startup.cjs').automationEnabled(app.getPath('userData'),mcpRequested))await enableAutomation();}
   catch(error){dialog.showErrorBox('MCP 启用失败',error.message);}
-  settings=await require('./core/settings-desktop.cjs').registerSettings({app,window,handle,preferences,onPreferences:syncCutAppearance,projects,fonts,tasks,refreshShortcuts,
+  settings=await require('./core/settings-desktop.cjs').registerSettings({app,window,handle,preferences,onPreferences:syncCutAppearance,projects,fonts,tasks,refreshShortcuts,official,
     isDirty:()=>dirty,isBusy:async()=>activeOperations>1||!!subjectController||!!(automation&&(await automation).isBusy()),
     enableMcp:enableAutomation,
     prepareMcpUpdate:async()=>{

@@ -129,4 +129,4 @@ async function generateVideo(options){
     job=h3?(updated.task||updated):updated;
   }
 }
-module.exports={videoBody,compatibleVideoBody,generateVideo};
+module.exports={videoBody,compatibleVideoBody,generateVideo,storeVideo};

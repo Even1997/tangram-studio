@@ -1,18 +1,68 @@
 import {EditableSelect,Select} from './select.jsx';
 import React,{useState} from 'react';
 import {Input,Button,ToolPopover} from './components.jsx';
+import {OfficialConnection} from './official-connection.jsx';
+import {providers,providerOf} from '../core/official-providers.cjs';
+import {validVideoSeconds} from '../core/video-settings.cjs';
 import {ratioOf} from './generation-sizes.js';
 import {imageCapabilities,imageSettingsError,resolutionOf,sizeFor,qualityLabels} from '../core/image-settings.cjs';
 export {sizeDescription} from './generation-sizes.js';
 
-export function ModelChoice({value,shared,disabled,onChange,openConnection,models}){
-  const [mode,setMode]=useState(value?'custom':'shared'),[draft,setDraft]=useState(value||'');
-  return <ToolPopover label={value||shared||'选择模型'} icon="model" showLabel description={value?'单独指定':'共享模型'} triggerClassName="generation-model" className="desk-popover model-picker" onOpenChange={open=>{if(open){setMode(value?'custom':'shared');setDraft(value||'');}}}>
-    <h3>选择模型</h3>
-    <div className="choice-tabs" data-keep-open role="group" aria-label="模型来源">{[['shared','沿用共享'],['custom','单独指定']].map(([id,label])=><Button key={id} aria-pressed={mode===id} disabled={disabled} onClick={()=>setMode(id)}>{label}</Button>)}</div>
-    {mode==='shared'?<div className="shared-model"><strong>{shared||'尚未配置模型'}</strong><small>来自模型连接，随共享设置更新</small></div>:<label>完整模型 ID{models?<EditableSelect aria-label="生成台模型" options={models} value={draft} disabled={disabled} onChange={setDraft}/>: <Input aria-label="生成台模型" value={draft} disabled={disabled} placeholder="填写服务商提供的模型 ID" onChange={e=>setDraft(e.target.value)}/>}</label>}
-    <div className="node-popup-actions"><Button onClick={openConnection}>模型连接</Button><Button primary disabled={disabled||(mode==='custom'&&!draft.trim())} onClick={()=>onChange(mode==='shared'?'':draft.trim())}>应用模型</Button></div>
+export function modelPatch(settings,kind,model){
+  const next=providerOf(model),patch={model};
+  if(providerOf(settings.model)===next)return patch;
+  if(kind==='video'){
+    patch.videoRatio=patch.videoResolution=undefined;
+    if(!validVideoSeconds(settings.seconds??4,model))patch.seconds=5;
+  }else if(kind==='image'){
+    patch.imageRatio=next?.image?.ratios[0];
+    patch.imageResolution=next?.image?.resolutions[0];
+    if(next)Object.assign(patch,{count:1,quality:'auto',size:'auto'});
+  }
+  return patch;
+}
+
+export function ModelChoice({settings,shared,disabled,onChange,openConnection,models,kind,shortcut}){
+  const value=settings.model,provider=providerOf(value);
+  const active=provider?.[kind],first=providers.find(p=>p[kind]);
+  const [mode,setMode]=useState('shared'),[draft,setDraft]=useState(''),[cliId,setCliId]=useState('');
+  const sources=[['shared','沿用共享'],['custom','单独指定']];
+  if(first)sources.push(['official','官方 CLI']);
+  function open(){
+    setMode(active||shortcut?'official':value?'custom':'shared');
+    setDraft(active?'':value||'');
+    setCliId(active?provider.id:first?.id);
+  }
+  const label=shortcut?'官方 CLI':active?provider.label+' CLI':value||shared||'选择模型';
+  const description=shortcut?null:active?active.model:value?'单独指定':'共享模型';
+  const model=mode==='official'&&first?cliId:mode==='shared'?'':draft.trim();
+  return <ToolPopover label={label} icon={shortcut?null:'model'} showLabel description={description} disabled={shortcut&&disabled}
+    triggerClassName={shortcut?'cli-shortcut':'generation-model'} className="desk-popover model-picker" onOpenChange={visible=>{if(visible)open();}}>
+    {mode!=='official'&&<h3>选择模型</h3>}
+    <div className="choice-tabs" data-keep-open role="group" aria-label="模型来源">{sources.map(([id,label])=><Button key={id} aria-label={label} aria-pressed={mode===id} disabled={disabled} onClick={()=>setMode(id)}>{label}</Button>)}</div>
+    {mode==='official'&&first?<OfficialConnection kind={kind} id={cliId} onSelect={setCliId} disabled={disabled}/>:mode==='shared'?<div className="shared-model"><strong>{shared||'尚未配置模型'}</strong><small>来自模型连接，随共享设置更新</small></div>:<label>完整模型 ID{models?<EditableSelect aria-label="生成台模型" options={models} value={draft} disabled={disabled} onChange={setDraft}/>: <Input aria-label="生成台模型" value={draft} disabled={disabled} placeholder="填写服务商提供的模型 ID" onChange={e=>setDraft(e.target.value)}/>}</label>}
+    {mode==='custom'&&providerOf(model)&&<small role="alert" className="node-warning">{first?'请在「官方 CLI」中选择平台':'当前节点不支持官方 CLI'}</small>}
+    <div className="node-popup-actions"><Button onClick={openConnection}>模型连接</Button><Button primary disabled={disabled||(mode==='custom'&&(!model||!!providerOf(model)))} onClick={()=>onChange(modelPatch(settings,kind,model))}>应用模型</Button></div>
   </ToolPopover>;
+}
+
+export function OfficialImageChoices({settings,disabled,onChange}){
+  const spec=providerOf(settings.model).image;
+  return <div className="generation-choice official-image" data-keep-open>
+    <span>画面比例</span>
+    <div className="ratio-choices" role="group" aria-label="图片画面比例">
+      {spec.ratios.map(r=>{
+        const [w,h]=r.split(':').map(Number);
+        return <button type="button" key={r} aria-pressed={(settings.imageRatio||spec.ratios[0])===r} disabled={disabled} onClick={()=>onChange({imageRatio:r})}>
+          <i aria-hidden="true" style={{width:22*w/Math.max(w,h),height:22*h/Math.max(w,h)}}/>{r}
+        </button>;
+      })}
+    </div>
+    <div className="generation-resolution"><span>分辨率</span><div className="resolution-choices" role="group" aria-label="图片分辨率">
+      {spec.resolutions.map(r=><button type="button" key={r} disabled={disabled} aria-pressed={(settings.imageResolution||spec.resolutions[0])===r} onClick={()=>onChange({imageResolution:r})}>{r}</button>)}
+    </div></div>
+    <small className="muted">单次生成 1 张 · 最多 {spec.maxRefs} 张参考图</small>
+  </div>;
 }
 
 export function GenerationChoice({kind,value,model='',disabled,onChange,'aria-label':label}){

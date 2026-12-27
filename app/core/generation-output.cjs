@@ -70,7 +70,7 @@ function stageActive(document,tasks){
   const nodes=[...graph.nodes],edges=[...graph.edges];let changed=false;
   for(const task of tasks){
     if(task.context?.kind!=='workflow'||received.has(task.id)||reserved.has(`result-${task.id}-0`))continue;
-    if(!task.context.outputNodes&&!['queued','running'].includes(task.status))continue;
+    if(task.context.outputNodes===false||(!task.context.outputNodes&&!['queued','running'].includes(task.status)))continue;
     const source=nodes.find(n=>n.id===task.context.nodeId);if(!source)continue;
     const count=task.context.mode==='image'?Math.max(1,Math.min(15,Number(task.context.count)||1)):1;
     const size=task.context.size||source.data?.size;

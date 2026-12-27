@@ -77,7 +77,13 @@ test('MCP unused asset deletion is undoable document data; referenced assets rej
   const result=batch(d,[{name:'remove',command:'asset.delete',args:{ids:['b']}}]);assert.deepEqual(result.document.assets,[{id:'a'}]);assert.equal(d.assets.length,2);
 });
 test('new commands have strict schemas and shared workflow fields are writable',()=>{
-  assert.equal(listCommands().length,273);
+  assert.equal(listCommands().length,275);
+  validate('models.officialAccounts',{provider:'libtv-cli'});
+  assert.throws(()=>validate('models.officialAccounts',{args:['login']}));
+  assert.throws(()=>validate('models.officialAccounts',{provider:'unknown'}));
+  validate('canvas.create',{type:'config',position:{x:1,y:2},properties:{model:'dreamina-cli',imageResolution:'2K',imageRatio:'16:9'}});
+  validate('models.happywanStatus',{});
+  assert.throws(()=>validate('models.happywanStatus',{args:['login']}));
   validate('canvas.create',{type:'emptyAudio',position:{x:10,y:10}});
   assert.throws(()=>validate('canvas.setAudioAsset',{id:'node'}));
   assert.throws(()=>validate('modeling.retopology',{nodeId:'model',part:'body',quadFaces:30001}));

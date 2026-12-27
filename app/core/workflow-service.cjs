@@ -5,6 +5,8 @@ const {saveImage,referenceBytes}=require('./generation.cjs');
 const {boundedBytes,requestImages,imageProgress}=require('./image-api.cjs');
 const {validateImageSettings,imageResultWarning}=require('./image-settings.cjs');
 const {resolveVideoProtocol,officialVideoProtocol}=require('./video-settings.cjs');
+const {providerOf,HAPPY_WAN_MODEL}=require('./official-providers.cjs');
+const {officialSpec,uncertain}=require('./official-cli.cjs');
 const {videoBody,compatibleVideoBody,generateVideo}=require('./video-generation.cjs');
 const fail=s=>Object.assign(Error(s),{safeMessage:s});
 function endpoint(settings,route,version){
@@ -49,7 +51,7 @@ async function textCompletion(settings,content,signal){
   return text;
 }
 class WorkflowService{
-  constructor(projects,connections,tasks,inspectImage){Object.assign(this,{projects,connections,tasks,inspectImage});this.root=projects.root;}
+  constructor(projects,connections,tasks,inspectImage,official){Object.assign(this,{projects,connections,tasks,inspectImage,official});this.root=projects.root;}
   async start(projectId,document,nodeId){
     await this.projects.read(projectId,{metadataOnly:true});validateDocument(document,true);
     return this.submit({projectId,nodeId,compiled:compileWorkflow(document,nodeId),assets:document.assets,label:nodeName(document.tugouCanvas.nodes.find(n=>n.id===nodeId))});
@@ -57,33 +59,43 @@ class WorkflowService{
   async retry(id){
     const task=this.tasks.list().find(t=>t.id===id&&t.context?.kind==='workflow'&&['failed','cancelled','interrupted'].includes(t.status));
     if(!task)throw fail('该任务不能重试');
-    return this.submit(JSON.parse(await fs.readFile(await safePath(this.root,'requests',`${id}.json`),'utf8')));
+    const request=JSON.parse(await fs.readFile(await safePath(this.root,'requests',`${id}.json`),'utf8'));
+    if(task.cliProvider){
+      if(!task.cliReceipt?.id||request.compiled.model!==task.cliProvider)throw fail(uncertain);
+      request.resume=task.cliReceipt;
+    }else if(task.happywanRegion){
+      if(!task.remoteId||request.compiled.model!==HAPPY_WAN_MODEL)throw fail(require('./happywan.cjs').uncertain);
+      request.resume={remoteId:task.remoteId,happywanRegion:task.happywanRegion};
+    }
+    return this.submit(request);
   }
   async submit(snapshot){
     const {projectId,nodeId,compiled:c,label}=snapshot;
     if(!['image','text','video'].includes(c.mode))throw fail('音频生成已移除，已有结果仍可查看');
     const busy=()=>this.tasks.list().some(t=>t.context?.projectId===projectId&&t.context.nodeId===nodeId&&['queued','running'].includes(t.status));
     if(busy())throw fail('该节点已有任务');
-    const saved=await this.connections.readPrivate(c.mode),model=c.model||saved[`${c.mode}Model`]||(c.mode==='image'?saved.model:c.mode==='text'?saved.analysisModel:'');
-    if(!saved.baseUrl||!saved.apiKey||!model)throw fail('请在模型连接或节点参数中填写对应模型');
+    const cli=providerOf(c.model),spec=cli&&officialSpec(c);
+    const saved=cli?{}:await this.connections.readPrivate(c.mode),model=c.model||saved[`${c.mode}Model`]||(c.mode==='image'?saved.model:c.mode==='text'?saved.analysisModel:'');
+    if(!cli&&providerOf(model))throw fail(model+' 是专用模型，请在生成台直接选择官方 CLI');
+    if(!cli&&(!saved.baseUrl||!saved.apiKey||!model))throw fail('请在模型连接或节点参数中填写对应模型');
     const settings={...saved,model},refs=[];
     if(c.mode==='video')settings.videoProtocol=resolveVideoProtocol(saved.baseUrl,saved.videoProtocol,model);
-    if(c.mode==='image')validateImageSettings(model,c);
+    if(!cli&&c.mode==='image')validateImageSettings(model,c);
     let referenceTotal=0;
-    for(const ref of c.references){
+    for(const ref of cli&&snapshot.resume?[]:c.references){
       const asset=snapshot.assets.find(a=>a.id===ref.assetId);
       if(!asset)throw fail('参考素材缺失');
-      if(c.mode==='video'){
+      if(cli||c.mode==='video'){
         const name=asset.resource||asset.dataUrl?.split('/api/studio/resource/')[1];
         referenceTotal+=name?(await fs.stat(await safePath(this.root,'resources',name))).size:Math.ceil((asset.dataUrl?.length||0)*0.75);
-        if(referenceTotal>64*1024*1024)throw fail('视频参考图片合计须在 64 MiB 以内');
+        if(referenceTotal>64*1024*1024)throw fail('参考图片合计须在 64 MiB 以内');
       }
       const bytes=await referenceBytes(this.root,asset);
       if(bytes.length>64*1024*1024)throw fail('单个模型参考不超过 64 MiB');
       refs.push({...ref,bytes,mimeType:asset.mimeType||`image/${asset.resource?.endsWith('.jpg')?'jpeg':asset.resource?.split('.').at(-1)||'png'}`});
     }
-    const videoRequest=c.mode==='video'?videoBody(c,model,refs,settings.videoProtocol):null;
-    const autoGateway=videoRequest&&settings.videoProtocol!=='json'&&!officialVideoProtocol(saved.baseUrl)&&
+    const videoRequest=spec||(c.mode==='video'?videoBody(c,model,refs,settings.videoProtocol):null);
+    const autoGateway=!cli&&videoRequest&&settings.videoProtocol!=='json'&&!officialVideoProtocol(saved.baseUrl)&&
       (!saved.videoProtocol||['auto','json'].includes(saved.videoProtocol));
     const requestedSize=videoRequest?.resolution?[videoRequest.resolution,videoRequest.ratio].filter(Boolean).join(' · '):c.size;
     let mask;
@@ -100,7 +112,7 @@ class WorkflowService{
     let ready,failed;const savedRequest=new Promise((resolve,reject)=>{ready=resolve;failed=reject;});savedRequest.catch(()=>{});
     const task=await this.tasks.start(label||'节点生成',async(cancelSignal,id)=>{
       await savedRequest;cancelSignal.throwIfAborted();
-      const signal=AbortSignal.any([cancelSignal,AbortSignal.timeout(c.mode==='video'?1800000:600000)]),assets=[];
+      const signal=cli?.id==='libtv-cli'?cancelSignal:AbortSignal.any([cancelSignal,AbortSignal.timeout(cli||c.mode==='video'?1800000:600000)]),assets=[];
       const journal=this.tasks.tasks.find(t=>t.id===id);
       // A provider deadline must not discard other images already saved; user cancellation still stops publishing.
       const stage=async value=>{cancelSignal.throwIfAborted();journal.stage=value;await this.tasks.persist();};
@@ -110,6 +122,8 @@ class WorkflowService{
         const content=[{type:'text',text:c.prompt},...refs.map(r=>({type:'image_url',image_url:{url:uri(r)}}))];
         const text=await textCompletion(settings,content,signal);
         assets.push({kind:'text',text,name:(label||'文本')+' · 结果'});
+      }else if(cli){
+        assets.push(await this.official.generate({root:this.root,c,spec,refs,signal,stage,journal,persist:()=>this.tasks.persist(),resume:snapshot.resume,inspectImage:this.inspectImage}));
       }else if(c.mode==='video'){
         assets.push(await generateVideo({root:this.root,settings,body:videoRequest,call,json,signal,stage,journal,persist:()=>this.tasks.persist(),
           compatibleBody:autoGateway?()=>compatibleVideoBody(c,model,refs,videoRequest):null}));
@@ -133,12 +147,16 @@ class WorkflowService{
       assets.forEach((a,i)=>Object.assign(a,{id:`${id}-${i}`,name:`${label||'生成'} · ${i+1}`,generation:{taskId:id,nodeId,model,requestedSize,quality:c.quality||'auto',prompt:c.prompt}}));
       if(c.mode==='image'){
         journal.actualSizes=assets.map(a=>`${a.width}x${a.height}`);
-        const warnings=[...new Set(assets.map(a=>imageResultWarning(c.size,a.width,a.height)).filter(Boolean))];
+        const warnings=cli?[]:[...new Set(assets.map(a=>imageResultWarning(c.size,a.width,a.height)).filter(Boolean))];
         if(warnings.length)journal.message=[journal.message,...warnings].filter(Boolean).join('；');
       }
       const result={id,kind:'workflow',projectId,nodeId,mode:c.mode,createdAt:new Date().toISOString(),prompt:c.prompt,references:c.references,assets};
       await atomicWrite(await safePath(this.root,'results',id+'.json'),JSON.stringify(result));return id;
-    },{kind:'workflow',projectId,nodeId,model,mode:c.mode,requestedSize,quality:c.quality||'auto',count:c.count,outputNodes:true});
+    },{kind:'workflow',projectId,nodeId,model,mode:c.mode,requestedSize,quality:c.quality||'auto',count:c.count,outputNodes:!cli||!!snapshot.resume},
+    cli?.id==='libtv-cli'?{canCancel:id=>{
+      if(this.tasks.tasks.find(t=>t.id===id)?.stage==='libtvRunning')throw fail('LibTV 正在生成并写回云画布，完成前请勿中断');
+      return true;
+    }}:undefined);
     try{await atomicWrite(await safePath(this.root,'requests',task.id+'.json'),JSON.stringify(request));ready();}
     catch(error){failed(error);await this.tasks.cancel(task.id);throw error;}
     return {id:task.id};

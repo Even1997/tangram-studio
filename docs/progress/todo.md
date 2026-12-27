@@ -5,6 +5,10 @@ title: TODO
 description: 当前项目后续值得处理的事项
 ---
 
+## 官方 CLI 实机验证
+
+Windows 已隔离验证四家官方 CLI 的未登录状态。待使用明确授权的测试账号逐家验证浏览器登录、真实模型和参考图权限、积分确认、云端写回、原图和成片下载及中断续取。可灵和 HappyWan 需核对国内站及国际站，另需在 Apple Silicon 与 Intel Mac 上复测安装发现与授权。见[验收步骤](pending-test.md#官方-cli-登录与画布生成)。
+
 ## 画布音频后续验证
 
 Windows 源码版已验证[画布音频](pending-test.md#画布音频)。待在两种 Mac 上复测系统文件选择器、拖放、长录音定位播放和工程重开。

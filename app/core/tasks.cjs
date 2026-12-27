@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
+const {providerOf} = require('./official-providers.cjs');
 const { atomicWrite, safePath } = require('./storage.cjs');
 const pLimit = require('p-limit').default;
 const { EventEmitter } = require('node:events');
@@ -51,7 +52,7 @@ class TaskQueue extends EventEmitter {
         task.resultId = typeof result === 'string' ? result : undefined;
         task.status = result?.review === true ? 'review' : 'completed';
       } catch (error) {
-        if (!controller.signal.aborted) { task.status = 'failed'; task.message = error.safeMessage || '任务失败，请检查连接或输入后重试'; }
+        if (!controller.signal.aborted) { task.status = error.userDeclined?'cancelled':'failed'; task.message = error.safeMessage || '任务失败，请检查连接或输入后重试'; }
       } finally {
         this.controllers.delete(task.id);
         task.finishedAt = new Date().toISOString();
@@ -79,7 +80,8 @@ class TaskQueue extends EventEmitter {
     return true;
   }
   async shutdown() {
-    const local = this.tasks.filter(t => t.startedAt && this.controllers.has(t.id) && ['local-tool','cloud-tool','runtime-install'].includes(t.context?.kind)).map(t => this.completions.get(t.id));
+    const local = this.tasks.filter(t => t.startedAt && this.controllers.has(t.id) && (['local-tool','cloud-tool','runtime-install'].includes(t.context?.kind) ||
+      (t.context?.kind==='workflow'&&providerOf(t.context.model)))).map(t => this.completions.get(t.id));
     for (const [id, controller] of this.controllers) {
       const task = this.tasks.find((item) => item.id === id);
       if (['queued','running'].includes(task.status)) task.status = 'interrupted';

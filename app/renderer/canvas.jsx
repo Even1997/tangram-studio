@@ -855,7 +855,7 @@ function CanvasWorkspace({modelRequest,onModelOpened,
                 >
                   {activeTask?(activeTask.status==="queued"?"等待中":node.type==='imageTool'?'处理中':"生成中"):submittingIds.has(node.id)?"提交中":node.type==='imageTool'?'开始处理':node.type==='config'?'开始生成':node.type==='textgen'?'生成文本':node.type==='video'?'生成视频':"生成图片"}
                 </Button>}
-                {activeTask&&<Button iconOnly icon="stop" onClick={()=>run(async()=>{await window.tugou.cancelTask(activeTask.id);await refreshTasks();})}>{node?.type==='imageTool'?'取消处理':'取消生成'}</Button>}
+                {activeTask&&<Button disabled={activeTask.stage==='libtvRunning'} iconOnly icon="stop" onClick={()=>run(async()=>{await window.tugou.cancelTask(activeTask.id);await refreshTasks();})}>{node?.type==='imageTool'?'取消处理':'取消生成'}</Button>}
                 {node&&['image','config'].includes(node.type)&&<Button iconOnly icon="matrix" disabled={disabled||Boolean(activeTask)} onClick={()=>setMatrixNodeId(node.id)}>矩阵跑图</Button>}
                 {node?.type==='model3d'&&<Button iconOnly icon="layers" onClick={()=>setSceneNode(node.id)}>打开 3D 建模</Button>}
                 {node?.type==='director'&&<Button iconOnly icon="camera" onClick={()=>setSceneNode(node.id)}>打开导演台</Button>}

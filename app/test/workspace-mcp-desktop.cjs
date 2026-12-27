@@ -2,6 +2,24 @@ const {app}=require('electron'),fs=require('node:fs'),path=require('node:path'),
 const {setTimeout:delay}=require('node:timers/promises');
 const {Client}=require('@modelcontextprotocol/sdk/client/index.js'),{StdioClientTransport}=require('@modelcontextprotocol/sdk/client/stdio.js');
 const desktopMain=path.resolve(process.env.TUGOU_TEST_APP||'desktop-main.cjs'),appRoot=path.dirname(desktopMain);
+// Isolate the official CLI and consent dialog. Never access a developer account or submit a paid request.
+const wan=require(path.join(appRoot,'core/happywan.cjs')),wanCalls=[];
+wan.HappyWan=class extends wan.HappyWan{
+  constructor(confirm){
+    super(confirm,{find:async()=>'fixture',run:async(_file,args)=>{
+      wanCalls.push(args);
+      const [command]=args;
+      if(command==='download')fs.writeFileSync(path.join(args[args.indexOf('--output-dir')+1],'movie.mp4'),require('./workflow-fixtures.cjs').video);
+      const result=command==='whoami'?{activeRegion:'cn',regions:{cn:{loggedIn:true,token:'private-token'}}}:
+        args.includes('--dry-run')?{model:'happywan',dryRun:true}:{taskId:'9223372036854775808'};
+      return JSON.stringify({ok:true,schemaVersion:1,command,result});
+    }});
+  }
+};
+const official=require(path.join(appRoot,'core/official-cli.cjs')),fixture=require('./official-cli-fixture.cjs').fixture();
+official.OfficialCli=class extends official.OfficialCli{
+  constructor(confirm){super(confirm,fixture);}
+};
 const out=path.resolve('test-results/mcp-parity');
 fs.mkdirSync(out,{recursive:true});
 const sandbox=fs.mkdtempSync(path.join(out,'run-')),profile=path.join(sandbox,'profile'),projectParent=path.join(sandbox,'projects');
@@ -42,7 +60,8 @@ app.on('browser-window-created',(_,win)=>win.webContents.once('did-finish-load',
           return (await call('run_command',{command:'task.result',args:{id}})).result;
         }
         return result;
-      }catch(e){if(e.code!=='BUSY')throw e;}
+      // Completed generations publish result nodes asynchronously. Re-read the revision on a stale edit.
+      }catch(e){if(!['BUSY','CONFLICT'].includes(e.code))throw e;}
       await delay(75);
     }
     throw Error(command+' 持续忙碌');
@@ -115,6 +134,86 @@ app.on('browser-window-created',(_,win)=>win.webContents.once('did-finish-load',
   const restoredSheet=(await run('excel.get',{id:importedBook})).document.sheets[0];
   assert.equal(restoredSheet.name,'费用');assert.ok(restoredSheet.cells.A2.style.bold);assert.match(restoredSheet.cells.A3.f,/A2/);done('Excel 工作表、格式、合并、行列和 XLSX 公式往返');
   const create=async(type,args={})=>(await run('canvas.create',{type,position:{x:10,y:10},...args})).id;
+  const wanCommands=(await call('list_commands',{search:'HappyWan',schemas:true})).commands;
+  for(const name of ['models.happywanStatus','models.videoCapabilities','canvas.create','generation.start'])assert.ok(wanCommands.some(c=>c.name===name));
+  assert.deepEqual(await run('models.happywanStatus'),{installed:true,loggedIn:true,region:'cn'});
+  const model='happywan-cli',spec=await run('models.videoCapabilities',{model,videoMode:'first'});
+  assert.deepEqual(spec.customSeconds,{min:3,max:45});assert.deepEqual(spec.ratios,['adaptive']);
+  assert.equal((await run('models.videoCapabilities',{protocol:spec.protocol,seconds:45})).profileModel,'happywan');
+  await assert.rejects(run('models.videoCapabilities',{model:'ordinary-video',seconds:45}),e=>e.code==='INVALID_ARGUMENT');
+  const wanNode=await create('video',{properties:{prompt:'风吹麦田',model,seconds:45,videoRatio:'16:9'}});
+  const dialog=require('electron').dialog,show=dialog.showMessageBox;
+  let approvals=0;
+  dialog.showMessageBox=async(_window,options)=>{
+    assert.match(options.message,/HappyWan.*积分/);assert.match(options.detail,/45 秒/);assert.equal(options.defaultId,0);
+    approvals++;return {response:1};
+  };
+  try{
+    const args={nodeId:wanNode,requestId:'happywan-once'},receipt=await run('generation.start',args);
+    assert.equal((await run('generation.start',args)).taskId,receipt.taskId);
+    const task=(await run('task.wait',{id:receipt.taskId,timeoutMs:15000})).task;
+    assert.equal(task.status,'completed',task.message);assert.equal(task.remoteId,'9223372036854775808');
+    const output=(await run('task.result',{id:receipt.taskId})).result.assets[0];
+    assert.equal(output.kind,'video');assert.equal(task.context.model,model);
+    const saved=JSON.parse(fs.readFileSync(path.join(profile,'workspace','results',task.id+'.json'),'utf8')).assets[0];
+    assert.equal(output.id,saved.id);assert.equal(saved.generation.model,model);
+    assert.deepEqual(fs.readFileSync(path.join(profile,'workspace','resources',saved.resource)),require('./workflow-fixtures.cjs').video);
+    assert.equal(approvals,1);assert.equal(wanCalls.filter(a=>a.includes('--yes')).length,1);
+    done('发现 HappyWan CLI、隔离登录状态、确认一次、去重提交并取回视频');
+  }finally{dialog.showMessageBox=show;}
+  const discoveredCli=(await call('list_commands',{search:'官方 CLI',schemas:true})).commands;
+  for(const name of ['models.officialAccounts','models.videoCapabilities','models.imageCapabilities','canvas.create','generation.start'])
+    assert.ok(discoveredCli.some(c=>c.name===name&&c.inputSchema),name);
+  const {accounts}=await run('models.officialAccounts');
+  assert.deepEqual(accounts.map(p=>p.id),['libtv-cli','dreamina-cli','kling-cli','happywan-cli']);
+  assert.ok(accounts.every(p=>p.loggedIn&&p.installed));assert.doesNotMatch(JSON.stringify(accounts),/PRIVATE|private-token/);
+  await assert.rejects(run('models.imageCapabilities',{model:'happywan-cli'}),e=>e.code==='INVALID_ARGUMENT');
+  const sourceImage=await create('asset',{sourceId:pictureIds[0]});
+  const cliResults=[];
+  try{
+    for(const {id:model,label,image} of accounts.filter(p=>p.image)){
+      const only=await run('models.officialAccounts',{provider:model});
+      assert.equal(only.accounts.length,1);
+      const img=await run('models.imageCapabilities',{model});
+      assert.equal(img.profileModel,image.model);assert.equal(img.count,1);
+      const movie=await run('models.videoCapabilities',{model,videoMode:'first'});
+      assert.deepEqual(movie.ratios,['adaptive']);
+      for(const mode of ['image','video']){
+        const before=fixture.state.submissions.length,confirmations=[];
+        const properties={model,prompt:'云海 & --help',...(mode==='image'?{imageRatio:'16:9',imageResolution:img.resolutions[0]}:{seconds:5,videoResolution:movie.resolutions[0]})};
+        const nodeId=await create(mode==='image'?'config':'video',{properties});
+        await run('canvas.connect',{source:sourceImage,target:nodeId});
+        dialog.showMessageBox=async(_window,options)=>{
+          assert.ok(options.message.includes(label));assert.equal(options.defaultId,0);
+          assert.match(options.detail,/1 张参考图/);confirmations.push(options.detail);return {response:1};
+        };
+        fixture.state.downloadError=mode==='video';
+        const args={nodeId,requestId:model+'-'+mode},receipt=await run('generation.start',args);
+        assert.equal((await run('generation.start',args)).taskId,receipt.taskId);
+        let task=(await run('task.wait',{id:receipt.taskId,timeoutMs:15000})).task;
+        if(fixture.state.downloadError){
+          assert.equal(task.status,'failed');assert.ok(task.cliReceipt.id);
+          fixture.state.downloadError=false;
+          const retry={id:task.id,requestId:args.requestId+'-retry'},resumed=await run('task.retry',retry);
+          assert.equal((await run('task.retry',retry)).taskId,resumed.taskId);
+          const resumedTask=(await run('task.wait',{id:resumed.taskId,timeoutMs:15000})).task;
+          assert.deepEqual(resumedTask.cliReceipt,task.cliReceipt);task=resumedTask;
+        }
+        assert.equal(task.status,'completed',task.message);
+        assert.equal(fixture.state.submissions.length,before+1);
+        assert.equal(confirmations.length,model==='dreamina-cli'?2:1);
+        if(model==='dreamina-cli')assert.match(confirmations.at(-1),/10 积分/);
+        assert.equal(task.cliProvider,model);assert.ok(task.cliReceipt.id);assert.doesNotMatch(JSON.stringify(task),/PRIVATE/);
+        const result=(await run('task.result',{id:task.id})).result;
+        assert.equal(result.nodeId,nodeId);assert.equal(result.assets[0].kind,mode);
+        const saved=JSON.parse(fs.readFileSync(path.join(profile,'workspace','results',task.id+'.json'),'utf8')).assets[0];
+        assert.equal(saved.generation.model,model);assert.equal(saved.id,result.assets[0].id);
+        cliResults.push({nodeId,assetId:saved.id,mode});
+        assert.deepEqual(fs.readFileSync(path.join(profile,'workspace','resources',saved.resource)),mode==='image'?await fixture.image():require('./workflow-fixtures.cjs').video);
+      }
+      done(label+' 官方 CLI 状态、参考图生图与视频、确认、去重和文件核验');
+    }
+  }finally{dialog.showMessageBox=show;}
   const audioCommands=(await call('list_commands',{search:'音频',schemas:true})).commands;
   for(const name of ['asset.import','canvas.create','canvas.setAudioAsset'])assert.ok(audioCommands.some(c=>c.name===name&&c.inputSchema));
   const wav=require('./workflow-fixtures.cjs').audio;
@@ -185,6 +284,11 @@ app.on('browser-window-created',(_,win)=>win.webContents.once('did-finish-load',
     done('真实目录流式往返 10 GiB + 1 字节，逐字节计算的 SHA-256 相同');
   }
   await run('project.save');await run('project.create',{name:'切换测试'});await run('project.open',{id:project});
+  for(const {nodeId,assetId,mode} of cliResults){
+    assert.equal((await call('get_object',{kind:'canvasNode',id:nodeId})).object.data.outputAssetId,assetId);
+    assert.equal((await call('get_object',{kind:'asset',id:assetId})).object.kind,mode);
+  }
+  done('官方 CLI 断点续取不重复扣费请求，重开后六个图像和视频结果仍关联生成台');
   for(const id of [audioNode,direct]){
     const {object}=await call('get_object',{kind:'canvasNode',id});
     assert.equal(object.data.mediaKind,'audio');assert.equal(object.data.assetId,sound);

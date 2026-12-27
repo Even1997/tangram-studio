@@ -6,6 +6,7 @@ const fixture=()=>({assets:[],modules:[],tugouCanvas:{version:1,viewport:{x:0,y:
 const task=(id='job',count=2,status='running')=>({id,status,context:{kind:'workflow',nodeId:'desk',mode:'image',count,outputNodes:true}});
 const result=(count=2)=>({id:'job',nodeId:'desk',kind:'workflow',mode:'image',assets:Array.from({length:count},(_,i)=>({id:`job-${i}`,kind:'image',name:`结果${i}`}))});
 test('submission reserves distinct right-hand nodes and one edge per image, idempotently',()=>{
+ const pending=fixture();assert.equal(stageOutputs(pending,[{...task(),context:{...task().context,outputNodes:false}}]),pending);
  const d=fixture(),s=stageOutputs(d,[task()]),out=s.tugouCanvas.nodes.slice(1);
  assert.equal(d.tugouCanvas.nodes.length,1);assert.equal(out.length,2);assert.ok(out.every(n=>n.position.x===608));assert.ok(out[1].position.y-out[0].position.y>=550);
  assert.deepEqual(s.tugouCanvas.edges.map(e=>[e.source,e.target]),out.map(n=>['desk',n.id]));assert.equal(stageOutputs(s,[task()]),s);

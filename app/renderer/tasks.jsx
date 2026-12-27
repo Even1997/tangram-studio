@@ -39,7 +39,7 @@ export function TaskPanel({ tasks, close, refresh, openProject }) {
     ...(target.context?.projectId?[item('open','打开工程',()=>openProject(target.context.projectId))]:[]),
     ...(target.context?.hasRaw?[item('raw','查看原始图',()=>setReviewId(target.id))]:[]),
     ...(target.message?[item('copy','复制任务信息',()=>void window.tugou.copyText(target.message).catch(e=>setError(e.message)))]:[]),
-    ...(live?[item('cancel','取消任务',()=>perform(target.id,()=>window.tugou.cancelTask(target.id)),{disabled,danger:true})]:[]),
+    ...(live?[item('cancel','取消任务',()=>perform(target.id,()=>window.tugou.cancelTask(target.id)),{disabled:disabled||target.stage==='libtvRunning',danger:true})]:[]),
   ]:[];
   return (
     <>
@@ -98,13 +98,13 @@ export function TaskPanel({ tasks, close, refresh, openProject }) {
                 <p className="muted">等待响应包含上传、服务端处理及网络等待；以上为客户端计时。</p>
               </details>}
               </div><div className="task-actions">
-              {task.context?.kind==='workflow'&&['failed','cancelled','interrupted'].includes(task.status)&&<Button disabled={disabled} onClick={()=>perform(task.id,()=>window.tugou.retryWorkflow(task.id))}>{pending===task.id?'正在提交':'按原参数重试'}</Button>}
+              {task.context?.kind==='workflow'&&['failed','cancelled','interrupted'].includes(task.status)&&<Button disabled={disabled} onClick={()=>perform(task.id,()=>window.tugou.retryWorkflow(task.id))}>{pending===task.id?'正在提交':task.cliProvider||task.happywanRegion?'取回原任务':'按原参数重试'}</Button>}
               {task.context?.kind==='cloud-tool'&&task.context.batchId&&tasks.find(t=>t.context?.batchId===task.context.batchId&&['queued','running'].includes(t.status))?.id===task.id&&<Button disabled={disabled} onClick={()=>perform(task.id,()=>window.tugou.cancelCloudBatch(task.context.batchId))}>{pending===task.id?'正在处理':'取消整个批次'}</Button>}
               {task.context?.kind==='runtime-install'&&['failed','cancelled','interrupted'].includes(task.status)&&<Button disabled={disabled} onClick={()=>perform(task.id,()=>window.tugou.retryRuntimeInstall(task.id))}>{pending===task.id?'正在提交':'继续安装'}</Button>}
               {task.context?.hasRaw&&<Button onClick={()=>setReviewId(task.id)}>查看原始图</Button>}
               {task.context?.kind==='cloud-tool'&&['failed','cancelled','interrupted','review'].includes(task.status)&&<Button disabled={disabled} title="按原始参数再次请求原模型，可能再次计费" onClick={()=>perform(task.id,()=>window.tugou.retryCloudTool(task.id))}>{pending===task.id?'正在提交':'重新请求模型'}</Button>}
               {['raster','local-ai'].includes(task.context?.engine)&&['failed','cancelled','interrupted'].includes(task.status)&&<Button disabled={disabled} onClick={()=>perform(task.id,()=>window.tugou.retryImageTool(task.id))}>{pending===task.id?'正在准备':'按原参数重试'}</Button>}
-              {['running','queued'].includes(task.status)?<Button disabled={disabled} onClick={()=>perform(task.id,()=>window.tugou.cancelTask(task.id))}>{pending===task.id?'正在处理':'取消任务'}</Button>:task.context?.projectId&&<Button onClick={()=>openProject(task.context.projectId)}>打开工程</Button>}
+              {['running','queued'].includes(task.status)?<Button disabled={disabled||task.stage==='libtvRunning'} onClick={()=>perform(task.id,()=>window.tugou.cancelTask(task.id))}>{task.stage==='libtvRunning'?'等待云端写回':pending===task.id?'正在处理':'取消任务'}</Button>:task.context?.projectId&&<Button onClick={()=>openProject(task.context.projectId)}>打开工程</Button>}
               </div>
             </article>
           ))}
